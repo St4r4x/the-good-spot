@@ -1,7 +1,7 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 import type { Poi } from "./api";
-import { filterBySport, nearestPoi, poiBbox, poiLabel, poisInZone, sportLabel, sportsInZone } from "./pois";
+import { filterBySport, nearestPoi, poiBbox, poiLabel, poisInZone, sportLabel, sportLabels, sportsInZone } from "./pois";
 
 const square = (cx: number, cy: number, half: number) =>
   turf.polygon([
@@ -48,6 +48,45 @@ describe("poiLabel", () => {
     expect(poiLabel({ lat: 0, lon: 0, name: null, group: "sport" })).toBe(
       "Lieu de sport"
     );
+  });
+});
+
+describe("sportLabels", () => {
+  const poi = (over: Partial<Poi>): Poi => ({
+    lat: 0,
+    lon: 0,
+    name: null,
+    group: "sport",
+    sport: null,
+    ...over,
+  });
+
+  it("returns a single label for a simple recognized tag", () => {
+    expect(sportLabels(poi({ sport: "tennis" }))).toEqual(["Tennis"]);
+  });
+
+  it("splits a compound tag into all recognized labels, preserving order", () => {
+    expect(sportLabels(poi({ sport: "soccer;basketball" }))).toEqual(["Foot", "Basket"]);
+  });
+
+  it("deduplicates repeated labels from a compound tag", () => {
+    expect(sportLabels(poi({ sport: "soccer;soccer" }))).toEqual(["Foot"]);
+  });
+
+  it('includes "Autres sports" alongside recognized labels for a mixed compound tag', () => {
+    expect(sportLabels(poi({ sport: "tennis;xyz" }))).toEqual(["Tennis", "Autres sports"]);
+  });
+
+  it('collapses an all-unrecognized compound tag to a single "Autres sports" entry', () => {
+    expect(sportLabels(poi({ sport: "xyz;abc" }))).toEqual(["Autres sports"]);
+  });
+
+  it('returns ["Autres sports"] when the tag is absent', () => {
+    expect(sportLabels(poi({ sport: null }))).toEqual(["Autres sports"]);
+  });
+
+  it('ignores a stray trailing semicolon instead of adding a phantom "Autres sports"', () => {
+    expect(sportLabels(poi({ sport: "tennis;" }))).toEqual(["Tennis"]);
   });
 });
 

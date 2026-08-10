@@ -72,6 +72,15 @@ export const SPORT_LABELS: Record<string, string> = {
 
 const OTHER_SPORTS_LABEL = "Autres sports";
 
+export function sportLabels(poi: Poi): string[] {
+  const segments = (poi.sport ?? "")
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (segments.length === 0) return [OTHER_SPORTS_LABEL];
+  return [...new Set(segments.map((s) => SPORT_LABELS[s] ?? OTHER_SPORTS_LABEL))];
+}
+
 export function sportLabel(poi: Poi): string {
   if (poi.group !== "sport") return poiLabel(poi);
   return (poi.sport && SPORT_LABELS[poi.sport]) || OTHER_SPORTS_LABEL;
