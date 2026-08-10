@@ -377,6 +377,7 @@ async def pois(
             "lon": poi["lon"],
             "name": poi["name"],
             "group": poi["group"],
+            "sport": poi.get("sport"),
         }
         for poi in all_pois
         if poi["group"] in group_list
