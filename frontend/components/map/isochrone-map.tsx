@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { PolygonFeature } from "@/lib/geo";
 import { MAP_COLORS } from "@/lib/map-colors";
 import type { Poi, PoiGroup } from "@/lib/api";
-import { POI_GROUP_ICONS, POI_GROUP_LABELS, poiLabel } from "@/lib/pois";
+import { filterBySport, POI_GROUP_ICONS, POI_GROUP_LABELS, poiLabel, sportLabel } from "@/lib/pois";
 import type { NearestPoi } from "@/lib/pois";
 export type { HousingMarker } from "@/lib/housing";
 import type { HousingMarker } from "@/lib/housing";
@@ -28,6 +28,7 @@ type IsochroneMapProps = {
   housingMarkers: HousingMarker[];
   focus: { index: number; token: number } | null;
   pois: Poi[];
+  selectedSports: string[];
   nearestSchools: (NearestPoi | null)[];
 };
 
@@ -74,6 +75,7 @@ export function IsochroneMap({
   housingMarkers,
   focus,
   pois,
+  selectedSports,
   nearestSchools,
 }: IsochroneMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -171,19 +173,21 @@ export function IsochroneMap({
       map.removeLayer(poiClusterRef.current);
       poiClusterRef.current = null;
     }
-    if (pois.length === 0) return;
+    const filtered = filterBySport(pois, selectedSports);
+    if (filtered.length === 0) return;
 
     const cluster = L.markerClusterGroup();
-    pois.forEach((poi) => {
+    filtered.forEach((poi) => {
+      const groupLabel = poi.group === "sport" ? sportLabel(poi) : POI_GROUP_LABELS[poi.group];
       L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) })
         .bindPopup(
-          `<strong>${escapeHtml(poiLabel(poi))}</strong><br>${escapeHtml(POI_GROUP_LABELS[poi.group])}`
+          `<strong>${escapeHtml(poiLabel(poi))}</strong><br>${escapeHtml(groupLabel)}`
         )
         .addTo(cluster);
     });
     cluster.addTo(map);
     poiClusterRef.current = cluster;
-  }, [pois]);
+  }, [pois, selectedSports]);
 
   return <div ref={containerRef} className="absolute inset-0 isolate" />;
 }

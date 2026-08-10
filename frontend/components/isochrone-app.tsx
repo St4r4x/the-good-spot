@@ -256,6 +256,7 @@ export function IsochroneApp() {
         housingMarkers={housingMarkers}
         focus={focus}
         pois={pois}
+        selectedSports={selectedSports}
         nearestSchools={nearestSchools}
       />
 
