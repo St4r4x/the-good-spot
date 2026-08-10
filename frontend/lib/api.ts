@@ -32,6 +32,7 @@ export type Poi = {
   lon: number;
   name: string | null;
   group: PoiGroup;
+  sport?: string | null;
 };
 
 export class ApiError extends Error {}

@@ -212,6 +212,7 @@ def _geoapify_feature_to_poi(feature: dict, group_list: list[str]) -> dict | Non
         "source": "geoapify",
         "osm_id": raw.get("osm_id"),
         "osm_type": raw.get("osm_type"),
+        "sport": raw.get("sport"),
     }
 
 
@@ -376,6 +377,7 @@ async def pois(
             "lon": poi["lon"],
             "name": poi["name"],
             "group": poi["group"],
+            "sport": poi.get("sport"),
         }
         for poi in all_pois
         if poi["group"] in group_list

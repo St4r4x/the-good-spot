@@ -9,7 +9,7 @@ import { WorkplaceForm } from "@/components/workplace-form";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPois, type Poi, type PoiGroup, type TravelMode } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
 import { buildHousingMarker, removeHousingAt } from "@/lib/housing";
-import { nearestPoi, poiBbox, poisInZone } from "@/lib/pois";
+import { nearestPoi, poiBbox, poisInZone, sportsInZone } from "@/lib/pois";
 import { isOnboardingComplete } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -48,6 +48,7 @@ export function IsochroneApp() {
   const [poiGroups, setPoiGroups] = useState<PoiGroup[]>([]);
   const [pois, setPois] = useState<Poi[]>([]);
   const [poiError, setPoiError] = useState<string | null>(null);
+  const [selectedSports, setSelectedSports] = useState<string[]>([]);
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [initialWorkplaces, setInitialWorkplaces] = useState<SavedWorkplaces | undefined>(
@@ -147,6 +148,25 @@ export function IsochroneApp() {
     };
   }, [poiGroups, intersection]);
 
+  useEffect(() => {
+    if (poiGroups.includes("sport")) return;
+    // Reset the sport sub-filter once the Sport group itself is unchecked; eslint-plugin-react-hooks v6 flags all state-setters in effect regardless of context.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedSports([]);
+  }, [poiGroups]);
+
+  useEffect(() => {
+    const available = sportsInZone(pois);
+    // Drop any selected sport label that no longer exists among the loaded POIs
+    // (e.g. the zone changed) so it can't silently reappear later if that label
+    // resurfaces without the user re-picking it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedSports((prev) => {
+      const pruned = prev.filter((s) => available.includes(s));
+      return pruned.length === prev.length ? prev : pruned;
+    });
+  }, [pois]);
+
   async function handleWorkplaceSubmit(
     address1: string,
     address2: string,
@@ -236,6 +256,7 @@ export function IsochroneApp() {
         housingMarkers={housingMarkers}
         focus={focus}
         pois={pois}
+        selectedSports={selectedSports}
         nearestSchools={nearestSchools}
       />
 
@@ -260,6 +281,9 @@ export function IsochroneApp() {
             onChange={setPoiGroups}
             disabled={!intersection}
             error={poiError}
+            pois={pois}
+            selectedSports={selectedSports}
+            onSportsChange={setSelectedSports}
           />
           <HousingForm
             onSubmit={handleHousingSubmit}

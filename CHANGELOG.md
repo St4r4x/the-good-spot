@@ -18,6 +18,15 @@ versionnage [semver](https://semver.org/lang/fr/).
   cellules vides et attend entre cellules pour réduire les défaillances du
   taux limite Overpass partagé ; couverture partielle est attendue selon la
   charge réelle — relancer plus tard remplit généralement plus de tuiles.
+- Sous-filtre par sport précis dans le groupe POI « Sport » : les utilisateurs
+  peuvent désormais affiner le groupe Sport en sélectionnant un sport spécifique
+  (tennis, foot, padel, etc.) via le tag OSM `sport=*` déjà présent dans les
+  données Geoapify/Overpass mais jusqu'à présent inexploité. Les chips de
+  sous-filtre sont générés dynamiquement à partir des sports réellement présents
+  dans les POI chargés (pas de liste fixe), et les POI sans tag sport
+  identifiable sont regroupés sous « Autres sports ». Fonctionnalité
+  purement client-side sans appel API supplémentaire, isolée au groupe Sport
+  — les 7 autres groupes restent inchangés.
 
 ### Fixed
 - `backend/Dockerfile` ne copiait que `main.py`, pas les autres modules

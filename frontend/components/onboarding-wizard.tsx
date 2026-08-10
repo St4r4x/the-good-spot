@@ -149,7 +149,16 @@ export function OnboardingWizard({ userId }: OnboardingWizardProps) {
           <p className="text-sm text-muted-foreground">
             Pour repérer d&apos;un coup d&apos;œil ce qui compte pour vous près d&apos;un logement.
           </p>
-          <PoiFilters selected={poiGroups} onChange={setPoiGroups} disabled={false} error={error} />
+          {/* Sport chips never render here: no zone/POIs exist during onboarding yet. */}
+          <PoiFilters
+            selected={poiGroups}
+            onChange={setPoiGroups}
+            disabled={false}
+            error={error}
+            pois={[]}
+            selectedSports={[]}
+            onSportsChange={() => {}}
+          />
           <div className="flex gap-2">
             <Button
               type="button"

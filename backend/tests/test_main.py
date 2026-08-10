@@ -4,7 +4,14 @@ import httpx
 import pytest
 import respx
 
-from main import GEOCODE_URL, ISOLINE_URL, PLACES_URL, ROUTING_URL, validate_mode
+from main import (
+    GEOCODE_URL,
+    ISOLINE_URL,
+    PLACES_URL,
+    ROUTING_URL,
+    _geoapify_feature_to_poi,
+    validate_mode,
+)
 from overpass import OVERPASS_URL
 
 GEOCODE_MATCH = {
@@ -25,6 +32,27 @@ def test_validate_mode_accepts_known_modes() -> None:
 def test_validate_mode_rejects_unknown_mode() -> None:
     with pytest.raises(Exception):
         validate_mode("teleport")
+
+
+def test_geoapify_feature_to_poi_captures_sport_tag() -> None:
+    feature = {
+        "properties": {
+            "categories": ["sport", "sport.pitch"],
+            "datasource": {"raw": {"sport": "tennis"}},
+        },
+        "geometry": {"coordinates": [2.36, 48.86]},
+    }
+    poi = _geoapify_feature_to_poi(feature, ["sport"])
+    assert poi["sport"] == "tennis"
+
+
+def test_geoapify_feature_to_poi_sport_is_none_when_tag_absent() -> None:
+    feature = {
+        "properties": {"categories": ["sport", "sport.fitness"]},
+        "geometry": {"coordinates": [2.36, 48.86]},
+    }
+    poi = _geoapify_feature_to_poi(feature, ["sport"])
+    assert poi["sport"] is None
 
 
 @respx.mock
@@ -205,7 +233,10 @@ def test_pois_happy_path(client, auth_headers) -> None:
                         "geometry": {"coordinates": [2.35, 48.85]},
                     },
                     {
-                        "properties": {"categories": ["sport", "sport.pitch"]},
+                        "properties": {
+                            "categories": ["sport", "sport.pitch"],
+                            "datasource": {"raw": {"sport": "soccer"}},
+                        },
                         "geometry": {"coordinates": [2.36, 48.86]},
                     },
                 ]
@@ -229,12 +260,14 @@ def test_pois_happy_path(client, auth_headers) -> None:
         "lon": 2.35,
         "name": "École Jules Ferry",
         "group": "education",
+        "sport": None,
     }
     assert body["pois"][1] == {
         "lat": 48.86,
         "lon": 2.36,
         "name": None,
         "group": "sport",
+        "sport": "soccer",
     }
 
     request = geoapify_route.calls.last.request
@@ -242,6 +275,40 @@ def test_pois_happy_path(client, auth_headers) -> None:
     assert "sport.pitch" in request.url.params["categories"]
     assert request.url.params["filter"] == "rect:2.3,48.8,2.4,48.9"
     assert request.url.params["limit"] == "500"
+
+
+@respx.mock
+def test_pois_handles_pre_existing_cached_tiles_without_sport_field(
+    client, auth_headers, fake_pool
+) -> None:
+    # bbox "2.35,48.85,2.36,48.86" maps to exactly tile (235, 4885) (see
+    # poi_tiles.tile_for_point/bbox_to_tiles) — pre-caching only that tile
+    # means missing_tiles is empty, so the endpoint never attempts a live
+    # Geoapify/Overpass fetch. No respx routes are registered on purpose:
+    # if the implementation regressed and tried a live call anyway, respx
+    # would raise on the unmocked request instead of silently succeeding.
+    fake_pool.rows[(235, 4885)] = {
+        "pois": [
+            {"lat": 48.855, "lon": 2.355, "name": "Vieux Gymnase", "group": "sport"}
+        ],
+        "fetched_at": datetime.now(timezone.utc),
+    }
+
+    resp = client.get(
+        "/pois",
+        params={"bbox": "2.35,48.85,2.36,48.86", "groups": "sport"},
+        headers=auth_headers(),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["pois"] == [
+        {
+            "lat": 48.855,
+            "lon": 2.355,
+            "name": "Vieux Gymnase",
+            "group": "sport",
+            "sport": None,
+        }
+    ]
 
 
 @respx.mock
@@ -502,7 +569,7 @@ def test_pois_falls_back_to_live_fetch_without_cache_pool(client, auth_headers) 
     )
     assert resp.status_code == 200
     assert resp.json()["pois"] == [
-        {"lat": 48.85, "lon": 2.35, "name": "École Jules Ferry", "group": "education"}
+        {"lat": 48.85, "lon": 2.35, "name": "École Jules Ferry", "group": "education", "sport": None}
     ]
 
 

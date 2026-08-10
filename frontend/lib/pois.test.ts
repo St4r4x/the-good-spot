@@ -1,7 +1,7 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 import type { Poi } from "./api";
-import { nearestPoi, poiBbox, poiLabel, poisInZone } from "./pois";
+import { filterBySport, nearestPoi, poiBbox, poiLabel, poisInZone, sportLabel, sportsInZone } from "./pois";
 
 const square = (cx: number, cy: number, half: number) =>
   turf.polygon([
@@ -48,6 +48,88 @@ describe("poiLabel", () => {
     expect(poiLabel({ lat: 0, lon: 0, name: null, group: "sport" })).toBe(
       "Lieu de sport"
     );
+  });
+});
+
+describe("sportLabel", () => {
+  const poi = (over: Partial<Poi>): Poi => ({
+    lat: 0,
+    lon: 0,
+    name: null,
+    group: "sport",
+    sport: null,
+    ...over,
+  });
+
+  it("translates a known OSM sport tag to a French label", () => {
+    expect(sportLabel(poi({ sport: "tennis" }))).toBe("Tennis");
+  });
+
+  it('falls back to "Autres sports" for an unknown sport tag', () => {
+    expect(sportLabel(poi({ sport: "cricket" }))).toBe("Autres sports");
+  });
+
+  it('falls back to "Autres sports" when the sport tag is absent', () => {
+    expect(sportLabel(poi({ sport: null }))).toBe("Autres sports");
+  });
+
+  it("uses the group's default label for POIs outside the Sport group", () => {
+    expect(sportLabel({ lat: 0, lon: 0, name: null, group: "education" })).toBe(
+      "École"
+    );
+  });
+});
+
+describe("sportsInZone", () => {
+  const poi = (over: Partial<Poi>): Poi => ({
+    lat: 0,
+    lon: 0,
+    name: null,
+    group: "sport",
+    ...over,
+  });
+
+  it('returns distinct sport labels sorted alphabetically, with "Autres sports" last', () => {
+    const pois = [
+      poi({ sport: "tennis" }),
+      poi({ sport: "soccer" }),
+      poi({ sport: null }),
+      poi({ sport: "tennis" }),
+    ];
+    expect(sportsInZone(pois)).toEqual(["Foot", "Tennis", "Autres sports"]);
+  });
+
+  it("ignores POIs outside the Sport group", () => {
+    const pois: Poi[] = [
+      poi({ sport: "tennis" }),
+      { lat: 0, lon: 0, name: null, group: "education" },
+    ];
+    expect(sportsInZone(pois)).toEqual(["Tennis"]);
+  });
+});
+
+describe("filterBySport", () => {
+  const sportPoi = (over: Partial<Poi>): Poi => ({
+    lat: 0,
+    lon: 0,
+    name: null,
+    group: "sport",
+    ...over,
+  });
+  const educationPoi: Poi = { lat: 0, lon: 0, name: null, group: "education" };
+
+  it("returns all POIs unchanged when no sport is selected", () => {
+    const pois = [sportPoi({ sport: "tennis" }), educationPoi];
+    expect(filterBySport(pois, [])).toEqual(pois);
+  });
+
+  it("keeps only sport POIs matching a selected label, leaving other groups untouched", () => {
+    const tennis = sportPoi({ sport: "tennis" });
+    const soccer = sportPoi({ sport: "soccer" });
+    expect(filterBySport([tennis, soccer, educationPoi], ["Tennis"])).toEqual([
+      tennis,
+      educationPoi,
+    ]);
   });
 });
 
