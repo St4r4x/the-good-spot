@@ -29,6 +29,19 @@ versionnage [semver](https://semver.org/lang/fr/).
   — les 7 autres groupes restent inchangés.
 
 ### Fixed
+- OSM étiquette parfois un équipement sportif unique avec PLUSIEURS sports
+  dans une seule valeur, séparés par des points-virgules (p. ex.
+  `sport=soccer;basketball` pour un terrain multi-usages, ou chaînes plus
+  longues comme `sport=tennis;fitness;swimming;soccer;rugby_union;boules`).
+  Le sous-filtre par sport traitait auparavant cette chaîne entière comme
+  une valeur opaque qui ne correspondait jamais à la table de recherche, d'où
+  le classement systématique du POI dans le bucket générique « Autres sports »
+  au lieu de contribuer aux chips de ses véritables sports (p. ex. « Foot »,
+  « Basket »). Corrigé en scindant l'étiquette sur `;` et en mappant chaque
+  segment individuellement — un POI apparaît désormais sous tous les chips
+  pour les sports reconnus, plus « Autres sports » si au moins un segment
+  n'est pas reconnu. Le popup carte pour un tel POI affiche tous les sports
+  reconnus, séparés par des virgules (p. ex. « Foot, Basket »).
 - `backend/Dockerfile` ne copiait que `main.py`, pas les autres modules
   (`overpass.py`, `poi_cache.py`, `poi_dedup.py`, `poi_tiles.py`) que
   `main.py` importe — le backend crashait au démarrage dans Docker.
