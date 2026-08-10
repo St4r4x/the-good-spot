@@ -56,6 +56,44 @@ const DEFAULT_NAMES: Record<PoiGroup, string> = {
   culture: "Lieu culturel",
 };
 
+export const SPORT_LABELS: Record<string, string> = {
+  tennis: "Tennis",
+  soccer: "Foot",
+  padel: "Padel",
+  basketball: "Basket",
+  multi: "Terrain multisports",
+  swimming: "Natation",
+  athletics: "Athlétisme",
+  climbing: "Escalade",
+  volleyball: "Volley",
+  badminton: "Badminton",
+  table_tennis: "Tennis de table",
+};
+
+const OTHER_SPORTS_LABEL = "Autres sports";
+
+export function sportLabel(poi: Poi): string {
+  if (poi.group !== "sport") return poiLabel(poi);
+  return (poi.sport && SPORT_LABELS[poi.sport]) || OTHER_SPORTS_LABEL;
+}
+
+export function sportsInZone(pois: Poi[]): string[] {
+  const labels = new Set(
+    pois.filter((p) => p.group === "sport").map((p) => sportLabel(p))
+  );
+  const sorted = [...labels]
+    .filter((l) => l !== OTHER_SPORTS_LABEL)
+    .sort((a, b) => a.localeCompare(b));
+  return labels.has(OTHER_SPORTS_LABEL) ? [...sorted, OTHER_SPORTS_LABEL] : sorted;
+}
+
+export function filterBySport(pois: Poi[], selectedSports: string[]): Poi[] {
+  if (selectedSports.length === 0) return pois;
+  return pois.filter(
+    (p) => p.group !== "sport" || selectedSports.includes(sportLabel(p))
+  );
+}
+
 export function poiBbox(zone: PolygonFeature): [number, number, number, number] {
   const [minLon, minLat, maxLon, maxLat] = turf.bbox(zone);
   return [minLon, minLat, maxLon, maxLat];
