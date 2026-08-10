@@ -49,6 +49,11 @@ versionnage [semver](https://semver.org/lang/fr/).
   elles restent non cachées et sont retentées en live à la requête
   suivante. Le cas légitime (Overpass réussit, trouve 0 POI) reste caché 30
   jours comme avant.
+- `frontend` : vulnérabilité haute sévérité dans `js-yaml` 4.3.0 (CVE-2026-59870,
+  consommation CPU quadratique lors de la résolution `!!omap`), dépendance
+  transitive de `eslint`/`shadcn` — montée vers `js-yaml` 4.3.1 via
+  `npm audit fix`. Faisait échouer la CI (`npm audit --audit-level=high`)
+  sur toute PR, sans lien avec le code applicatif.
 
 ## [1.3.0] - 2026-08-04
 
