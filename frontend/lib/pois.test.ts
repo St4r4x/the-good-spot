@@ -117,6 +117,10 @@ describe("sportLabel", () => {
       "École"
     );
   });
+
+  it("joins multiple recognized labels with a comma for a compound tag", () => {
+    expect(sportLabel(poi({ sport: "soccer;basketball" }))).toBe("Foot, Basket");
+  });
 });
 
 describe("sportsInZone", () => {
@@ -145,6 +149,11 @@ describe("sportsInZone", () => {
     ];
     expect(sportsInZone(pois)).toEqual(["Tennis"]);
   });
+
+  it("lets a compound-tagged POI contribute to every matching chip", () => {
+    const pois = [poi({ sport: "soccer;basketball" })];
+    expect(sportsInZone(pois)).toEqual(["Basket", "Foot"]);
+  });
 });
 
 describe("filterBySport", () => {
@@ -169,6 +178,19 @@ describe("filterBySport", () => {
       tennis,
       educationPoi,
     ]);
+  });
+
+  it("keeps a compound-tagged POI when any one of its sports is selected", () => {
+    const compound = sportPoi({ sport: "soccer;basketball" });
+    expect(filterBySport([compound, educationPoi], ["Basket"])).toEqual([
+      compound,
+      educationPoi,
+    ]);
+  });
+
+  it('keeps a mixed recognized/unrecognized POI when "Autres sports" is selected', () => {
+    const mixed = sportPoi({ sport: "tennis;xyz" });
+    expect(filterBySport([mixed], ["Autres sports"])).toEqual([mixed]);
   });
 });
 

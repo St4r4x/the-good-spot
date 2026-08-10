@@ -83,12 +83,12 @@ export function sportLabels(poi: Poi): string[] {
 
 export function sportLabel(poi: Poi): string {
   if (poi.group !== "sport") return poiLabel(poi);
-  return (poi.sport && SPORT_LABELS[poi.sport]) || OTHER_SPORTS_LABEL;
+  return sportLabels(poi).join(", ");
 }
 
 export function sportsInZone(pois: Poi[]): string[] {
   const labels = new Set(
-    pois.filter((p) => p.group === "sport").map((p) => sportLabel(p))
+    pois.filter((p) => p.group === "sport").flatMap((p) => sportLabels(p))
   );
   const sorted = [...labels]
     .filter((l) => l !== OTHER_SPORTS_LABEL)
@@ -99,7 +99,7 @@ export function sportsInZone(pois: Poi[]): string[] {
 export function filterBySport(pois: Poi[], selectedSports: string[]): Poi[] {
   if (selectedSports.length === 0) return pois;
   return pois.filter(
-    (p) => p.group !== "sport" || selectedSports.includes(sportLabel(p))
+    (p) => p.group !== "sport" || sportLabels(p).some((l) => selectedSports.includes(l))
   );
 }
 
