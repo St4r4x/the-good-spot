@@ -89,6 +89,7 @@ async def fetch_overpass_pois(client: httpx.AsyncClient, bbox: str) -> list[dict
                 "source": "overpass",
                 "osm_id": element["id"],
                 "osm_type": element["type"],
+                "sport": tags.get("sport"),
             }
         )
     return results

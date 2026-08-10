@@ -43,11 +43,13 @@ async def test_fetch_overpass_pois_maps_tags_to_groups() -> None:
         "source": "overpass",
         "osm_id": 603506496,
         "osm_type": "node",
+        "sport": None,
     }
     pitch = next(p for p in result if p["osm_id"] == 12345)
     assert pitch["group"] == "sport"
     assert pitch["lat"] == 48.86 and pitch["lon"] == 2.36
     assert pitch["name"] is None
+    assert pitch["sport"] is None
 
 
 @pytest.mark.asyncio
@@ -79,3 +81,26 @@ async def test_fetch_overpass_pois_returns_none_on_invalid_json() -> None:
     async with httpx.AsyncClient() as client:
         result = await fetch_overpass_pois(client, "2.30,48.80,2.40,48.90")
     assert result is None
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_fetch_overpass_pois_captures_sport_tag() -> None:
+    respx.post(OVERPASS_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "elements": [
+                    {
+                        "type": "way",
+                        "id": 999,
+                        "center": {"lat": 48.86, "lon": 2.36},
+                        "tags": {"leisure": "pitch", "sport": "tennis"},
+                    }
+                ]
+            },
+        )
+    )
+    async with httpx.AsyncClient() as client:
+        result = await fetch_overpass_pois(client, "2.30,48.80,2.40,48.90")
+    assert result[0]["sport"] == "tennis"
