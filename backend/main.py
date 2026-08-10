@@ -212,6 +212,7 @@ def _geoapify_feature_to_poi(feature: dict, group_list: list[str]) -> dict | Non
         "source": "geoapify",
         "osm_id": raw.get("osm_id"),
         "osm_type": raw.get("osm_type"),
+        "sport": raw.get("sport"),
     }
 
 

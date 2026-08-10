@@ -4,7 +4,14 @@ import httpx
 import pytest
 import respx
 
-from main import GEOCODE_URL, ISOLINE_URL, PLACES_URL, ROUTING_URL, validate_mode
+from main import (
+    GEOCODE_URL,
+    ISOLINE_URL,
+    PLACES_URL,
+    ROUTING_URL,
+    _geoapify_feature_to_poi,
+    validate_mode,
+)
 from overpass import OVERPASS_URL
 
 GEOCODE_MATCH = {
@@ -25,6 +32,27 @@ def test_validate_mode_accepts_known_modes() -> None:
 def test_validate_mode_rejects_unknown_mode() -> None:
     with pytest.raises(Exception):
         validate_mode("teleport")
+
+
+def test_geoapify_feature_to_poi_captures_sport_tag() -> None:
+    feature = {
+        "properties": {
+            "categories": ["sport", "sport.pitch"],
+            "datasource": {"raw": {"sport": "tennis"}},
+        },
+        "geometry": {"coordinates": [2.36, 48.86]},
+    }
+    poi = _geoapify_feature_to_poi(feature, ["sport"])
+    assert poi["sport"] == "tennis"
+
+
+def test_geoapify_feature_to_poi_sport_is_none_when_tag_absent() -> None:
+    feature = {
+        "properties": {"categories": ["sport", "sport.fitness"]},
+        "geometry": {"coordinates": [2.36, 48.86]},
+    }
+    poi = _geoapify_feature_to_poi(feature, ["sport"])
+    assert poi["sport"] is None
 
 
 @respx.mock
