@@ -16,7 +16,8 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    elle tombe dans la zone, et calcule le meilleur temps de trajet réel (parmi les
    moyens de transport choisis) vers chacun des deux lieux de travail.
 4. Suis tes recherches : chaque logement testé a une fiche facultative (statut,
-   loyer ou prix, surface, lien de l'annonce, notes).
+   loyer ou prix, surface, lien de l'annonce, notes), et la liste se trie par
+   trajet total, écart entre les deux trajets ou prix.
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail et l'historique des logements testés sont synchronisés

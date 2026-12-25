@@ -5,6 +5,14 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-25
+
+### Added
+- Comparateur de logements : la liste se trie par trajet total, par écart entre
+  les deux trajets ou par prix. Les logements sans la valeur triée, puis les
+  logements écartés, passent en fin de liste.
+- Chaque logement affiche son trajet total et l'écart entre les deux trajets.
+
 ## [1.7.0] - 2026-12-25
 
 ### Added
