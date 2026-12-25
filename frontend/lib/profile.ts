@@ -35,3 +35,15 @@ export function isOnboardingComplete(
 ): boolean {
   return profileRow != null && workplacesRow != null;
 }
+
+type ReadResult<T> = { data: T | null; error: unknown };
+
+// A failed read also comes back with data: null, so it must be told apart from
+// a missing row: otherwise an outage sends existing users back to onboarding.
+export function accountAccess(
+  profile: ReadResult<ProfileRow>,
+  workplaces: ReadResult<WorkplacesRow>
+): "ready" | "onboarding" | "error" {
+  if (profile.error || workplaces.error) return "error";
+  return isOnboardingComplete(profile.data, workplaces.data) ? "ready" : "onboarding";
+}

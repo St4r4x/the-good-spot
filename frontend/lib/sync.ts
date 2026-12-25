@@ -39,13 +39,21 @@ export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
   };
 }
 
-export function savedToWorkplacesUpsert(saved: SavedWorkplaces, userId: string) {
+// Set `travelChanged` when addresses or modes changed: it moves updated_at, which
+// dates the housings tested before (see housingSearchRowToMarker). "now" is
+// resolved by Postgres, so it compares with created_at without clock skew.
+export function savedToWorkplacesUpsert(
+  saved: SavedWorkplaces,
+  userId: string,
+  travelChanged = false
+) {
   return {
     user_id: userId,
     address1: saved.address1,
     address2: saved.address2,
     minutes: Number(saved.minutes),
     modes: saved.modes,
+    ...(travelChanged && { updated_at: "now" }),
   };
 }
 
@@ -53,7 +61,23 @@ export function workplacesRowToDefaultPoiGroups(row: WorkplacesRow): PoiGroup[] 
   return row.default_poi_groups as PoiGroup[];
 }
 
-export function housingSearchRowToMarker(row: HousingSearchRow): HousingMarker {
+// Travel times depend on the addresses and modes, not on the maximum duration.
+export function travelInputsChanged(before: SavedWorkplaces, after: SavedWorkplaces): boolean {
+  return (
+    before.address1 !== after.address1 ||
+    before.address2 !== after.address2 ||
+    [...before.modes].sort().join() !== [...after.modes].sort().join()
+  );
+}
+
+// `workplacesUpdatedAt` is when the addresses or modes last changed: a housing
+// tested before that has travel times to the previous workplaces.
+export function housingSearchRowToMarker(
+  row: HousingSearchRow,
+  workplacesUpdatedAt?: string
+): HousingMarker {
+  const outdated =
+    workplacesUpdatedAt != null && Date.parse(row.created_at) < Date.parse(workplacesUpdatedAt);
   return {
     id: row.id,
     lat: row.lat,
@@ -62,6 +86,7 @@ export function housingSearchRowToMarker(row: HousingSearchRow): HousingMarker {
     resolvedAddress: row.resolved_address,
     timeToWork1Minutes: row.time_to_work1_minutes,
     timeToWork2Minutes: row.time_to_work2_minutes,
+    ...(outdated && { timesOutdated: true }),
   };
 }
 

@@ -5,17 +5,19 @@ import { HousingList } from "@/components/housing-list";
 import { MapLegend } from "@/components/map/map-legend";
 import { Panel } from "@/components/panel";
 import { PoiFilters } from "@/components/poi-filters";
+import { Button } from "@/components/ui/button";
 import { WorkplaceForm } from "@/components/workplace-form";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPois, type Poi, type PoiGroup, type TravelMode } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
-import { buildHousingMarker, removeHousingAt } from "@/lib/housing";
+import { buildHousingMarker, refreshHousing, removeHousingAt } from "@/lib/housing";
 import { nearestPoi, poiBbox, poisInZone, sportsInZone } from "@/lib/pois";
-import { isOnboardingComplete } from "@/lib/profile";
+import { accountAccess } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
 import {
   housingSearchRowToMarker,
   markerToHousingSearchInsert,
   savedToWorkplacesUpsert,
+  travelInputsChanged,
   workplacesRowToDefaultPoiGroups,
   workplacesRowToSaved,
   type HousingSearchRow,
@@ -24,12 +26,17 @@ import {
 import type { HousingMarker, WorkResult } from "@/components/map/isochrone-map";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const IsochroneMap = dynamic(
   () => import("@/components/map/isochrone-map").then((m) => m.IsochroneMap),
   { ssr: false }
 );
+
+// Below this width the panel is a bottom sheet that covers the map.
+function isPanelBesideMap(): boolean {
+  return window.matchMedia?.("(min-width: 768px)").matches ?? false;
+}
 
 export function IsochroneApp() {
   const router = useRouter();
@@ -50,21 +57,46 @@ export function IsochroneApp() {
   const [poiError, setPoiError] = useState<string | null>(null);
   const [selectedSports, setSelectedSports] = useState<string[]>([]);
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [account, setAccount] = useState<"loading" | "ready" | "error">("loading");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [panelOpen, setPanelOpen] = useState(true);
+  // Last inputs saved in the database, and last inputs a zone was computed
+  // with. They differ when a save failed.
+  const savedInputs = useRef<SavedWorkplaces | null>(null);
+  const computedInputs = useRef<SavedWorkplaces | null>(null);
   const [initialWorkplaces, setInitialWorkplaces] = useState<SavedWorkplaces | undefined>(
     undefined
   );
 
-  function handleRemoveHousing(index: number) {
-    const removed = housingMarkers[index];
-    setHousingMarkers((prev) => removeHousingAt(prev, index));
+  function foldPanelOverMap() {
+    if (!isPanelBesideMap()) setPanelOpen(false);
+  }
+
+  // Resolves to false when the housing is still in the database.
+  async function removeHousing(removed: HousingMarker): Promise<boolean> {
+    if (removed.id) {
+      const { error } = await supabase!.from("housing_searches").delete().eq("id", removed.id);
+      if (error) return false;
+    }
     setFocus(null);
-    if (removed?.id) {
-      supabase!.from("housing_searches").delete().eq("id", removed.id);
+    setHousingMarkers((prev) =>
+      removeHousingAt(
+        prev,
+        prev.findIndex((h) => (removed.id ? h.id === removed.id : h === removed))
+      )
+    );
+    return true;
+  }
+
+  async function handleRemoveHousing(index: number) {
+    setHousingError(null);
+    if (!(await removeHousing(housingMarkers[index]))) {
+      setHousingError("Ce logement n'a pas pu être supprimé. Réessayez.");
     }
   }
 
   function handleFocusHousing(index: number) {
+    foldPanelOverMap();
     setFocus({ index, token: Date.now() });
   }
 
@@ -75,29 +107,43 @@ export function IsochroneApp() {
     }
     let cancelled = false;
 
-    async function hydrate(userId: string): Promise<boolean> {
-      const [{ data: profileRow }, { data: workplacesRow }] = await Promise.all([
+    async function hydrate(userId: string): Promise<void> {
+      const [profile, workplaces] = await Promise.all([
         supabase!.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
         supabase!.from("workplaces").select("*").eq("user_id", userId).maybeSingle(),
       ]);
-      if (cancelled) return false;
-      if (!isOnboardingComplete(profileRow, workplacesRow)) {
+      if (cancelled) return;
+      const access = accountAccess(profile, workplaces);
+      if (access === "onboarding") {
         router.replace("/onboarding");
-        return false;
+        return;
       }
-      setInitialWorkplaces(workplacesRowToSaved(workplacesRow));
-      setPoiGroups(workplacesRowToDefaultPoiGroups(workplacesRow));
+      if (access === "error") {
+        setAccount("error");
+        return;
+      }
+      const saved = workplacesRowToSaved(workplaces.data);
+      savedInputs.current = saved;
+      computedInputs.current = saved;
+      setInitialWorkplaces(saved);
+      setPoiGroups(workplacesRowToDefaultPoiGroups(workplaces.data));
 
-      const { data: housingRows } = await supabase!
+      const { data: housingRows, error: housingReadError } = await supabase!
         .from("housing_searches")
         .select("*")
         .eq("user_id", userId)
         .order("created_at", { ascending: true });
-      if (cancelled) return false;
-      if (housingRows) {
-        setHousingMarkers((housingRows as HousingSearchRow[]).map(housingSearchRowToMarker));
+      if (cancelled) return;
+      if (housingReadError) {
+        setHousingError("Vos logements déjà testés n'ont pas pu être chargés. Rechargez la page.");
+      } else {
+        setHousingMarkers(
+          (housingRows as HousingSearchRow[]).map((row) =>
+            housingSearchRowToMarker(row, workplaces.data.updated_at)
+          )
+        );
       }
-      return true;
+      setAccount("ready");
     }
 
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -107,9 +153,7 @@ export function IsochroneApp() {
         return;
       }
       setUser({ id: session.user.id, email: session.user.email });
-      hydrate(session.user.id).then((ready) => {
-        if (!cancelled && ready) setAuthReady(true);
-      });
+      hydrate(session.user.id);
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((event) => {
@@ -122,7 +166,7 @@ export function IsochroneApp() {
       cancelled = true;
       subscription.subscription.unsubscribe();
     };
-  }, [router]);
+  }, [router, loadAttempt]);
 
   useEffect(() => {
     if (poiGroups.length === 0 || !intersection) {
@@ -175,7 +219,6 @@ export function IsochroneApp() {
   ) {
     setWorkplaceError(null);
     setIsLoadingWorkplaces(true);
-    setModes(selectedModes);
     try {
       const [results1, results2] = await Promise.all([
         Promise.all(selectedModes.map((m) => fetchIsochrone(address1, minutes, m))),
@@ -185,24 +228,37 @@ export function IsochroneApp() {
       const polygon1 = computeUnion(results1.map((r) => r.isochrone.features[0]));
       const polygon2 = computeUnion(results2.map((r) => r.isochrone.features[0]));
 
+      const computed = computeIntersection(polygon1, polygon2);
+
+      const inputs = { address1, address2, minutes: String(minutes), modes: selectedModes };
+      const changedSince = (before: SavedWorkplaces | null) =>
+        before !== null && travelInputsChanged(before, inputs);
+
+      const { error: saveError } = await supabase!
+        .from("workplaces")
+        .upsert(savedToWorkplacesUpsert(inputs, user!.id, changedSince(savedInputs.current)));
+      if (!saveError) savedInputs.current = inputs;
+      const timesOutdated = changedSince(computedInputs.current);
+      computedInputs.current = inputs;
+
+      // Everything the map draws changes in one render, so it is fitted once,
+      // with the panel already in its final position.
+      setModes(selectedModes);
       setWork1({ lat: results1[0].lat, lon: results1[0].lon, polygon: polygon1 });
       setWork2({ lat: results2[0].lat, lon: results2[0].lon, polygon: polygon2 });
       setResolved1(results1[0].resolved_address);
       setResolved2(results2[0].resolved_address);
-      await supabase!
-        .from("workplaces")
-        .upsert(
-          savedToWorkplacesUpsert(
-            { address1, address2, minutes: String(minutes), modes: selectedModes },
-            user!.id
-          )
-        );
-      setHousingMarkers([]);
-
-      const computed = computeIntersection(polygon1, polygon2);
       setIntersection(computed);
+      setHousingMarkers((prev) => refreshHousing(prev, computed, timesOutdated));
+      setFocus(null);
       if (!computed) {
         setWorkplaceError(`Aucune zone commune atteignable en ${minutes} min depuis les deux lieux.`);
+      } else if (saveError) {
+        setWorkplaceError(
+          "Zone calculée, mais vos lieux de travail n'ont pas pu être enregistrés. Relancez le calcul pour réessayer."
+        );
+      } else {
+        foldPanelOverMap();
       }
     } catch (err) {
       setWorkplaceError(err instanceof ApiError ? err.message : "Une erreur est survenue.");
@@ -211,10 +267,11 @@ export function IsochroneApp() {
     }
   }
 
-  async function handleHousingSubmit(address: string) {
+  // "unsaved" means the housing is on screen but not in the database.
+  async function testHousing(address: string): Promise<"saved" | "unsaved" | "failed"> {
     if (!work1 || !work2) {
-      setHousingError("Calcule d'abord la zone commune avec les deux lieux de travail.");
-      return;
+      setHousingError("Calculez d'abord la zone commune avec vos deux lieux de travail.");
+      return "failed";
     }
     setHousingError(null);
     setIsLoadingHousing(true);
@@ -223,7 +280,7 @@ export function IsochroneApp() {
         modes.map((m) => fetchHousing(address, work1, work2, m))
       );
       const marker = buildHousingMarker(results, intersection);
-      const { data } = await supabase!
+      const { data, error } = await supabase!
         .from("housing_searches")
         .insert(markerToHousingSearchInsert(marker, user!.id))
         .select()
@@ -232,10 +289,31 @@ export function IsochroneApp() {
         ...prev,
         data ? housingSearchRowToMarker(data as HousingSearchRow) : marker,
       ]);
+      if (error) {
+        setHousingError(
+          "Ce logement est affiché mais n'est pas enregistré : il disparaîtra au rechargement de la page."
+        );
+        return "unsaved";
+      }
+      return "saved";
     } catch (err) {
       setHousingError(err instanceof ApiError ? err.message : "Une erreur est survenue.");
+      return "failed";
     } finally {
       setIsLoadingHousing(false);
+    }
+  }
+
+  async function handleHousingSubmit(address: string): Promise<boolean> {
+    return (await testHousing(address)) !== "failed";
+  }
+
+  async function handleRecomputeHousing(index: number) {
+    const outdated = housingMarkers[index];
+    // Only drop the old entry once its replacement is safely stored.
+    if ((await testHousing(outdated.resolvedAddress)) !== "saved") return;
+    if (!(await removeHousing(outdated))) {
+      setHousingError("Trajets recalculés, mais l'ancienne entrée n'a pas pu être supprimée.");
     }
   }
 
@@ -266,8 +344,13 @@ export function IsochroneApp() {
         </div>
       )}
 
-      {authReady && user ? (
-        <Panel accountEmail={user.email}>
+      {account === "ready" && user ? (
+        <Panel
+          accountEmail={user.email}
+          open={panelOpen}
+          onOpenChange={setPanelOpen}
+          foldedHint={intersection ? "Dépliez pour tester un logement dans cette zone" : undefined}
+        >
           <WorkplaceForm
             onSubmit={handleWorkplaceSubmit}
             isLoading={isLoadingWorkplaces}
@@ -296,11 +379,30 @@ export function IsochroneApp() {
             nearestSchools={nearestSchools}
             onRemove={handleRemoveHousing}
             onFocus={handleFocusHousing}
+            onRecompute={handleRecomputeHousing}
+            hasZone={work1 !== null && work2 !== null}
+            isLoading={isLoadingHousing}
           />
         </Panel>
       ) : (
         <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center rounded-t-xl bg-card p-6 shadow-floating md:inset-x-auto md:top-4 md:left-4 md:rounded-xl">
-          <p className="text-sm text-muted-foreground">Chargement…</p>
+          {account === "error" ? (
+            <div className="flex flex-col items-start gap-3">
+              <p role="alert" className="text-sm text-foreground">
+                Vos données n&apos;ont pas pu être chargées.
+              </p>
+              <Button
+                onClick={() => {
+                  setAccount("loading");
+                  setLoadAttempt((n) => n + 1);
+                }}
+              >
+                Réessayer
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Chargement…</p>
+          )}
         </div>
       )}
     </div>

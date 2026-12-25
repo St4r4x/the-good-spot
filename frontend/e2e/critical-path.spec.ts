@@ -22,7 +22,7 @@ test("login, compute a shared zone, and test a candidate housing address", async
 
   await page.goto("/login");
   await page.getByLabel("Email").fill(EMAIL!);
-  await page.getByLabel("Mot de passe").fill(PASSWORD!);
+  await page.getByLabel("Mot de passe", { exact: true }).fill(PASSWORD!);
   await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page).toHaveURL(/\/app$/);
 
@@ -31,7 +31,7 @@ test("login, compute a shared zone, and test a candidate housing address", async
   // "Transports"-only here so the test is self-sufficient.
   const TRAVEL_MODE_NAMES = ["Transports", "Marche", "Vélo", "Voiture"];
   for (const name of TRAVEL_MODE_NAMES) {
-    const button = page.getByRole("button", { name });
+    const button = page.getByRole("button", { name, exact: true });
     const isPressed = (await button.getAttribute("aria-pressed")) === "true";
     const shouldBePressed = name === "Transports";
     if (isPressed !== shouldBePressed) await button.click();
@@ -41,26 +41,30 @@ test("login, compute a shared zone, and test a candidate housing address", async
   await page.getByLabel("Lieu de travail 2").fill(ADDRESS_2);
   await page.getByLabel("Temps de trajet max").fill("30");
 
-  // handleWorkplaceSubmit sets work1/work2 (which enables HousingForm) BEFORE
-  // it awaits the real Supabase `workplaces` upsert, and only sets
-  // `intersection` (which buildHousingMarker's in-zone check depends on)
-  // AFTER that upsert resolves. Waiting for the upsert's response here,
-  // wrapped with the click to avoid missing it, is what makes the later
-  // "Dans la zone" assertion deterministic instead of a race.
-  await Promise.all([
-    page.waitForResponse(
-      (resp) => resp.url().includes("/rest/v1/workplaces") && resp.request().method() !== "GET"
-    ),
-    page.getByRole("button", { name: "Calculer la zone" }).click(),
-  ]);
+  // handleWorkplaceSubmit applies the zone in one go, after the real Supabase
+  // `workplaces` upsert: once the resolved addresses are visible, HousingForm is
+  // enabled and the in-zone check has its zone.
+  await page.getByRole("button", { name: "Calculer la zone" }).click();
 
   await expect(page.getByText(RESOLVED_1)).toBeVisible();
   await expect(page.getByText(RESOLVED_2)).toBeVisible();
 
+  const housings = page.getByRole("listitem").filter({ hasText: RESOLVED_HOUSING });
+  const countBefore = await housings.count();
   await page.getByLabel("Adresse d'un logement à tester").fill(HOUSING_ADDRESS);
   await page.getByRole("button", { name: "Tester ce logement" }).click();
 
-  await expect(page.getByText(RESOLVED_HOUSING)).toBeVisible();
-  await expect(page.getByText("Dans la zone")).toBeVisible();
-  await expect(page.getByText("Lieu 1 : 12 min · Lieu 2 : 18 min")).toBeVisible();
+  // The account keeps its history between runs, so count from what was there.
+  await expect(housings).toHaveCount(countBefore + 1);
+  const tested = housings.last();
+  await expect(tested).toBeInViewport();
+  await expect(tested.getByText("Dans la zone")).toBeVisible();
+  await expect(tested.getByText("Lieu 1 : 12 min · Lieu 2 : 18 min")).toBeVisible();
+
+  // Deleting must survive a reload (and leaves the test account clean).
+  await tested.getByRole("button", { name: `Supprimer ${RESOLVED_HOUSING}` }).click();
+  await expect(housings).toHaveCount(countBefore);
+  await page.reload();
+  await expect(page.getByLabel("Lieu de travail 1")).toBeVisible();
+  await expect(housings).toHaveCount(countBefore);
 });
