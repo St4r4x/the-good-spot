@@ -5,7 +5,7 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
-## [1.8.0] - 2026-12-25
+## [1.9.0] - 2026-12-25
 
 ### Added
 - Prénoms facultatifs : chaque lieu de travail peut porter le prénom de la
@@ -13,7 +13,6 @@ versionnage [semver](https://semver.org/lang/fr/).
   prénom, ce sont toujours « Lieu 1 » et « Lieu 2 ».
 - Schéma de trajets pour chaque logement : la maison au milieu, chacun de son
   côté. Hors zone, la liste dit de combien (« 4 min de trop pour Karim »).
-- La liste se trie par trajets les plus équilibrés ou par derniers testés.
 - Légende de la zone commune sur la carte.
 - Sans zone commune, des durées plus longues à essayer en un clic.
 - Migration `0004_person_names.sql` : colonnes facultatives `name1` et `name2`
@@ -39,6 +38,14 @@ versionnage [semver](https://semver.org/lang/fr/).
 ### Removed
 - Illustrations et capture d'écran de l'accueil, remplacées par une carte
   d'exemple.
+
+## [1.8.0] - 2026-12-25
+
+### Added
+- Comparateur de logements : la liste se trie par trajet total, par écart entre
+  les deux trajets ou par prix. Les logements sans la valeur triée, puis les
+  logements écartés, passent en fin de liste.
+- Chaque logement affiche son trajet total et l'écart entre les deux trajets.
 
 ## [1.7.0] - 2026-12-25
 

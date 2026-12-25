@@ -67,7 +67,7 @@ test("login, compute a shared zone, and test a candidate housing address", async
 
   // The account keeps its history between runs, so count from what was there.
   await expect(housings).toHaveCount(countBefore + 1);
-  const tested = housings.first();
+  const tested = housings.last();
   await expect(tested).toBeInViewport();
   await expect(tested.getByText("Dans la zone")).toBeVisible();
   await expect(tested).toContainText(/12 min.*18 min/);

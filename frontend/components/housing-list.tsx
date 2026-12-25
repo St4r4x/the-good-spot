@@ -2,12 +2,19 @@
 
 import { HousingDetails } from "@/components/housing-details";
 import { TripSummary } from "@/components/trip-diagram";
-import type { HousingMarker } from "@/lib/housing";
+import {
+  gapMinutes,
+  HOUSING_SORT_LABELS,
+  housingOrder,
+  totalMinutes,
+  type HousingMarker,
+  type HousingSort,
+} from "@/lib/housing";
 import type { HousingDetails as Details } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
 import type { NearestPoi } from "@/lib/pois";
 import { poiLabel } from "@/lib/pois";
-import { byBalance, tripTimes, tripVerdict } from "@/lib/trip";
+import { tripTimes, tripVerdict } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 import { ChevronDown, GraduationCap, RefreshCw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -46,21 +53,29 @@ export function HousingList({
   isLoading,
 }: HousingListProps) {
   const id = useId();
-  const newestRef = useRef<HTMLLIElement>(null);
+  const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
   const previousCount = useRef(items.length);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [sort, setSort] = useState<"balance" | "newest">("balance");
+  const [sort, setSort] = useState<HousingSort>("added");
+  // A new object for each saved sheet, so that saving twice is noticed.
+  const [lastSaved, setLastSaved] = useState<{ index: number } | null>(null);
 
   // Wherever sorting puts it, a housing that was just tested must be seen.
   useEffect(() => {
     if (items.length > previousCount.current) {
-      newestRef.current?.scrollIntoView?.({ block: "nearest" });
+      itemRefs.current[items.length - 1]?.scrollIntoView?.({ block: "nearest" });
     }
     previousCount.current = items.length;
   }, [items.length]);
 
+  // Saving a price or a status can move the housing in the sorted list.
+  useEffect(() => {
+    if (lastSaved) itemRefs.current[lastSaved.index]?.scrollIntoView?.({ block: "nearest" });
+  }, [lastSaved]);
+
   if (items.length === 0) return null;
-  const order = sort === "balance" ? byBalance(items) : items.map((_, i) => i).reverse();
+  // The callbacks and nearestSchools use the index in `items`.
+  const order = housingOrder(items, sort);
   const count = `${items.length} logement${items.length > 1 ? "s" : ""}`;
 
   return (
@@ -86,18 +101,25 @@ export function HousingList({
           </button>
         </h2>
         {items.length > 1 && (
-          <select
-            aria-label="Trier les logements"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as typeof sort)}
+          <label
             className={cn(
-              "h-11 cursor-pointer rounded-lg bg-card text-right text-sm font-semibold text-primary focus-visible:ring-3 focus-visible:ring-ring/50 md:block",
-              !open && "hidden"
+              "min-w-0 items-center gap-1 text-sm text-muted-foreground md:flex",
+              open ? "flex" : "hidden"
             )}
           >
-            <option value="balance">Trajets équilibrés d&apos;abord</option>
-            <option value="newest">Derniers testés d&apos;abord</option>
-          </select>
+            <span className="shrink-0">Trier par</span>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as HousingSort)}
+              className="h-11 min-w-0 cursor-pointer rounded-lg bg-card font-semibold text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {Object.entries(HOUSING_SORT_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
       </div>
       <ul id={`${id}-list`} className={cn("md:block", !open && "hidden")}>
@@ -107,7 +129,9 @@ export function HousingList({
           return (
             <li
               key={h.id ?? `${h.lat},${h.lon},${i}`}
-              ref={i === items.length - 1 ? newestRef : undefined}
+              ref={(element) => {
+                itemRefs.current[i] = element;
+              }}
               className={cn(
                 "flex flex-col gap-1 border-t border-border pb-3 text-sm",
                 isOpen && "bg-muted"
@@ -183,13 +207,18 @@ export function HousingList({
                     )}
                   </div>
                 ) : (
-                  <TripSummary
-                    times={tripTimes(h)}
-                    limits={limits}
-                    people={people}
-                    verdict={tripVerdict(h, limits, people)}
-                    isInZone={h.inZone}
-                  />
+                  <>
+                    <TripSummary
+                      times={tripTimes(h)}
+                      limits={limits}
+                      people={people}
+                      verdict={tripVerdict(h, limits, people)}
+                      isInZone={h.inZone}
+                    />
+                    <p className="text-center text-xs text-muted-foreground">
+                      Total : {totalMinutes(h)} min · Écart : {gapMinutes(h)} min
+                    </p>
+                  </>
                 )}
                 {nearestSchools[i] && (
                   <p className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -204,7 +233,11 @@ export function HousingList({
                     housing={h}
                     open={isOpen}
                     onRemove={() => onRemove(i)}
-                    onSave={(details) => onSaveDetails(h.id!, details)}
+                    onSave={async (details) => {
+                      const saved = await onSaveDetails(h.id!, details);
+                      if (saved && sort !== "added") setLastSaved({ index: i });
+                      return saved;
+                    }}
                   />
                 )}
               </div>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { HousingMarker } from "./housing";
 import { NO_DETAILS } from "./housing-details";
 import { peopleOf } from "./people";
-import { byBalance, tripPositions, tripVerdict } from "./trip";
+import { tripPositions, tripVerdict } from "./trip";
 
 const housing = (t1: number, t2: number, inZone = false, timesOutdated = false): HousingMarker => ({
   lat: 1,
@@ -43,9 +43,4 @@ describe("tripPositions", () => {
     expect(limits[0]).toBeLessThan(1);
     expect(trips[1]).toBeGreaterThan(0);
   });
-});
-
-it("sorts by zone, then by balance, with outdated times last", () => {
-  const items = [housing(10, 10, true, true), housing(20, 21), housing(9, 24, true), housing(18, 16, true)];
-  expect(byBalance(items)).toEqual([3, 2, 1, 0]);
 });

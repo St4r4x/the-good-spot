@@ -35,13 +35,3 @@ export function tripPositions(times: Pair<number>, limits: Pair<number>) {
     limits: limits.map(position) as Pair<number>,
   };
 }
-
-// Indexes of the housings, those in the zone first, then by how evenly the two
-// trips are shared. Outdated times cannot be compared: they go last.
-export function byBalance(items: HousingMarker[]): number[] {
-  const rank = (h: HousingMarker) => (h.timesOutdated ? 2 : h.inZone ? 0 : 1);
-  const gap = (h: HousingMarker) => Math.abs(h.timeToWork1Minutes - h.timeToWork2Minutes);
-  return items
-    .map((_, i) => i)
-    .sort((a, b) => rank(items[a]) - rank(items[b]) || gap(items[a]) - gap(items[b]));
-}
