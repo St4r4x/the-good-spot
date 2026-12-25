@@ -71,11 +71,12 @@ export async function fetchIsochrone(
   return resp.json();
 }
 
+// Times in the result are the best ones among each workplace's own modes.
 export async function fetchHousing(
   address: string,
   work1: { lat: number; lon: number },
   work2: { lat: number; lon: number },
-  mode: TravelMode
+  modes: [TravelMode[], TravelMode[]]
 ): Promise<HousingResult> {
   const params = new URLSearchParams({
     address,
@@ -83,7 +84,8 @@ export async function fetchHousing(
     work1_lon: String(work1.lon),
     work2_lat: String(work2.lat),
     work2_lon: String(work2.lon),
-    mode,
+    modes1: modes[0].join(","),
+    modes2: modes[1].join(","),
   });
   const resp = await fetch(`/api/housing?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);

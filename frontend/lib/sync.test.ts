@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   housingSearchRowToMarker,
   travelInputsChanged,
+  travelSettings,
   markerToHousingSearchInsert,
   savedToWorkplacesUpsert,
   workplacesRowToDefaultPoiGroups,
@@ -61,6 +62,8 @@ describe("savedToWorkplacesUpsert", () => {
       address2: "2 rue B",
       minutes: 45,
       modes: ["transit", "walk"],
+      minutes2: null,
+      modes2: null,
     });
   });
 
@@ -160,5 +163,69 @@ describe("travelInputsChanged", () => {
     expect(travelInputsChanged(saved, { ...saved, address2: "3 rue C" })).toBe(true);
     expect(travelInputsChanged(saved, { ...saved, modes: ["transit"] })).toBe(true);
     expect(travelInputsChanged(saved, { ...saved, modes: ["transit", "bicycle"] })).toBe(true);
+  });
+});
+
+describe("per-workplace travel settings", () => {
+  const row: WorkplacesRow = {
+    user_id: "u1",
+    address1: "A",
+    address2: "B",
+    minutes: 20,
+    modes: ["bicycle"],
+    minutes2: 45,
+    modes2: ["transit"],
+    default_poi_groups: [],
+    updated_at: "2026-08-01T00:00:00Z",
+  };
+  const separate: SavedWorkplaces = {
+    address1: "A",
+    address2: "B",
+    minutes: "20",
+    modes: ["bicycle"],
+    settings2: { minutes: "45", modes: ["transit"] },
+  };
+
+  it("round-trips the second workplace's settings", () => {
+    expect(workplacesRowToSaved(row)).toEqual(separate);
+    expect(savedToWorkplacesUpsert(separate, "u1")).toMatchObject({
+      minutes: 20,
+      modes: ["bicycle"],
+      minutes2: 45,
+      modes2: ["transit"],
+    });
+  });
+
+  it("clears the second settings in the database when they are shared again", () => {
+    const shared = { ...separate, settings2: undefined };
+    expect(savedToWorkplacesUpsert(shared, "u1")).toMatchObject({ minutes2: null, modes2: null });
+  });
+
+  it("reads rows without second settings, or from before the migration, as shared", () => {
+    expect(workplacesRowToSaved({ ...row, minutes2: null, modes2: null }).settings2).toBeUndefined();
+    const old = { ...row };
+    delete old.minutes2;
+    delete old.modes2;
+    expect(workplacesRowToSaved(old).settings2).toBeUndefined();
+  });
+
+  it("gives both workplaces the shared settings unless they are separate", () => {
+    expect(travelSettings(separate)).toEqual([
+      { minutes: "20", modes: ["bicycle"] },
+      { minutes: "45", modes: ["transit"] },
+    ]);
+    const common = { minutes: "20", modes: ["bicycle"] };
+    expect(travelSettings({ ...separate, settings2: undefined })).toEqual([common, common]);
+  });
+
+  it("detects a mode changed for the second workplace only", () => {
+    const changed = { ...separate, settings2: { minutes: "45", modes: ["walk" as const] } };
+    expect(travelInputsChanged(separate, changed)).toBe(true);
+  });
+
+  it("does not see a change when settings are separated without changing modes", () => {
+    const shared = { ...separate, settings2: undefined };
+    const split = { ...separate, settings2: { minutes: "45", modes: ["bicycle" as const] } };
+    expect(travelInputsChanged(shared, split)).toBe(false);
   });
 });

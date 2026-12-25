@@ -29,6 +29,7 @@ test("login, compute a shared zone, and test a candidate housing address", async
   // Don't rely on the test account's saved travel modes (WorkplaceForm
   // hydrates `modes` from whatever Supabase has stored) — force
   // "Transports"-only here so the test is self-sufficient.
+  await page.getByLabel("Réglages différents pour chacun").uncheck();
   const TRAVEL_MODE_NAMES = ["Transports", "Marche", "Vélo", "Voiture"];
   for (const name of TRAVEL_MODE_NAMES) {
     const button = page.getByRole("button", { name, exact: true });

@@ -1,11 +1,17 @@
 import type { HousingMarker } from "./housing";
 import type { PoiGroup, TravelMode } from "./api";
 
-export type SavedWorkplaces = {
-  address1: string;
-  address2: string;
+export type TravelSettings = {
   minutes: string;
   modes: TravelMode[];
+};
+
+export type SavedWorkplaces = TravelSettings & {
+  address1: string;
+  address2: string;
+  // Only set when the second workplace has its own settings; otherwise
+  // `minutes` and `modes` apply to both.
+  settings2?: TravelSettings;
 };
 
 export type WorkplacesRow = {
@@ -14,6 +20,9 @@ export type WorkplacesRow = {
   address2: string;
   minutes: number;
   modes: string[];
+  // Null, or absent before migration 0002: same as the first workplace.
+  minutes2?: number | null;
+  modes2?: string[] | null;
   default_poi_groups: string[];
   updated_at: string;
 };
@@ -35,8 +44,18 @@ export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
     address1: row.address1,
     address2: row.address2,
     minutes: String(row.minutes),
-    modes: row.modes as SavedWorkplaces["modes"],
+    modes: row.modes as TravelMode[],
+    ...(row.minutes2 != null &&
+      row.modes2 != null && {
+        settings2: { minutes: String(row.minutes2), modes: row.modes2 as TravelMode[] },
+      }),
   };
+}
+
+// Settings that apply to each workplace, shared or not.
+export function travelSettings(saved: SavedWorkplaces): [TravelSettings, TravelSettings] {
+  const first = { minutes: saved.minutes, modes: saved.modes };
+  return [first, saved.settings2 ?? first];
 }
 
 // Set `travelChanged` when addresses or modes changed: it moves updated_at, which
@@ -53,6 +72,8 @@ export function savedToWorkplacesUpsert(
     address2: saved.address2,
     minutes: Number(saved.minutes),
     modes: saved.modes,
+    minutes2: saved.settings2 ? Number(saved.settings2.minutes) : null,
+    modes2: saved.settings2?.modes ?? null,
     ...(travelChanged && { updated_at: "now" }),
   };
 }
@@ -63,10 +84,14 @@ export function workplacesRowToDefaultPoiGroups(row: WorkplacesRow): PoiGroup[] 
 
 // Travel times depend on the addresses and modes, not on the maximum duration.
 export function travelInputsChanged(before: SavedWorkplaces, after: SavedWorkplaces): boolean {
+  const modesByWorkplace = (saved: SavedWorkplaces) =>
+    travelSettings(saved)
+      .map(({ modes }) => [...modes].sort().join())
+      .join("|");
   return (
     before.address1 !== after.address1 ||
     before.address2 !== after.address2 ||
-    [...before.modes].sort().join() !== [...after.modes].sort().join()
+    modesByWorkplace(before) !== modesByWorkplace(after)
   );
 }
 
