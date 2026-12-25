@@ -29,4 +29,9 @@ describe("visiblePadding", () => {
       paddingBottomRight: [24, 24],
     });
   });
+
+  it("reserves what lies along the top edge", () => {
+    const padding = visiblePadding(rect(0, 0, 390, 844), null, rect(0, 80, 390, 124));
+    expect(padding.paddingTopLeft).toEqual([24, 148]);
+  });
 });

@@ -1,10 +1,5 @@
 import type { WorkplacesRow } from "./sync";
 
-export type Profile = {
-  firstName: string;
-  lastName: string | null;
-};
-
 export type ProfileRow = {
   user_id: string;
   first_name: string;
@@ -12,19 +7,9 @@ export type ProfileRow = {
   created_at: string;
 };
 
-export function profileRowToProfile(row: ProfileRow): Profile {
-  return {
-    firstName: row.first_name,
-    lastName: row.last_name,
-  };
-}
-
-export function profileToUpsert(profile: Profile, userId: string) {
-  return {
-    user_id: userId,
-    first_name: profile.firstName,
-    last_name: profile.lastName || null,
-  };
+// The last name is no longer asked for: left out, so one already saved is kept.
+export function profileToUpsert(firstName: string, userId: string) {
+  return { user_id: userId, first_name: firstName };
 }
 
 // Gates /app: a profile is complete once both the profiles row and the

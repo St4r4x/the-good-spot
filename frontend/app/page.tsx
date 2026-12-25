@@ -1,160 +1,202 @@
+import { Logo } from "@/components/logo";
+import { EXAMPLE_PEOPLE, ParisExample } from "@/components/paris-example";
+import { TripSummary } from "@/components/trip-diagram";
 import { buttonVariants } from "@/components/ui/button";
-import { Reveal } from "@/components/landing-reveal";
+import { MAP_COLORS } from "@/lib/map-colors";
 import { cn } from "@/lib/utils";
+import { House } from "lucide-react";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
+
+const TITLE = "The Good Spot : trouvez où vivre à mi-chemin";
+const DESCRIPTION =
+  "Deux lieux de travail, une seule adresse. Voyez où habiter en vrais temps de trajet, pas à vol d'oiseau.";
 
 export const metadata: Metadata = {
-  title: "The Good Spot — trouvez où vivre à mi-chemin",
-  description:
-    "Deux trajets différents, une seule adresse qui convient aux deux — calculée sur de vrais temps de trajet, pas à vol d'oiseau.",
-  openGraph: {
-    title: "The Good Spot — trouvez où vivre à mi-chemin",
-    description:
-      "Deux trajets différents, une seule adresse qui convient aux deux — calculée sur de vrais temps de trajet.",
-    images: ["/app-preview.webp"],
-  },
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { title: TITLE, description: DESCRIPTION, images: ["/og.jpg"] },
 };
+
+const WRAPPER = "mx-auto w-full max-w-6xl px-5 md:px-8";
+const HEADING = "font-heading text-3xl leading-[1.05] font-bold text-balance md:text-4xl";
+
+// Someone already signed in is sent on to the map.
+const START = "/login?mode=inscription";
+
+const LIMITS: [number, number] = [30, 30];
+const HOUSINGS: { address: string; times: [number, number]; verdict: string; isLate?: boolean }[] = [
+  { address: "5 rue Daguerre, 75014", times: [18, 16], verdict: "Dans la zone" },
+  { address: "12 rue des Batignolles, 75017", times: [9, 24], verdict: "Dans la zone" },
+  { address: "48 rue de Charonne, 75011", times: [19, 34], verdict: "4 min de trop pour Karim", isLate: true },
+];
+
+function Step({ drawing, title, children }: { drawing: ReactNode; title: string; children: ReactNode }) {
+  return (
+    <li>
+      <svg aria-hidden viewBox="0 0 280 190" className="h-40 md:h-44">
+        {drawing}
+      </svg>
+      <h3 className="mt-3 font-heading text-xl font-bold">{title}</h3>
+      <p className="mt-1 text-muted-foreground">{children}</p>
+    </li>
+  );
+}
+
+const lea = <circle cx="95" cy="95" r="90" fill={MAP_COLORS.zone1} />;
+const karim = <circle cx="185" cy="95" r="90" fill={MAP_COLORS.zone2} />;
+const NAME = "fill-foreground font-heading text-[22px] font-bold";
 
 export default function LandingPage() {
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-[#0b1220] text-[#f4f2ea]">
-      {/* Ambient backdrop: layered radial glow, no imagery, pure CSS. */}
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_80%_50%_at_20%_-10%,oklch(0.55_0.14_200_/_0.35),transparent),radial-gradient(ellipse_60%_40%_at_100%_20%,oklch(0.65_0.19_45_/_0.25),transparent)]"
-      />
-
-      <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-6 py-6 md:px-10">
-        <span className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-[#f4f2ea]">
-          <Image
-            src="/logo-mark.png"
-            alt=""
-            width={861}
-            height={248}
-            className="h-7 w-auto brightness-0 invert"
-          />
-          The Good Spot
-        </span>
+    <div className="min-h-dvh overflow-x-hidden">
+      <header className={cn(WRAPPER, "flex items-center justify-between py-4")}>
+        <Logo />
         <Link
-          href="/app"
-          className={cn(
-            buttonVariants(),
-            "rounded-full border border-white/10 bg-white/10 text-[#f4f2ea] backdrop-blur-sm transition-colors duration-200 hover:bg-white/20 focus-visible:ring-3 focus-visible:ring-[#ff8a5c]/50 motion-reduce:transition-none"
-          )}
+          href="/login"
+          className="flex min-h-11 items-center rounded-sm font-semibold hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          Ouvrir la carte
+          Se connecter
         </Link>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-6 md:px-10">
-        {/* HERO — asymmetric: oversized diagonal headline left, tilted screenshot bleeding off the right edge. */}
-        <section className="relative grid gap-12 pt-10 pb-24 md:grid-cols-[1.15fr_1fr] md:gap-6 md:pt-16 md:pb-36">
-          <Reveal className="relative md:-rotate-1">
-            <span className="mb-5 inline-block rounded-full border border-[#ff8a5c]/40 bg-[#ff8a5c]/10 px-3 py-1 text-xs font-medium tracking-wide text-[#ffb08a] uppercase">
-              Deux trajets, une seule adresse
-            </span>
-            <h1 className="text-[13vw] leading-[0.95] font-black tracking-tight text-balance sm:text-6xl md:text-7xl">
-              Un chez-vous qui{" "}
-              <span className="bg-gradient-to-r from-[#ff8a5c] via-[#ffb08a] to-[#5ce1c8] bg-clip-text text-transparent">
-                convient à vous deux
-              </span>
-            </h1>
-            <p className="mt-6 max-w-md text-lg text-[#c8cddb]">
-              Deux lieux de travail, deux trajets différents : trouvez la zone où
-              habiter fonctionne pour vous deux, en vrais temps de trajet — pas à vol
-              d&apos;oiseau.
-            </p>
-            <Link
-              href="/app"
-              className={cn(
-                buttonVariants({ size: "lg" }),
-                "group/cta mt-9 h-auto rounded-full bg-[#ff8a5c] px-7 py-3.5 text-base font-semibold text-[#0b1220] shadow-[0_0_0_0_rgba(255,138,92,0.5)] transition-all duration-300 hover:-translate-y-0.5 hover:scale-[1.03] hover:bg-[#ffb08a] hover:shadow-[0_8px_30px_-4px_rgba(255,138,92,0.55)] focus-visible:ring-3 focus-visible:ring-[#ff8a5c]/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100"
-              )}
-            >
-              Trouvez votre lieu
-              <span
-                aria-hidden
-                className="ml-1.5 inline-block transition-transform duration-300 group-hover/cta:translate-x-1 motion-reduce:transition-none"
+      <main>
+        <section className="relative md:h-[620px] md:overflow-hidden md:bg-map-backdrop">
+          <div className={cn(WRAPPER, "relative z-10 md:flex md:h-full md:items-center")}>
+            <div className="pt-6 pb-8 md:-ml-8 md:w-[520px] md:rounded-2xl md:bg-card md:p-10">
+              <h1 className="font-heading text-5xl leading-none font-extrabold tracking-tight text-balance md:text-6xl">
+                Un chez-vous qui convient à vous deux
+              </h1>
+              <p className="mt-5 text-lg text-muted-foreground">{DESCRIPTION}</p>
+              <Link
+                href={START}
+                className={cn(buttonVariants({ size: "lg" }), "mt-7 w-full md:w-auto")}
               >
-                →
-              </span>
-            </Link>
-          </Reveal>
-
-          <Reveal className="delay-150 md:mt-10">
-            <div className="group relative mx-auto max-w-md md:mx-0 md:ml-auto md:mr-[-2.5rem] md:max-w-none md:translate-x-4">
-              <div
-                aria-hidden
-                className="absolute -inset-3 -z-10 rotate-2 rounded-[1.75rem] bg-gradient-to-br from-[#5ce1c8]/40 to-[#ff8a5c]/30 blur-xl transition-opacity duration-500 group-hover:opacity-80 motion-reduce:transition-none"
-              />
-              <div className="overflow-hidden rounded-2xl border border-white/10 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.6)] transition-transform duration-500 ease-out group-hover:-translate-y-1 group-hover:rotate-1 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0 motion-reduce:group-hover:rotate-0">
-                <Image
-                  src="/app-preview.webp"
-                  width={1440}
-                  height={900}
-                  alt="L'application The Good Spot : deux zones de trajet autour de Paris et leur zone commune sur la carte, avec un logement testé dans le panneau"
-                  className="w-full"
-                  priority
-                />
-              </div>
+                Trouver notre zone
+              </Link>
+              <p className="mt-3 text-center text-sm text-muted-foreground md:text-left">
+                Gratuit, avec un compte pour garder votre recherche
+              </p>
             </div>
-          </Reveal>
+          </div>
+          <div className="relative h-[400px] overflow-hidden bg-map-backdrop md:absolute md:inset-0 md:h-auto">
+            <ParisExample
+              preload
+              className="top-1/2 left-1/2 w-[1000px] md:left-[70%] md:w-[1600px]"
+            />
+          </div>
         </section>
 
-        {/* RÉCIT — narrative block, offset from the grid, large pull-quote scale. */}
-        <Reveal as="section" className="border-t border-white/10 py-20 md:py-28">
-          <div className="md:ml-[8%] md:max-w-3xl">
-            <p className="text-2xl leading-snug font-medium text-balance text-[#f4f2ea] md:text-4xl">
-              Léa travaille dans le 9<sup>e</sup>, Karim dans le 15<sup>e</sup>.{" "}
-              <span className="text-[#5ce1c8]">
-                Trente minutes de trajet chacun, pas plus
-              </span>{" "}
-              — voilà toute la contrainte. The Good Spot calcule la zone où leurs deux
-              trajets se rejoignent, puis vérifie chaque adresse de logement candidate
-              contre les vrais temps de trajet, jusqu&apos;à trouver la bonne.
-            </p>
-          </div>
-          <p className="mt-12 text-sm tracking-wide text-[#8b93a8] md:ml-[8%]">
-            Vrais temps de trajet · Compte gratuit · Synchronisé partout
-          </p>
-        </Reveal>
+        <section className={cn(WRAPPER, "py-14 md:py-24")}>
+          <h2 className={HEADING}>Bleu et jaune font vert</h2>
+          <ol className="mt-8 grid gap-10 md:grid-cols-3 md:gap-8">
+            <Step
+              title="Léa travaille à Opéra"
+              drawing={
+                <>
+                  {lea}
+                  <text x="95" y="102" textAnchor="middle" className={NAME}>
+                    Léa
+                  </text>
+                </>
+              }
+            >
+              On calcule tout ce qu&apos;elle atteint en 30 minutes porte à porte.
+            </Step>
+            <Step
+              title="Karim travaille à Convention"
+              drawing={
+                <>
+                  {lea}
+                  {karim}
+                  <circle cx="95" cy="95" r="90" fill="none" stroke={MAP_COLORS.intersectionOutline} strokeWidth="2" strokeDasharray="6 6" />
+                  <text x="230" y="102" textAnchor="middle" className={NAME}>
+                    Karim
+                  </text>
+                </>
+              }
+            >
+              Même calcul, avec ses transports et sa durée à lui.
+            </Step>
+            <Step
+              title="Vert : là où vivre"
+              drawing={
+                <>
+                  {lea}
+                  {karim}
+                  <path
+                    d="M140 17a90 90 0 0 1 0 156a90 90 0 0 1 0-156z"
+                    fill={MAP_COLORS.intersection}
+                    stroke={MAP_COLORS.intersectionOutline}
+                    strokeWidth="4"
+                  />
+                  <House x="116" y="71" width="48" height="48" className="text-white" />
+                </>
+              }
+            >
+              La zone qui marche pour les deux. Testez-y chaque annonce.
+            </Step>
+          </ol>
+        </section>
 
-        {/* CTA FINAL */}
-        <Reveal
-          as="section"
-          className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#132036] via-[#0b1220] to-[#1a1030] px-8 py-16 text-center md:py-24"
-        >
+        <section className="bg-muted">
+          <div className={cn(WRAPPER, "grid items-center gap-8 py-14 md:grid-cols-2 md:gap-16 md:py-24")}>
+            <div>
+              <h2 className={HEADING}>Qui fait le plus long trajet ? Ça se voit.</h2>
+              <p className="mt-4 text-lg text-muted-foreground">
+                Collez l&apos;adresse d&apos;une annonce : la maison au milieu, chacun de son côté.
+                Plus la ligne est courte, plus le trajet l&apos;est aussi. Loyer, surface et notes
+                restent au même endroit pendant toute la recherche.
+              </p>
+            </div>
+            <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+              {HOUSINGS.map(({ address, times, verdict, isLate }) => (
+                <li key={address} className="flex flex-col gap-1.5 px-4 py-4">
+                  <p className="font-semibold">{address}</p>
+                  <TripSummary
+                    times={times}
+                    limits={LIMITS}
+                    people={EXAMPLE_PEOPLE}
+                    verdict={verdict}
+                    isInZone={!isLate}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section className="bg-primary text-primary-foreground">
           <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_50%_60%_at_50%_100%,oklch(0.6_0.16_45_/_0.3),transparent)]"
-          />
-          <h2 className="relative text-3xl font-black tracking-tight text-balance md:text-5xl">
-            Prêts à chercher au bon endroit ?
-          </h2>
-          <Link
-            href="/app"
-            className={cn(
-              buttonVariants({ size: "lg" }),
-              "relative mt-8 h-auto rounded-full bg-[#5ce1c8] px-7 py-3.5 text-base font-semibold text-[#0b1220] transition-all duration-300 hover:-translate-y-0.5 hover:scale-[1.03] hover:bg-[#8ff0dc] hover:shadow-[0_8px_30px_-4px_rgba(92,225,200,0.55)] focus-visible:ring-3 focus-visible:ring-[#5ce1c8]/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:hover:scale-100"
-            )}
+            className={cn(WRAPPER, "flex flex-col gap-7 py-14 md:flex-row md:items-center md:justify-between md:py-20")}
           >
-            Trouver notre zone commune
-          </Link>
-        </Reveal>
+            <h2 className="font-heading text-4xl leading-none font-extrabold text-balance md:text-5xl">
+              Et vous, où est votre vert ?
+            </h2>
+            <Link
+              href={START}
+              className={cn(
+                buttonVariants({ size: "lg" }),
+                "bg-person2 text-foreground hover:bg-card focus-visible:ring-card"
+              )}
+            >
+              Trouver notre zone
+            </Link>
+          </div>
+        </section>
       </main>
 
-      <footer className="relative z-10 border-t border-white/10">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6 text-xs text-[#8b93a8] md:px-10">
-          <span>The Good Spot</span>
-          <a
-            href="https://github.com/St4r4x/the-good-spot"
-            className="rounded-sm transition-colors duration-150 hover:text-[#5ce1c8] focus-visible:ring-3 focus-visible:ring-[#5ce1c8]/50 motion-reduce:transition-none"
-          >
-            GitHub
-          </a>
-        </div>
+      <footer
+        className={cn(WRAPPER, "flex items-center justify-between gap-6 py-5 text-sm text-muted-foreground")}
+      >
+        <span>The Good Spot. Cartes © OpenStreetMap</span>
+        <a
+          href="https://github.com/St4r4x/the-good-spot"
+          className="flex min-h-11 items-center rounded-sm text-foreground underline underline-offset-2 focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          GitHub
+        </a>
       </footer>
     </div>
   );

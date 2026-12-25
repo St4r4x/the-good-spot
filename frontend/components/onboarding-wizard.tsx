@@ -1,175 +1,81 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { PoiFilters } from "@/components/poi-filters";
-import { WorkplaceForm } from "@/components/workplace-form";
-import type { PoiGroup } from "@/lib/api";
+import { EMPTY_WORKPLACES, PeopleFields, TravelFields } from "@/components/workplace-fields";
 import { profileToUpsert } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
-import { savedToWorkplacesUpsert, type SavedWorkplaces } from "@/lib/sync";
-import { ArrowLeft } from "lucide-react";
+import { isMissingMode, savedToWorkplacesUpsert } from "@/lib/sync";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-type OnboardingWizardProps = {
-  userId: string;
-};
-
-const TOTAL_STEPS = 3;
-
-export function OnboardingWizard({ userId }: OnboardingWizardProps) {
+export function OnboardingWizard({ userId }: { userId: string }) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [poiGroups, setPoiGroups] = useState<PoiGroup[]>([]);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [value, setValue] = useState(EMPTY_WORKPLACES);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const firstName = value.name1?.trim() ?? "";
 
-  async function handleProfileSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!firstName.trim()) return;
-    setError(null);
-    setIsSaving(true);
-    const { error } = await supabase!
-      .from("profiles")
-      .upsert(profileToUpsert({ firstName: firstName.trim(), lastName: lastName.trim() || null }, userId));
-    setIsSaving(false);
-    if (error) {
-      setError(error.message);
+    if (!firstName) return;
+    if (step === 1) {
+      setStep(2);
       return;
     }
-    setStep(2);
-  }
-
-  async function handleWorkplacesSubmit(workplaces: SavedWorkplaces) {
     setError(null);
     setIsSaving(true);
-    const { error } = await supabase!
-      .from("workplaces")
-      .upsert(savedToWorkplacesUpsert(workplaces, userId));
-    setIsSaving(false);
-    if (error) {
-      setError(error.message);
-      return;
-    }
-    setStep(3);
-  }
-
-  async function finish(groups: PoiGroup[]) {
-    setError(null);
-    setIsSaving(true);
-    const { error } = await supabase!
-      .from("workplaces")
-      .update({ default_poi_groups: groups })
-      .eq("user_id", userId);
-    setIsSaving(false);
-    if (error) {
-      setError(error.message);
-      return;
+    // One after the other: an account counts as complete once both exist.
+    const saves = [
+      () => supabase!.from("profiles").upsert(profileToUpsert(firstName, userId)),
+      () => supabase!.from("workplaces").upsert(savedToWorkplacesUpsert(value, userId)),
+    ];
+    for (const save of saves) {
+      const { error } = await save();
+      if (error) {
+        setIsSaving(false);
+        setError("Votre recherche n'a pas pu être enregistrée. Réessayez.");
+        return;
+      }
     }
     router.push("/app");
   }
 
   return (
-    <div className="flex w-full max-w-sm flex-col gap-4">
-      <div className="flex items-center gap-3">
-        {step > 1 && (
-          <button
-            type="button"
-            onClick={() => setStep((s) => s - 1)}
-            aria-label="Étape précédente"
-            className="cursor-pointer text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft aria-hidden className="size-4" />
-          </button>
-        )}
-        <span className="text-xs font-medium text-muted-foreground">
-          Étape {step}/{TOTAL_STEPS}
-        </span>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <div>
+        <p className="text-sm font-semibold text-muted-foreground">Étape {step} sur 2</p>
+        <h1 className="mt-1 font-heading text-3xl leading-tight font-bold text-balance">
+          {step === 1 ? "Où travaillez-vous, tous les deux ?" : "Combien de temps, et comment ?"}
+        </h1>
       </div>
-
-      {step === 1 && (
-        <form onSubmit={handleProfileSubmit} className="flex flex-col gap-3">
-          <h1 className="text-lg font-semibold text-foreground">Comment vous appelez-vous ?</h1>
-          <p className="text-sm text-muted-foreground">
-            On personnalise votre espace dès maintenant.
-          </p>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="first-name">Prénom</Label>
-            <Input
-              id="first-name"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              autoFocus
-              required
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="last-name">Nom (optionnel)</Label>
-            <Input id="last-name" value={lastName} onChange={(e) => setLastName(e.target.value)} />
-          </div>
-          <Button type="submit" className="w-full" disabled={isSaving || !firstName.trim()}>
-            {isSaving ? "…" : "Continuer"}
+      {step === 1 ? (
+        <PeopleFields value={value} onChange={setValue} isFirstNameRequired />
+      ) : (
+        <TravelFields value={value} onChange={setValue} />
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        {step === 2 && (
+          <Button type="button" variant="outline" onClick={() => setStep(1)}>
+            Retour
           </Button>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-        </form>
+        )}
+        <Button
+          type="submit"
+          className="flex-1"
+          disabled={isSaving || (step === 2 && isMissingMode(value))}
+        >
+          {step === 1 ? "Continuer" : isSaving ? "Un instant…" : "Voir notre zone"}
+        </Button>
+      </div>
+      {step === 1 && (
+        <p className="text-sm text-muted-foreground">Ensuite : vos transports et votre durée max.</p>
       )}
-
-      {step === 2 && (
-        <div className="flex flex-col gap-3">
-          <h1 className="text-lg font-semibold text-foreground">Vos deux lieux de travail</h1>
-          <p className="text-sm text-muted-foreground">
-            On calculera votre zone commune une fois sur la carte.
-          </p>
-          <WorkplaceForm
-            onSubmit={handleWorkplacesSubmit}
-            isLoading={isSaving}
-            resolved1={null}
-            resolved2={null}
-            error={error}
-          />
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="flex flex-col gap-3">
-          <h1 className="text-lg font-semibold text-foreground">Vos centres d&apos;intérêt</h1>
-          <p className="text-sm text-muted-foreground">
-            Pour repérer d&apos;un coup d&apos;œil ce qui compte pour vous près d&apos;un logement.
-          </p>
-          {/* Sport chips never render here: no zone/POIs exist during onboarding yet. */}
-          <PoiFilters
-            selected={poiGroups}
-            onChange={setPoiGroups}
-            disabled={false}
-            error={error}
-            pois={[]}
-            selectedSports={[]}
-            onSportsChange={() => {}}
-          />
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1"
-              disabled={isSaving}
-              onClick={() => finish([])}
-            >
-              Passer, je choisirai plus tard
-            </Button>
-            <Button type="button" className="flex-1" disabled={isSaving} onClick={() => finish(poiGroups)}>
-              {isSaving ? "…" : "Terminer"}
-            </Button>
-          </div>
-        </div>
-      )}
-    </div>
+    </form>
   );
 }

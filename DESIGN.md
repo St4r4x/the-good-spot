@@ -15,8 +15,11 @@ L'interface s'efface derrière la carte. Comme Citymapper, la carte est l'objet
 principal et porteur de sens ; le chrome autour (formulaires, boutons, libellés)
 reste discret pour ne jamais rivaliser visuellement avec elle. Comme Airbnb, le ton
 est chaleureux et rassurant — chercher un logement à deux est une décision
-personnelle, pas une tâche technique. Comme Notion, la palette reste sobre : un seul
-accent bleu-teal porte toute l'identité visuelle, tout le reste est neutre.
+personnelle, pas une tâche technique.
+
+L'identité tient en une phrase : **bleu et jaune font vert**. Chaque personne a sa
+couleur, et le vert est l'endroit qui convient aux deux. C'est aussi la couleur des
+actions, tout le reste est neutre.
 
 Ce système rejette explicitement le look SaaS générique/crème (palette beige
 AI-cliché, cartes identiques répétées, dégradés décoratifs) et le look dashboard
@@ -24,40 +27,45 @@ analytics sombre/technique — ce n'est pas un outil pro pour experts, c'est un 
 grand public pour un couple qui cherche où vivre.
 
 **Key Characteristics:**
-- Neutres teintés (pas de crème/beige) + un accent bleu-teal unique, ≤10% de la surface
-- Sans-serif humaniste unique, chaleureux et lisible
+- Trois couleurs qui ont chacune un sens : bleu, jaune, vert ; le reste est neutre
+- Deux familles : une pour les titres, une pour tout le reste
 - Motion responsive : feedback sur interaction, jamais de chorégraphie
-- La carte porte la couleur fonctionnelle (zones, trajets) ; le chrome reste neutre
+- Les personnes sont nommées par leur prénom partout où elles apparaissent
 
 ## 2. Colors
 
-Palette restrained : neutres légèrement teintés + un seul accent qui porte toute
-l'action (boutons, liens, focus).
+Les valeurs vivent dans `frontend/app/globals.css` et `frontend/lib/map-colors.ts`.
 
-### Primary
-- **Deep Teal** (`oklch(55% 0.09 200)` / #0d7373 approx.) : boutons primaires, liens actifs, focus ring. Utilisé sur ≤10% de la surface — c'est sa rareté qui lui donne du poids.
+### Les trois couleurs
+- **Bleu, personne 1** (`#5fc3ee`, foncé `#0b6396`) : sa zone, sa pastille, son trajet.
+- **Jaune, personne 2** (`#ffdf4a`, foncé `#b07a00`) : idem. Les versions foncées servent aux traits fins sur fond blanc.
+- **Vert** (`#0f6b45`) : actions, liens, focus, « Dans la zone ». Sur la carte, la zone commune est `#4fa03c` avec un contour `#0b4a30`.
 
 ### Neutral
-- **Warm White** (`oklch(98% 0.004 220)`) : fond principal — tinté très légèrement froid (vers le teal), jamais crème/beige.
-- **Ink** (`oklch(22% 0.01 220)`) : texte principal, contraste ≥4.5:1 garanti sur Warm White.
-- **Muted Slate** (`oklch(55% 0.015 220)`) : texte secondaire, libellés, placeholders — jamais un gris trop clair (placeholder doit garder 4.5:1).
-- **Border Mist** (`oklch(90% 0.006 220)`) : bordures, séparateurs discrets.
+- **Blanc** (`#ffffff`) : fond principal. **Voile** (`#f1f5f2`) : sections et fiche ouverte.
+- **Encre** (`#14231c`) : texte, et sélection des filtres et des moyens de transport.
+- **Texte secondaire** (`#51625a`) : au moins 4.5:1 sur blanc et sur voile.
+- **Bordure** (`#d8e0db`) pour séparer, **contour de champ** (`#7f8f87`) à au moins 3:1.
+- **Alerte** (`#a3361b`) : erreurs et « 4 min de trop pour Karim ».
 
 ### Named Rules
-**The One Accent Rule.** Le Deep Teal est la seule couleur non-neutre du chrome UI. La carte a ses propres couleurs fonctionnelles (zone 1, zone 2, intersection, marqueurs) qui sont indépendantes de cette règle.
+**The Blue + Yellow = Green Rule.** Le bleu et le jaune désignent toujours la même
+personne, jamais une décoration ni une catégorie. Le vert veut dire « ça convient » ou
+« agir ». Un état sélectionné qui n'est ni l'un ni l'autre est en encre.
+
+**The Never Colour Alone Rule.** Une pastille porte toujours l'initiale (ou 1 et 2 sans
+prénom), un verdict est toujours écrit.
 
 ## 3. Typography
 
-**Body Font:** [sans-serif humaniste à choisir à l'implémentation — ex. Inter, General Sans, Figtree]
-
-**Character:** Une seule famille, chaleureuse et très lisible à toutes les tailles, sans personnalité technique ou froide.
+- **Titres :** Bricolage Grotesque (`font-heading`), 700 à 800, interligne serré.
+- **Tout le reste :** Figtree, 400 à 700.
 
 ### Hierarchy
-- **Title** (600, 1.25rem–1.5rem, 1.3) : titre de section (ex. "Vos lieux de travail").
-- **Body** (400, 1rem, 1.5) : texte courant, labels de formulaire.
-- **Label** (500, 0.875rem, 1.4) : libellés de champs, badges de statut ("dans la zone").
-
-[Tailles exactes et empilement de fallback à résoudre à l'implémentation.]
+- **Accroche** (800, 3rem–3.75rem) : une seule par page, sur l'accueil.
+- **Title** (700, 1.25rem–2.25rem) : titres de page et de section.
+- **Body** (400, 1rem, 1.5) : texte courant. Les champs restent à 1rem sur mobile.
+- **Label** (600, 0.875rem) : libellés et boutons. **Détail** (0.75rem) : au minimum.
 
 ## 4. Elevation
 
@@ -66,68 +74,68 @@ superposition de la carte plein écran et d'un chrome flottant léger par-dessus
 de fausses ombres décoratives.
 
 ### Shadow Vocabulary
-- **Floating Panel** (`box-shadow: 0 2px 12px oklch(22% 0.01 220 / 0.12)`) : utilisé uniquement sur le panneau de formulaire flottant au-dessus de la carte, pour le détacher visuellement du fond de carte.
+- **Floating Panel** (`box-shadow: 0 2px 12px oklch(22% 0.01 220 / 0.12)`) : utilisé uniquement sur ce qui flotte au-dessus de la carte (panneau, barre, feuille, filtres, légende).
 
 ### Named Rules
-**The Flat-By-Default Rule.** Rien n'a d'ombre au repos sauf le panneau flottant qui doit se distinguer de la carte en dessous. Pas d'ombre sur boutons, inputs, ou badges.
+**The Flat-By-Default Rule.** Rien n'a d'ombre au repos sauf ce qui flotte au-dessus de la carte. Pas d'ombre sur boutons, inputs, ou badges.
 
 ## 5. Components
 
-[Composants à synthétiser à l'implémentation à partir des primitives ci-dessous —
-seed mode ne fabrique pas de composants avant qu'il y ait du code.]
-
 ### Buttons
 - **Shape:** coins doucement arrondis (8px), jamais pilule ni carré strict.
-- **Primary:** fond Deep Teal, texte Warm White, padding généreux.
-- **Hover / Focus:** transition douce (150-200ms) vers une teinte légèrement plus profonde ; focus ring visible (accessibilité clavier).
+- **Primary:** fond vert, texte blanc, 44px de haut (56px sur l'accueil). Un seul par écran.
+- **Hover / Focus:** transition douce (150-200ms) ; focus ring toujours visible.
 
 ### Inputs / Fields
-- **Style:** fond Warm White, bordure Border Mist 1px, coins 8px.
-- **Focus:** bordure Deep Teal + ring léger, jamais de glow décoratif.
+- **Style:** fond blanc, contour de champ 1px, coins 8px, 44px de haut.
+- **Focus:** bordure verte + ring léger, jamais de glow décoratif.
+
+### Panneau de `/app`
+- **Bureau :** un seul panneau flottant de 380px : résumé de la recherche, logement à tester, liste.
+- **Mobile :** une barre en haut (la recherche) et une feuille en bas ; la liste y est repliée pour laisser voir la zone.
+- **La zone s'affiche dès l'arrivée** avec la recherche enregistrée ; le formulaire ne s'ouvre que par « Modifier » ou si le calcul échoue.
+
+### Schéma de trajets
+- La maison au centre, chaque personne de son côté : la longueur du trait est la durée,
+  le repère vertical la durée max. Un trait qui dépasse le repère se voit sans lire.
+- Toujours accompagné des minutes et du verdict en texte.
+
+### Marqueurs
+- **Lieux de travail :** pastille avec initiale et prénom. **Logements :** maison, verte et pleine dans la zone, blanche hors zone.
+- **Légende :** « Vert : à 30 min max pour vous deux », toujours visible avec la zone.
 
 ### POI Markers
 - **Neutral Style:** fond carte inchangé, bordure légère (Border Mist), icône `muted-foreground` — jamais de couleur fonctionnelle spécifique par groupe.
-- **Clustering:** cercle cluster entièrement teal — anneau externe à 30% d'opacité (`color-mix(in oklch, var(--primary) 30%, transparent)`) + cercle interne `var(--primary)` avec texte `var(--primary-foreground)` ; remplace les couleurs par défaut de leaflet.markercluster.
-- **Visual Hierarchy:** distinction entre groupes POI (éducation, sport, santé, etc.) par icône uniquement, pas par couleur — la carte porte ses couleurs fonctionnelles indépendamment de The One Accent Rule.
+- **Clustering:** cercle encre, texte blanc ; remplace les couleurs par défaut de leaflet.markercluster.
+- **Visual Hierarchy:** distinction entre groupes POI (éducation, sport, santé, etc.) par icône uniquement, pas par couleur — la carte porte ses couleurs fonctionnelles de personnes et de zone.
 
 ### Logo
-- **Style:** marque "pins + maison + itinéraire pointillé" en trait teal
-  mono-couleur sur fond transparent, cohérente avec le système
-  d'illustrations ci-dessous mais traitée comme une marque à part —
+- **Style:** marque "pins + maison + itinéraire pointillé" en trait
+  sur fond transparent : une épingle bleue, une jaune, la maison verte —
   `frontend/public/logo-mark.png` (large, header/`AuthLayout`) et
   `frontend/app/icon.png` (maison seule, trait épaissi pour la lisibilité en
   favicon 16-32px).
-- **Usage:** header de la landing et lien logo de `AuthLayout`, toujours
+- **Usage:** accueil, `AuthLayout` et panneau de `/app`, toujours
   accompagné du wordmark texte "The Good Spot" (l'icône seule ne porte pas
   le nom).
 
-### Illustrations
-- **Style:** scènes SVG line-art mono-couleur, dessinées à la main comme
-  composants React (`frontend/components/illustrations/`) — jamais de
-  librairie d'illustrations externe, jamais d'image générée.
-- **Couleur:** `stroke="currentColor"`, hérite toujours de `--primary` via
-  une classe `text-primary` sur le conteneur — jamais de dégradé ni de
-  deuxième couleur, cohérent avec The One Accent Rule.
-- **Fil visuel:** trois scènes réutilisées à travers tout le funnel public
-  pour rester identifiables — `JourneyIllustration` (landing, connexion),
-  `KeyIllustration` (mot de passe oublié / réinitialisation),
-  `CompassIllustration` (onboarding).
+### Carte d'exemple
+- `ParisExample` remplace les illustrations : une carte dessinée de Paris avec la zone de
+  Léa, celle de Karim et leur zone commune. Elle montre le produit au lieu de le décorer.
+- Sur l'accueil et à droite des pages de compte (bureau seulement).
 
 ### Account Menu
 - **Connecté uniquement** : `/app` n'est jamais accessible sans compte, donc
   `AccountMenu` n'affiche que l'email (masqué sur mobile) et une icône de
-  déconnexion, style discret cohérent avec la One Accent Rule.
-- **Page `/login`** : formulaire email/mot de passe + bouton Google en page
-  pleine largeur (plus de popover), lien « Mot de passe oublié ? » sous le
-  formulaire de connexion.
-- **Page `/reset-password`** : même style de formulaire centré, un seul champ
-  mot de passe + confirmation.
+  déconnexion, style discret.
+- **Pages de compte :** formulaire à gauche, carte d'exemple à droite. Google d'abord,
+  puis email et mot de passe. Un seul champ mot de passe, avec un bouton pour l'afficher.
 
 ## 6. Do's and Don'ts
 
 ### Do:
 - **Do** garder la carte comme élément visuellement dominant ; le chrome UI reste discret autour.
-- **Do** limiter le Deep Teal aux actions et états actifs — sa rareté est le point (The One Accent Rule).
+- **Do** réserver bleu et jaune aux deux personnes (The Blue + Yellow = Green Rule).
 - **Do** confirmer toujours l'adresse résolue par géocodage à l'utilisateur, jamais laisser deviner si la saisie a été comprise.
 - **Do** respecter `prefers-reduced-motion` sur toutes les transitions.
 

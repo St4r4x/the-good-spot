@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { HousingMarker } from "@/lib/housing";
 import { NO_DETAILS, type HousingDetails } from "@/lib/housing-details";
+import { peopleOf } from "@/lib/people";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HousingList } from "./housing-list";
@@ -22,6 +23,10 @@ function renderList(items: HousingMarker[], onSaveDetails = vi.fn(async () => tr
   render(
     <HousingList
       items={items}
+      people={peopleOf({ name1: "Léa" })}
+      limits={[30, 30]}
+      open
+      onOpenChange={() => {}}
       nearestSchools={items.map(() => null)}
       onRemove={() => {}}
       onFocus={() => {}}
@@ -89,6 +94,16 @@ describe("HousingList details", () => {
   });
 });
 
+describe("HousingList trips", () => {
+  it("names each person and says who is over their limit", () => {
+    renderList([{ ...housing("a"), inZone: false, timeToWork1Minutes: 34 }]);
+    const text = screen.getByRole("listitem").textContent;
+    expect(text).toContain("Léa : 34 min");
+    expect(text).toContain("Lieu 2 : 20 min");
+    expect(text).toContain("4 min de trop pour Léa");
+  });
+});
+
 describe("HousingList sorting", () => {
   const timed = (id: string, times: [number, number], details: Partial<HousingDetails> = {}) => ({
     ...housing(id, details),
@@ -110,7 +125,7 @@ describe("HousingList sorting", () => {
 
   it("offers no sorting for a single housing", () => {
     renderList([housing("a")]);
-    expect(screen.getByRole("heading", { name: "Vos logements (1)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /1 logement/ })).toBeTruthy();
     expect(screen.queryByLabelText("Trier par")).toBeNull();
   });
 
@@ -121,6 +136,10 @@ describe("HousingList sorting", () => {
     render(
       <HousingList
         items={items}
+        people={peopleOf({})}
+        limits={[30, 30]}
+        open
+        onOpenChange={() => {}}
         nearestSchools={[null, null, null]}
         onRemove={onRemove}
         onFocus={onFocus}
@@ -130,9 +149,13 @@ describe("HousingList sorting", () => {
         isLoading={false}
       />
     );
+    // The fairest trips come first until another order is picked.
+    expect(addresses()).toEqual(["Logement a", "Logement c", "Logement b"]);
+    sortBy("Ordre d'ajout");
     expect(addresses()).toEqual(["Logement a", "Logement b", "Logement c"]);
     sortBy("Trajet total");
     expect(addresses()).toEqual(["Logement b", "Logement c", "Logement a"]);
+    open("b");
     fireEvent.click(screen.getByRole("button", { name: "Supprimer Logement b" }));
     expect(onRemove).toHaveBeenCalledWith(1);
     fireEvent.click(screen.getByRole("button", { name: "Logement a" }));

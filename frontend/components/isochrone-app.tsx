@@ -3,14 +3,18 @@
 import { HousingForm } from "@/components/housing-form";
 import { HousingList } from "@/components/housing-list";
 import { MapLegend } from "@/components/map/map-legend";
+import { NoSharedZone } from "@/components/no-shared-zone";
 import { Panel } from "@/components/panel";
 import { PoiFilters } from "@/components/poi-filters";
+import { SearchSummary } from "@/components/search-summary";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { WorkplaceForm } from "@/components/workplace-form";
-import { ApiError, fetchHousing, fetchIsochrone, fetchPois, type Poi, type PoiGroup, type TravelMode } from "@/lib/api";
+import { ApiError, fetchHousing, fetchIsochrone, fetchPois, type Poi, type PoiGroup } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
 import { buildHousingMarker, refreshHousing } from "@/lib/housing";
 import type { HousingDetails } from "@/lib/housing-details";
+import { peopleOf } from "@/lib/people";
 import { nearestPoi, poiBbox, poisInZone, sportsInZone } from "@/lib/pois";
 import { accountAccess } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
@@ -22,6 +26,7 @@ import {
   savedToWorkplacesUpsert,
   travelInputsChanged,
   travelSettings,
+  zoneInputsChanged,
   workplacesRowToDefaultPoiGroups,
   workplacesRowToSaved,
   type HousingSearchRow,
@@ -52,13 +57,15 @@ export function IsochroneApp() {
   const router = useRouter();
   const [work1, setWork1] = useState<WorkResult | null>(null);
   const [work2, setWork2] = useState<WorkResult | null>(null);
-  // Each workplace's modes, as used for the zone on screen.
-  const [modes, setModes] = useState<[TravelMode[], TravelMode[]]>([[], []]);
+  // The search as last computed or, before that, as saved.
+  const [search, setSearch] = useState<SavedWorkplaces | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
   const [intersection, setIntersection] = useState<PolygonFeature | null>(null);
   const [housingMarkers, setHousingMarkers] = useState<HousingMarker[]>([]);
   const [resolved1, setResolved1] = useState<string | null>(null);
   const [resolved2, setResolved2] = useState<string | null>(null);
   const [workplaceError, setWorkplaceError] = useState<string | null>(null);
+  const [isUnsaved, setIsUnsaved] = useState(false);
   const [housingError, setHousingError] = useState<string | null>(null);
   const [isLoadingWorkplaces, setIsLoadingWorkplaces] = useState(false);
   const [isLoadingHousing, setIsLoadingHousing] = useState(false);
@@ -70,17 +77,13 @@ export function IsochroneApp() {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [account, setAccount] = useState<"loading" | "ready" | "error">("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [panelOpen, setPanelOpen] = useState(true);
-  // Last inputs saved in the database, and last inputs a zone was computed
-  // with. They differ when a save failed.
+  // Only matters on mobile, where the list would cover the map.
+  const [isListOpen, setIsListOpen] = useState(false);
+  // Last search saved in the database. Differs from `search` when saving failed.
   const savedInputs = useRef<SavedWorkplaces | null>(null);
-  const computedInputs = useRef<SavedWorkplaces | null>(null);
-  const [initialWorkplaces, setInitialWorkplaces] = useState<SavedWorkplaces | undefined>(
-    undefined
-  );
 
   function foldPanelOverMap() {
-    if (!isPanelBesideMap()) setPanelOpen(false);
+    if (!isPanelBesideMap()) setIsListOpen(false);
   }
 
   async function handleRemoveHousing(index: number) {
@@ -110,9 +113,14 @@ export function IsochroneApp() {
     let cancelled = false;
 
     async function hydrate(userId: string): Promise<void> {
-      const [profile, workplaces] = await Promise.all([
+      const [profile, workplaces, housings] = await Promise.all([
         supabase!.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
         supabase!.from("workplaces").select("*").eq("user_id", userId).maybeSingle(),
+        supabase!
+          .from("housing_searches")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true }),
       ]);
       if (cancelled) return;
       const access = accountAccess(profile, workplaces);
@@ -126,26 +134,19 @@ export function IsochroneApp() {
       }
       const saved = workplacesRowToSaved(workplaces.data);
       savedInputs.current = saved;
-      computedInputs.current = saved;
-      setInitialWorkplaces(saved);
+      setSearch(saved);
       setPoiGroups(workplacesRowToDefaultPoiGroups(workplaces.data));
-
-      const { data: housingRows, error: housingReadError } = await supabase!
-        .from("housing_searches")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: true });
-      if (cancelled) return;
-      if (housingReadError) {
+      if (housings.error) {
         setHousingError("Vos logements déjà testés n'ont pas pu être chargés. Rechargez la page.");
       } else {
         setHousingMarkers(
-          (housingRows as HousingSearchRow[]).map((row) =>
+          (housings.data as HousingSearchRow[]).map((row) =>
             housingSearchRowToMarker(row, workplaces.data.updated_at)
           )
         );
       }
       setAccount("ready");
+      computeZone(saved, saved);
     }
 
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -168,6 +169,8 @@ export function IsochroneApp() {
       cancelled = true;
       subscription.subscription.unsubscribe();
     };
+    // computeZone only calls setters and reads its arguments.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router, loadAttempt]);
 
   useEffect(() => {
@@ -213,7 +216,9 @@ export function IsochroneApp() {
     });
   }, [pois]);
 
-  async function handleWorkplaceSubmit(inputs: SavedWorkplaces) {
+  // `previous` is the search the travel times on screen come from. Returns
+  // whether a zone could be computed, even without any shared part.
+  async function computeZone(inputs: SavedWorkplaces, previous: SavedWorkplaces): Promise<boolean> {
     const [settings1, settings2] = travelSettings(inputs);
     const fetchZones = (address: string, { minutes, modes }: TravelSettings) =>
       Promise.all(modes.map((m) => fetchIsochrone(address, Number(minutes), m)));
@@ -224,50 +229,75 @@ export function IsochroneApp() {
         fetchZones(inputs.address1, settings1),
         fetchZones(inputs.address2, settings2),
       ]);
-
       const polygon1 = computeUnion(results1.map((r) => r.isochrone.features[0]));
       const polygon2 = computeUnion(results2.map((r) => r.isochrone.features[0]));
-
       const computed = computeIntersection(polygon1, polygon2);
-
-      const changedSince = (before: SavedWorkplaces | null) =>
-        before !== null && travelInputsChanged(before, inputs);
-
-      const { error: saveError } = await supabase!
-        .from("workplaces")
-        .upsert(savedToWorkplacesUpsert(inputs, user!.id, changedSince(savedInputs.current)));
-      if (!saveError) savedInputs.current = inputs;
-      const timesOutdated = changedSince(computedInputs.current);
-      computedInputs.current = inputs;
 
       // Everything the map draws changes in one render, so it is fitted once,
       // with the panel already in its final position.
-      setModes([settings1.modes, settings2.modes]);
+      setSearch(inputs);
       setWork1({ lat: results1[0].lat, lon: results1[0].lon, polygon: polygon1 });
       setWork2({ lat: results2[0].lat, lon: results2[0].lon, polygon: polygon2 });
       setResolved1(results1[0].resolved_address);
       setResolved2(results2[0].resolved_address);
       setIntersection(computed);
-      setHousingMarkers((prev) => refreshHousing(prev, computed, timesOutdated));
+      setHousingMarkers((prev) =>
+        refreshHousing(prev, computed, travelInputsChanged(previous, inputs))
+      );
       setFocus(null);
-      if (!computed) {
-        setWorkplaceError(
-          settings1.minutes === settings2.minutes
-            ? `Aucune zone commune atteignable en ${settings1.minutes} min depuis les deux lieux.`
-            : `Aucune zone commune : ${settings1.minutes} min pour le lieu 1, ${settings2.minutes} min pour le lieu 2.`
-        );
-      } else if (saveError) {
-        setWorkplaceError(
-          "Zone calculée, mais vos lieux de travail n'ont pas pu être enregistrés. Relancez le calcul pour réessayer."
-        );
-      } else {
-        foldPanelOverMap();
-      }
+      setIsEditing(false);
+      foldPanelOverMap();
+      return true;
     } catch (err) {
       setWorkplaceError(err instanceof ApiError ? err.message : "Une erreur est survenue.");
+      // The form is where an address or a duration can be corrected.
+      setIsEditing(true);
+      return false;
     } finally {
       setIsLoadingWorkplaces(false);
     }
+  }
+
+  async function saveSearch(inputs: SavedWorkplaces) {
+    const changed =
+      savedInputs.current !== null && travelInputsChanged(savedInputs.current, inputs);
+    const { error } = await supabase!
+      .from("workplaces")
+      .upsert(savedToWorkplacesUpsert(inputs, user!.id, changed));
+    if (!error) savedInputs.current = inputs;
+    setIsUnsaved(error !== null);
+  }
+
+  async function handleWorkplaceSubmit(inputs: SavedWorkplaces) {
+    if (work1 && !zoneInputsChanged(search!, inputs)) {
+      // Only first names: the zone on screen, and its daily limit, are spared.
+      setSearch(inputs);
+      setIsEditing(false);
+      setWorkplaceError(null);
+      foldPanelOverMap();
+    } else if (!(await computeZone(inputs, search!))) {
+      return;
+    }
+    await saveSearch(inputs);
+  }
+
+  function handleTryDuration(duration: number) {
+    const minutes = String(duration);
+    handleWorkplaceSubmit({
+      ...search!,
+      minutes,
+      ...(search!.settings2 && { settings2: { ...search!.settings2, minutes } }),
+    });
+  }
+
+  // Remembered as the filters to start with next time. Not worth an error
+  // message when it fails.
+  async function handlePoiGroupsChange(groups: PoiGroup[]) {
+    setPoiGroups(groups);
+    await supabase!
+      .from("workplaces")
+      .update({ default_poi_groups: groups })
+      .eq("user_id", user!.id);
   }
 
   async function insertHousing(marker: HousingMarker): Promise<HousingMarker | null> {
@@ -294,20 +324,19 @@ export function IsochroneApp() {
   // Tests a new housing, or an already tested one again to refresh its times.
   // Resolves to false when the times could not be computed.
   async function testHousing(address: string, outdated?: HousingMarker): Promise<boolean> {
-    if (!work1 || !work2) {
-      setHousingError("Calculez d'abord la zone commune avec vos deux lieux de travail.");
-      return false;
-    }
+    if (!work1 || !work2 || !search) return false;
     setHousingError(null);
     setIsLoadingHousing(true);
     try {
-      const result = await fetchHousing(address, work1, work2, modes);
+      const [settings1, settings2] = travelSettings(search);
+      const result = await fetchHousing(address, work1, work2, [settings1.modes, settings2.modes]);
       const marker = buildHousingMarker(result, intersection);
       const saved = outdated?.id
         ? await updateHousing(outdated.id, markerToRetestUpdate(marker))
         : await insertHousing(marker);
       if (!outdated) {
         setHousingMarkers((prev) => [...prev, saved ?? marker]);
+        setIsListOpen(true);
       } else if (saved) {
         setHousingMarkers((prev) => prev.map((h) => (isSameHousing(h, outdated) ? saved : h)));
       }
@@ -346,8 +375,17 @@ export function IsochroneApp() {
     [housingMarkers, pois, poiGroups]
   );
 
+  const people = useMemo(() => peopleOf(search ?? {}), [search]);
+  const settings = useMemo(() => search && travelSettings(search), [search]);
+  const limits = useMemo(
+    () => (settings?.map((s) => Number(s.minutes)) ?? [0, 0]) as [number, number],
+    [settings]
+  );
+  const hasZone = work1 !== null && work2 !== null;
+
   return (
     <div className="relative h-full">
+      <h1 className="sr-only">Votre carte</h1>
       <IsochroneMap
         work1={work1}
         work2={work2}
@@ -357,59 +395,130 @@ export function IsochroneApp() {
         pois={pois}
         selectedSports={selectedSports}
         nearestSchools={nearestSchools}
+        people={people}
+        limits={limits}
       />
 
-      {work1 && work2 && (
-        <div className="absolute top-3 right-3 z-10 md:top-auto md:bottom-8">
-          <MapLegend />
-        </div>
+      {intersection && (
+        <>
+          <div
+            data-map-top
+            className="pointer-events-none absolute inset-x-0 top-20 z-10 md:top-4 md:right-16 md:left-[412px]"
+          >
+            <PoiFilters
+              selected={poiGroups}
+              onChange={handlePoiGroupsChange}
+              error={poiError}
+              pois={pois}
+              selectedSports={selectedSports}
+              onSportsChange={setSelectedSports}
+            />
+          </div>
+          <div className="absolute right-4 bottom-8 z-10 hidden rounded-lg bg-card px-3 py-2 shadow-floating md:block">
+            <MapLegend people={people} limits={limits} />
+          </div>
+        </>
       )}
 
-      {account === "ready" && user ? (
+      {account === "ready" && user && search && settings ? (
         <Panel
           accountEmail={user.email}
-          open={panelOpen}
-          onOpenChange={setPanelOpen}
-          foldedHint={intersection ? "Dépliez pour tester un logement dans cette zone" : undefined}
+          summary={
+            isEditing ? null : (
+              <SearchSummary
+                people={people}
+                addresses={[resolved1 ?? search.address1, resolved2 ?? search.address2]}
+                settings={settings}
+              />
+            )
+          }
+          onEdit={() => setIsEditing(true)}
+          isEditDisabled={isLoadingWorkplaces}
         >
-          <WorkplaceForm
-            onSubmit={handleWorkplaceSubmit}
-            isLoading={isLoadingWorkplaces}
-            resolved1={resolved1}
-            resolved2={resolved2}
-            error={workplaceError}
-            initialWorkplaces={initialWorkplaces}
-          />
-          <PoiFilters
-            selected={poiGroups}
-            onChange={setPoiGroups}
-            disabled={!intersection}
-            error={poiError}
-            pois={pois}
-            selectedSports={selectedSports}
-            onSportsChange={setSelectedSports}
-          />
-          <HousingForm
-            onSubmit={testHousing}
-            isLoading={isLoadingHousing}
-            disabled={!work1 || !work2}
-            error={housingError}
-          />
+          {isEditing ? (
+            <WorkplaceForm
+              onSubmit={handleWorkplaceSubmit}
+              onCancel={
+                hasZone
+                  ? () => {
+                      setIsEditing(false);
+                      setWorkplaceError(null);
+                    }
+                  : undefined
+              }
+              isLoading={isLoadingWorkplaces}
+              resolved={[resolved1, resolved2]}
+              error={workplaceError}
+              initialWorkplaces={search}
+            />
+          ) : isLoadingWorkplaces ? (
+            <p role="status" className="flex items-center gap-3 p-4 text-sm font-semibold">
+              <Spinner />
+              Calcul de votre zone commune…
+            </p>
+          ) : (
+            hasZone && (
+              <>
+                {intersection ? (
+                  housingMarkers.length === 0 && (
+                    <div role="status" className="px-4 pt-4">
+                      <h2 className="font-heading text-xl font-bold text-balance">
+                        Votre zone commune est prête
+                      </h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Testez l&apos;adresse d&apos;une annonce pour voir vos deux trajets.
+                      </p>
+                    </div>
+                  )
+                ) : (
+                  <NoSharedZone
+                    people={people}
+                    limits={limits}
+                    onTryDuration={handleTryDuration}
+                    onEdit={() => setIsEditing(true)}
+                  />
+                )}
+                {isUnsaved && (
+                  <div role="alert" className="flex items-center gap-2 px-4 pt-3 text-sm text-destructive">
+                    <p className="flex-1">Votre recherche n&apos;a pas pu être enregistrée.</p>
+                    <Button type="button" variant="outline" onClick={() => saveSearch(search)}>
+                      Réessayer
+                    </Button>
+                  </div>
+                )}
+                {intersection && (
+                  <div className="px-4 pt-3 md:hidden">
+                    <MapLegend people={people} limits={limits} />
+                  </div>
+                )}
+                {intersection && <HousingForm onSubmit={testHousing} isLoading={isLoadingHousing} />}
+              </>
+            )
+          )}
+          {housingError && (
+            <p role="alert" className="px-4 pt-1 pb-3 text-sm text-destructive">
+              {housingError}
+            </p>
+          )}
           <HousingList
             items={housingMarkers}
             nearestSchools={nearestSchools}
+            people={people}
+            limits={limits}
+            open={isListOpen}
+            onOpenChange={setIsListOpen}
             onRemove={handleRemoveHousing}
             onFocus={handleFocusHousing}
             onRecompute={(index) =>
               testHousing(housingMarkers[index].resolvedAddress, housingMarkers[index])
             }
             onSaveDetails={handleSaveDetails}
-            hasZone={work1 !== null && work2 !== null}
+            hasZone={hasZone}
             isLoading={isLoadingHousing}
           />
         </Panel>
       ) : (
-        <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center rounded-t-xl bg-card p-6 shadow-floating md:inset-x-auto md:top-4 md:left-4 md:rounded-xl">
+        <div className="absolute inset-x-0 bottom-0 z-10 rounded-t-2xl bg-card p-6 shadow-floating md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:w-[380px] md:rounded-xl">
           {account === "error" ? (
             <div className="flex flex-col items-start gap-3">
               <p role="alert" className="text-sm text-foreground">
@@ -425,7 +534,10 @@ export function IsochroneApp() {
               </Button>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Chargement…</p>
+            <p role="status" className="flex items-center gap-3 text-sm font-semibold">
+              <Spinner />
+              Chargement…
+            </p>
           )}
         </div>
       )}

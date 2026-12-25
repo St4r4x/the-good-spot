@@ -10,8 +10,8 @@ Classer les logements testés pour repérer les meilleurs : par trajet total, pa
 ## Interface
 
 La liste reçoit un titre (« Vos logements (3) ») et, à partir de deux logements,
-un menu « Trier par » : Ordre d'ajout (par défaut), Trajet total, Écart entre
-les trajets, Prix. Chaque logement affiche son total et son écart sous ses
+un menu « Trier par » : Ordre d'ajout, Trajet total, Écart entre
+les trajets (par défaut depuis la 1.9.0), Prix. Chaque logement affiche son total et son écart sous ses
 temps de trajet.
 
 Alternative écartée : un tableau plein écran, qui cache la carte et se lit mal

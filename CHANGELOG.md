@@ -5,6 +5,42 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-25
+
+### Added
+- Prénoms facultatifs : chaque lieu de travail peut porter le prénom de la
+  personne, repris sur la carte, dans la liste et dans les messages. Sans
+  prénom, ce sont toujours « Lieu 1 » et « Lieu 2 ».
+- Schéma de trajets pour chaque logement : la maison au milieu, chacun de son
+  côté. Hors zone, la liste dit de combien (« 4 min de trop pour Karim »).
+- Légende de la zone commune sur la carte.
+- Sans zone commune, des durées plus longues à essayer en un clic.
+- Migration `0004_person_names.sql` : colonnes facultatives `name1` et `name2`
+  dans `workplaces`. **À appliquer sur Supabase avant de déployer cette
+  version**, sinon l'enregistrement des lieux et l'onboarding échouent.
+
+### Changed
+- Nouveau design de tout le site : bleu et jaune pour les deux personnes, vert
+  pour ce qui convient aux deux. Voir `DESIGN.md`.
+- La zone de la recherche enregistrée s'affiche dès l'ouverture de `/app`, sans
+  bouton. Chaque ouverture compte donc dans la limite quotidienne.
+- Sur mobile, la recherche tient dans une barre en haut et la liste se replie :
+  la zone reste visible.
+- L'onboarding passe de trois étapes à deux. Les lieux à afficher se choisissent
+  sur la carte, qui les retient.
+- La liste est triée par écart entre les trajets par défaut, au lieu de l'ordre
+  d'ajout : les logements les plus équitables d'abord.
+- La suppression d'un logement se trouve dans sa fiche.
+- Connexion : messages d'erreur en français, mot de passe saisi une seule fois
+  avec un bouton pour l'afficher, page « introuvable » en français.
+
+### Fixed
+- Un lien de réinitialisation expiré est signalé tout de suite.
+
+### Removed
+- Illustrations et capture d'écran de l'accueil, remplacées par une carte
+  d'exemple.
+
 ## [1.8.0] - 2026-12-25
 
 ### Added
