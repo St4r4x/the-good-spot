@@ -9,13 +9,16 @@ import { Button } from "@/components/ui/button";
 import { WorkplaceForm } from "@/components/workplace-form";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPois, type Poi, type PoiGroup, type TravelMode } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
-import { buildHousingMarker, refreshHousing, removeHousingAt } from "@/lib/housing";
+import { buildHousingMarker, refreshHousing } from "@/lib/housing";
+import type { HousingDetails } from "@/lib/housing-details";
 import { nearestPoi, poiBbox, poisInZone, sportsInZone } from "@/lib/pois";
 import { accountAccess } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
 import {
+  detailsToHousingUpdate,
   housingSearchRowToMarker,
   markerToHousingSearchInsert,
+  markerToRetestUpdate,
   savedToWorkplacesUpsert,
   travelInputsChanged,
   travelSettings,
@@ -38,6 +41,11 @@ const IsochroneMap = dynamic(
 // Below this width the panel is a bottom sheet that covers the map.
 function isPanelBesideMap(): boolean {
   return window.matchMedia?.("(min-width: 768px)").matches ?? false;
+}
+
+// A housing that could not be saved has no id.
+function isSameHousing(a: HousingMarker, b: HousingMarker): boolean {
+  return a.id ? a.id === b.id : a === b;
 }
 
 export function IsochroneApp() {
@@ -75,27 +83,18 @@ export function IsochroneApp() {
     if (!isPanelBesideMap()) setPanelOpen(false);
   }
 
-  // Resolves to false when the housing is still in the database.
-  async function removeHousing(removed: HousingMarker): Promise<boolean> {
+  async function handleRemoveHousing(index: number) {
+    const removed = housingMarkers[index];
+    setHousingError(null);
     if (removed.id) {
       const { error } = await supabase!.from("housing_searches").delete().eq("id", removed.id);
-      if (error) return false;
+      if (error) {
+        setHousingError("Ce logement n'a pas pu être supprimé. Réessayez.");
+        return;
+      }
     }
     setFocus(null);
-    setHousingMarkers((prev) =>
-      removeHousingAt(
-        prev,
-        prev.findIndex((h) => (removed.id ? h.id === removed.id : h === removed))
-      )
-    );
-    return true;
-  }
-
-  async function handleRemoveHousing(index: number) {
-    setHousingError(null);
-    if (!(await removeHousing(housingMarkers[index]))) {
-      setHousingError("Ce logement n'a pas pu être supprimé. Réessayez.");
-    }
+    setHousingMarkers((prev) => prev.filter((h) => !isSameHousing(h, removed)));
   }
 
   function handleFocusHousing(index: number) {
@@ -271,52 +270,72 @@ export function IsochroneApp() {
     }
   }
 
-  // "unsaved" means the housing is on screen but not in the database.
-  async function testHousing(address: string): Promise<"saved" | "unsaved" | "failed"> {
+  async function insertHousing(marker: HousingMarker): Promise<HousingMarker | null> {
+    const { data } = await supabase!
+      .from("housing_searches")
+      .insert(markerToHousingSearchInsert(marker, user!.id))
+      .select()
+      .single();
+    return data && housingSearchRowToMarker(data as HousingSearchRow);
+  }
+
+  // An update refused by row level security is not an error, it changes no row:
+  // the updated row is asked for, and null means nothing was saved.
+  async function updateHousing(id: string, changes: object): Promise<HousingMarker | null> {
+    const { data } = await supabase!
+      .from("housing_searches")
+      .update(changes)
+      .eq("id", id)
+      .select()
+      .maybeSingle();
+    return data && housingSearchRowToMarker(data as HousingSearchRow);
+  }
+
+  // Tests a new housing, or an already tested one again to refresh its times.
+  // Resolves to false when the times could not be computed.
+  async function testHousing(address: string, outdated?: HousingMarker): Promise<boolean> {
     if (!work1 || !work2) {
       setHousingError("Calculez d'abord la zone commune avec vos deux lieux de travail.");
-      return "failed";
+      return false;
     }
     setHousingError(null);
     setIsLoadingHousing(true);
     try {
       const result = await fetchHousing(address, work1, work2, modes);
       const marker = buildHousingMarker(result, intersection);
-      const { data, error } = await supabase!
-        .from("housing_searches")
-        .insert(markerToHousingSearchInsert(marker, user!.id))
-        .select()
-        .single();
-      setHousingMarkers((prev) => [
-        ...prev,
-        data ? housingSearchRowToMarker(data as HousingSearchRow) : marker,
-      ]);
-      if (error) {
-        setHousingError(
-          "Ce logement est affiché mais n'est pas enregistré : il disparaîtra au rechargement de la page."
-        );
-        return "unsaved";
+      const saved = outdated?.id
+        ? await updateHousing(outdated.id, markerToRetestUpdate(marker))
+        : await insertHousing(marker);
+      if (!outdated) {
+        setHousingMarkers((prev) => [...prev, saved ?? marker]);
+      } else if (saved) {
+        setHousingMarkers((prev) => prev.map((h) => (isSameHousing(h, outdated) ? saved : h)));
       }
-      return "saved";
+      if (!saved) {
+        setHousingError(
+          outdated
+            ? "Les nouveaux trajets n'ont pas pu être enregistrés. Réessayez."
+            : "Ce logement est affiché mais n'est pas enregistré : il disparaîtra au rechargement de la page."
+        );
+      }
+      return true;
     } catch (err) {
       setHousingError(err instanceof ApiError ? err.message : "Une erreur est survenue.");
-      return "failed";
+      return false;
     } finally {
       setIsLoadingHousing(false);
     }
   }
 
-  async function handleHousingSubmit(address: string): Promise<boolean> {
-    return (await testHousing(address)) !== "failed";
-  }
-
-  async function handleRecomputeHousing(index: number) {
-    const outdated = housingMarkers[index];
-    // Only drop the old entry once its replacement is safely stored.
-    if ((await testHousing(outdated.resolvedAddress)) !== "saved") return;
-    if (!(await removeHousing(outdated))) {
-      setHousingError("Trajets recalculés, mais l'ancienne entrée n'a pas pu être supprimée.");
-    }
+  async function handleSaveDetails(id: string, details: HousingDetails): Promise<boolean> {
+    const saved = await updateHousing(id, detailsToHousingUpdate(details));
+    if (!saved) return false;
+    // Only the details: the status in the zone on screen can be more recent
+    // than the saved one.
+    setHousingMarkers((prev) =>
+      prev.map((h) => (h.id === id ? { ...h, details: saved.details } : h))
+    );
+    return true;
   }
 
   const nearestSchools = useMemo(
@@ -371,7 +390,7 @@ export function IsochroneApp() {
             onSportsChange={setSelectedSports}
           />
           <HousingForm
-            onSubmit={handleHousingSubmit}
+            onSubmit={testHousing}
             isLoading={isLoadingHousing}
             disabled={!work1 || !work2}
             error={housingError}
@@ -381,7 +400,10 @@ export function IsochroneApp() {
             nearestSchools={nearestSchools}
             onRemove={handleRemoveHousing}
             onFocus={handleFocusHousing}
-            onRecompute={handleRecomputeHousing}
+            onRecompute={(index) =>
+              testHousing(housingMarkers[index].resolvedAddress, housingMarkers[index])
+            }
+            onSaveDetails={handleSaveDetails}
             hasZone={work1 !== null && work2 !== null}
             isLoading={isLoadingHousing}
           />

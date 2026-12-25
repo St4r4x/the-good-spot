@@ -44,6 +44,7 @@ vi.mock("@/lib/supabase/client", () => ({
         },
         insert: (payload: unknown) => Object.assign(request, { op: "insert", payload }) && builder,
         upsert: (payload: unknown) => Object.assign(request, { op: "upsert", payload }) && builder,
+        update: (payload: unknown) => Object.assign(request, { op: "update", payload }) && builder,
         delete: () => Object.assign(request, { op: "delete" }) && builder,
         then: (resolve: (r: Result) => unknown) => {
           db.sent.push(request);
@@ -125,6 +126,7 @@ afterEach(() => {
 });
 
 const deletes = () => db.sent.filter((r) => r.op === "delete");
+const updates = () => db.sent.filter((r) => r.op === "update");
 const computeZone = async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Calculer la zone" }));
   await screen.findAllByText("Résolue");
@@ -164,14 +166,77 @@ describe("IsochroneApp", () => {
     const item = screen.getByText("Logement A").closest("li")!;
     expect(item.textContent).not.toContain("20 min");
 
-    db.responses["housing_searches.insert"] = {
-      data: { ...housingRow("h3", "Logement C", 2.33), time_to_work1_minutes: 12 },
+    db.responses["housing_searches.update"] = {
+      data: {
+        ...housingRow("h1", "Logement C", 2.33),
+        time_to_work1_minutes: 12,
+        created_at: "2026-08-03T00:00:00Z",
+        price: 1250,
+      },
       error: null,
     };
     fireEvent.click(screen.getAllByRole("button", { name: /Recalculer/ })[0]);
-    await screen.findByText("Logement C");
+    const updated = (await screen.findByText("Logement C")).closest("li")!;
+    expect(updated.textContent).toContain("Lieu 1 : 12 min");
+    expect(updated.textContent).toMatch(/1\s250\s€/);
     expect(screen.queryByText("Logement A")).toBeNull();
-    expect(deletes().map((r) => r.id)).toEqual(["h1"]);
+    // Updated in place: deleting the row would lose its details.
+    expect(updates()).toMatchObject([{ id: "h1", payload: { created_at: "now" } }]);
+    expect(db.sent.some((r) => r.op === "insert" || r.op === "delete")).toBe(false);
+  });
+
+  it("keeps the old housing when recomputed times could not be saved", async () => {
+    render(<IsochroneApp />);
+    fireEvent.change(await screen.findByLabelText("Lieu de travail 2"), {
+      target: { value: "9 rue Z" },
+    });
+    await computeZone();
+    // No error but no row either: what a refusal by row level security looks like.
+    db.responses["housing_searches.update"] = { data: null, error: null };
+    fireEvent.click(screen.getAllByRole("button", { name: /Recalculer/ })[0]);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être enregistrés/);
+    expect(screen.getByText("Logement A")).toBeTruthy();
+    expect(screen.queryByText("Logement C")).toBeNull();
+  });
+
+  it("saves a housing's details and shows them in the list", async () => {
+    db.responses["housing_searches.update"] = {
+      data: { ...housingRow("h1", "Logement A", 2.33), status: "visit_planned", price: 1250 },
+      error: null,
+    };
+    render(<IsochroneApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ouvrir la fiche de Logement A" }));
+    fireEvent.change(screen.getByLabelText("Statut"), { target: { value: "visit_planned" } });
+    fireEvent.change(screen.getByLabelText(/^Loyer ou prix/), { target: { value: "1250" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/enregistrée/);
+    expect(screen.getByText("Logement A").closest("li")!.textContent).toMatch(
+      /1\s250\s€ · Visite prévue/
+    );
+    expect(updates()).toEqual([
+      {
+        table: "housing_searches",
+        op: "update",
+        id: "h1",
+        payload: {
+          status: "visit_planned",
+          price: 1250,
+          surface: null,
+          listing_url: null,
+          notes: null,
+        },
+      },
+    ]);
+  });
+
+  it("keeps the typed details and says so when saving them fails", async () => {
+    db.responses["housing_searches.update"] = { data: null, error: null };
+    render(<IsochroneApp />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ouvrir la fiche de Logement A" }));
+    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Lumineux" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être enregistrée/);
+    expect((screen.getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("Lumineux");
   });
 
   it("offers a retry, not onboarding, when the account cannot be read", async () => {
@@ -252,7 +317,7 @@ describe("IsochroneApp", () => {
   it("folds the panel after a zone is computed so mobile users see the map", async () => {
     render(<IsochroneApp />);
     await computeZone();
-    expect(screen.getByRole("button", { expanded: false })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^The Good Spot/, expanded: false })).toBeTruthy();
   });
 
   it("keeps the panel open when the workplaces could not be saved, so the error is visible", async () => {
@@ -260,6 +325,6 @@ describe("IsochroneApp", () => {
     render(<IsochroneApp />);
     await computeZone();
     expect(screen.getByRole("alert").textContent).toMatch(/pas pu être enregistrés/);
-    expect(screen.getByRole("button", { expanded: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^The Good Spot/, expanded: true })).toBeTruthy();
   });
 });

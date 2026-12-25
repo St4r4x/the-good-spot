@@ -1,4 +1,5 @@
 import type { HousingMarker } from "./housing";
+import { parseListingUrl, type HousingDetails } from "./housing-details";
 import type { PoiGroup, TravelMode } from "./api";
 
 export type TravelSettings = {
@@ -36,7 +37,14 @@ export type HousingSearchRow = {
   in_zone: boolean;
   time_to_work1_minutes: number;
   time_to_work2_minutes: number;
+  // When its travel times were last computed.
   created_at: string;
+  // Absent before migration 0003.
+  status?: HousingDetails["status"];
+  price?: number | null;
+  surface?: number | null;
+  listing_url?: string | null;
+  notes?: string | null;
 };
 
 export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
@@ -111,13 +119,19 @@ export function housingSearchRowToMarker(
     resolvedAddress: row.resolved_address,
     timeToWork1Minutes: row.time_to_work1_minutes,
     timeToWork2Minutes: row.time_to_work2_minutes,
+    details: {
+      status: row.status ?? null,
+      price: row.price ?? null,
+      surface: row.surface ?? null,
+      listingUrl: row.listing_url ? parseListingUrl(row.listing_url) : null,
+      notes: row.notes ?? null,
+    },
     ...(outdated && { timesOutdated: true }),
   };
 }
 
-export function markerToHousingSearchInsert(marker: HousingMarker, userId: string) {
+function testResultColumns(marker: HousingMarker) {
   return {
-    user_id: userId,
     resolved_address: marker.resolvedAddress,
     lat: marker.lat,
     lon: marker.lon,
@@ -125,4 +139,19 @@ export function markerToHousingSearchInsert(marker: HousingMarker, userId: strin
     time_to_work1_minutes: marker.timeToWork1Minutes,
     time_to_work2_minutes: marker.timeToWork2Minutes,
   };
+}
+
+export function markerToHousingSearchInsert(marker: HousingMarker, userId: string) {
+  return { user_id: userId, ...testResultColumns(marker) };
+}
+
+// Moves created_at so the new times count as up to date (see
+// housingSearchRowToMarker), and leaves the housing's details alone.
+export function markerToRetestUpdate(marker: HousingMarker) {
+  return { ...testResultColumns(marker), created_at: "now" };
+}
+
+export function detailsToHousingUpdate(details: HousingDetails) {
+  const { listingUrl, ...sameNames } = details;
+  return { ...sameNames, listing_url: listingUrl };
 }
