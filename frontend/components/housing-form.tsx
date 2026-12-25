@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { useState } from "react";
 
 type HousingFormProps = {
-  onSubmit: (address: string) => void;
+  onSubmit: (address: string) => Promise<boolean>;
   isLoading: boolean;
   disabled: boolean;
   error: string | null;
@@ -15,9 +15,10 @@ type HousingFormProps = {
 export function HousingForm({ onSubmit, isLoading, disabled, error }: HousingFormProps) {
   const [address, setAddress] = useState("");
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    onSubmit(address);
+    // Keep the address on failure so it can be corrected.
+    if (await onSubmit(address)) setAddress("");
   }
 
   return (

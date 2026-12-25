@@ -45,9 +45,19 @@ async function authHeaders(): Promise<HeadersInit> {
   return session ? { Authorization: `Bearer ${session.access_token}` } : {};
 }
 
+export function errorMessage(status: number, detail: unknown): string {
+  if (status === 401) return "Votre session a expiré. Reconnectez-vous.";
+  if (typeof detail === "string" && detail) return detail;
+  // slowapi's 429 body has no `detail` field.
+  if (status === 429) {
+    return "Vous avez atteint la limite de calculs pour aujourd'hui. Réessayez demain.";
+  }
+  return "Une erreur est survenue. Réessayez dans quelques instants.";
+}
+
 async function parseErrorOrThrow(resp: Response): Promise<never> {
-  const detail = await resp.json().catch(() => ({}));
-  throw new ApiError(detail.detail || `Erreur ${resp.status}`);
+  const body = await resp.json().catch(() => null);
+  throw new ApiError(errorMessage(resp.status, body?.detail));
 }
 
 export async function fetchIsochrone(

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchIsochrone } from "./api";
+import { errorMessage, fetchIsochrone } from "./api";
 
 describe("fetchIsochrone", () => {
   afterEach(() => {
@@ -18,5 +18,30 @@ describe("fetchIsochrone", () => {
     const calledUrl = fetchMock.mock.calls[0][0] as string;
     expect(calledUrl).toContain("/api/zone");
     expect(calledUrl).not.toContain("/api/isochrone");
+  });
+});
+
+describe("errorMessage", () => {
+  it("shows the backend's own explanation when there is one", () => {
+    expect(errorMessage(404, "Adresse introuvable : x")).toBe("Adresse introuvable : x");
+  });
+
+  it("explains the daily limit (slowapi answers without a detail field)", () => {
+    expect(errorMessage(429, undefined)).toMatch(/limite.*demain/i);
+  });
+
+  it("explains an expired session", () => {
+    expect(errorMessage(401, "Authentification requise.")).toMatch(/reconnectez-vous/i);
+  });
+
+  it("never exposes a bare status code or a non-text detail", () => {
+    for (const [status, detail] of [
+      [500, undefined],
+      [422, [{ msg: "field required" }]],
+    ] as const) {
+      const message = errorMessage(status, detail);
+      expect(message).not.toMatch(/\d{3}|object/);
+      expect(message).toMatch(/réessayez/i);
+    }
   });
 });

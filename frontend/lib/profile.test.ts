@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountAccess,
   isOnboardingComplete,
   profileRowToProfile,
   profileToUpsert,
@@ -84,5 +85,24 @@ describe("isOnboardingComplete", () => {
 
   it("is true when both rows exist (no redirect, /app loads the map)", () => {
     expect(isOnboardingComplete(PROFILE_ROW, WORKPLACES_ROW)).toBe(true);
+  });
+});
+
+describe("accountAccess", () => {
+  const ok = <T,>(data: T) => ({ data, error: null });
+  const failed = { data: null, error: { message: "timeout" } };
+
+  it("reports an error, not a missing profile, when either read fails", () => {
+    expect(accountAccess(failed, ok(WORKPLACES_ROW))).toBe("error");
+    expect(accountAccess(ok(PROFILE_ROW), failed)).toBe("error");
+  });
+
+  it("sends a genuinely incomplete account to onboarding", () => {
+    expect(accountAccess(ok(null), ok(null))).toBe("onboarding");
+    expect(accountAccess(ok(PROFILE_ROW), ok(null))).toBe("onboarding");
+  });
+
+  it("is ready when both rows were read", () => {
+    expect(accountAccess(ok(PROFILE_ROW), ok(WORKPLACES_ROW))).toBe("ready");
   });
 });

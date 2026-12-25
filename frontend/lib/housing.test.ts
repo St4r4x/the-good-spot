@@ -1,7 +1,7 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 import type { HousingResult } from "./api";
-import { buildHousingMarker, removeHousingAt } from "./housing";
+import { buildHousingMarker, refreshHousing, removeHousingAt } from "./housing";
 
 const zone = turf.polygon([
   [
@@ -51,5 +51,27 @@ describe("removeHousingAt", () => {
     const b = buildHousingMarker([result({ resolved_address: "B" })], null);
     expect(removeHousingAt([a, b], 0)).toEqual([b]);
     expect(removeHousingAt([a, b], 5)).toEqual([a, b]);
+  });
+});
+
+describe("refreshHousing", () => {
+  it("recomputes inZone against the new zone and keeps every item", () => {
+    const inside = { ...buildHousingMarker([result({})], null), id: "a" };
+    const outside = { ...buildHousingMarker([result({ lat: 10, lon: 10 })], null), id: "b" };
+    const refreshed = refreshHousing([inside, outside], zone, false);
+    expect(refreshed.map((h) => [h.id, h.inZone])).toEqual([
+      ["a", true],
+      ["b", false],
+    ]);
+  });
+
+  it("flags times as outdated when the workplaces or modes changed", () => {
+    const h = buildHousingMarker([result({})], zone);
+    expect(refreshHousing([h], zone, true)[0].timesOutdated).toBe(true);
+  });
+
+  it("does not clear an existing outdated flag when only the duration changed", () => {
+    const h = { ...buildHousingMarker([result({})], zone), timesOutdated: true };
+    expect(refreshHousing([h], zone, false)[0].timesOutdated).toBe(true);
   });
 });

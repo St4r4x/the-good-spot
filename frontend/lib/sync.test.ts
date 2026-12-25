@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   housingSearchRowToMarker,
+  travelInputsChanged,
   markerToHousingSearchInsert,
   savedToWorkplacesUpsert,
   workplacesRowToDefaultPoiGroups,
@@ -109,5 +110,55 @@ describe("markerToHousingSearchInsert", () => {
       time_to_work1_minutes: 20,
       time_to_work2_minutes: 30,
     });
+  });
+});
+
+describe("housingSearchRowToMarker outdated times", () => {
+  const row: HousingSearchRow = {
+    id: "h1",
+    user_id: "u1",
+    resolved_address: "1 rue A",
+    lat: 1,
+    lon: 2,
+    in_zone: true,
+    time_to_work1_minutes: 10,
+    time_to_work2_minutes: 20,
+    created_at: "2026-08-01T10:00:00Z",
+  };
+
+  it("flags a housing tested before the workplaces last changed", () => {
+    expect(housingSearchRowToMarker(row, "2026-08-02T00:00:00+00:00").timesOutdated).toBe(true);
+  });
+
+  it("does not flag a housing tested after the workplaces last changed", () => {
+    expect(housingSearchRowToMarker(row, "2026-07-31T00:00:00Z").timesOutdated).toBeUndefined();
+  });
+});
+
+describe("savedToWorkplacesUpsert updated_at", () => {
+  const saved: SavedWorkplaces = { address1: "A", address2: "B", minutes: "30", modes: ["walk"] };
+
+  it("only moves updated_at when addresses or modes changed", () => {
+    expect(savedToWorkplacesUpsert(saved, "u1", false)).not.toHaveProperty("updated_at");
+    expect(savedToWorkplacesUpsert(saved, "u1", true)).toHaveProperty("updated_at", "now");
+  });
+});
+
+describe("travelInputsChanged", () => {
+  const saved: SavedWorkplaces = {
+    address1: "1 rue A",
+    address2: "2 rue B",
+    minutes: "30",
+    modes: ["transit", "walk"],
+  };
+
+  it("ignores the duration and the order of modes: travel times stay valid", () => {
+    expect(travelInputsChanged(saved, { ...saved, minutes: "45", modes: ["walk", "transit"] })).toBe(false);
+  });
+
+  it("detects a changed address or mode", () => {
+    expect(travelInputsChanged(saved, { ...saved, address2: "3 rue C" })).toBe(true);
+    expect(travelInputsChanged(saved, { ...saved, modes: ["transit"] })).toBe(true);
+    expect(travelInputsChanged(saved, { ...saved, modes: ["transit", "bicycle"] })).toBe(true);
   });
 });
