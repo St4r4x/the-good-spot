@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -7,6 +8,7 @@ import httpx
 import jwt
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from limits import parse as parse_rate_limit
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -18,6 +20,8 @@ from poi_dedup import dedupe_pois
 from poi_tiles import bbox_to_tiles, tile_for_point, tiles_bbox
 
 load_dotenv()
+
+_logger = logging.getLogger(__name__)
 
 GEOAPIFY_API_KEY = os.environ["GEOAPIFY_API_KEY"]
 GEOCODE_URL = "https://api.geoapify.com/v1/geocode/search"
@@ -116,6 +120,39 @@ app = FastAPI(lifespan=_lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+
+@app.exception_handler(httpx.HTTPError)
+async def _upstream_error_handler(request: Request, exc: httpx.HTTPError) -> JSONResponse:
+    # Never log the exception itself or its traceback: httpx puts the full
+    # request URL in the message, and that URL carries GEOAPIFY_API_KEY.
+    status = None
+    reason = ""
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        reason = exc.response.text.replace(GEOAPIFY_API_KEY, "***")[:300]
+    _logger.error(
+        "Upstream call failed on %s: %s status=%s %s",
+        request.url.path,
+        type(exc).__name__,
+        status,
+        reason,
+    )
+    if status == 429:
+        return JSONResponse(
+            # Geoapify uses 429 both for its per-second limit and its daily
+            # credit quota, so the message covers the two cases.
+            {
+                "detail": "Trop de calculs en ce moment. Réessayez dans une minute, "
+                "ou demain si le message revient."
+            },
+            status_code=503,
+        )
+    return JSONResponse(
+        {"detail": "Le service de cartographie ne répond pas. Réessayez dans quelques minutes."},
+        status_code=502,
+    )
+
+
 # Mirrors the Limit slowapi builds internally for
 # @limiter.shared_limit(RATE_LIMIT, scope="geoapify") (used on /zone and
 # /housing below) so a manual hit() in /pois can raise the identical
@@ -162,7 +199,10 @@ async def travel_time_seconds(
         },
     )
     resp.raise_for_status()
-    return resp.json()["features"][0]["properties"]["time"]
+    features = resp.json()["features"]
+    if not features:
+        raise HTTPException(404, "Aucun itinéraire trouvé avec ce moyen de transport.")
+    return features[0]["properties"]["time"]
 
 
 def validate_mode(mode: str) -> None:

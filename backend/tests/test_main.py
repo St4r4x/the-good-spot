@@ -5,6 +5,7 @@ import pytest
 import respx
 
 from main import (
+    GEOAPIFY_API_KEY,
     GEOCODE_URL,
     ISOLINE_URL,
     PLACES_URL,
@@ -128,6 +129,85 @@ def test_zone_happy_path(client, auth_headers) -> None:
     isoline_request = respx.calls.last.request
     assert isoline_request.url.params["mode"] == "walk"
     assert isoline_request.url.params["range"] == "900"
+
+
+@respx.mock
+def test_zone_returns_readable_502_when_geoapify_fails(client, auth_headers) -> None:
+    respx.get(GEOCODE_URL).mock(return_value=httpx.Response(500, json={}))
+    resp = client.get(
+        "/zone", params={"address": "Paris", "minutes": 15}, headers=auth_headers()
+    )
+    assert resp.status_code == 502
+    assert "réessayez" in resp.json()["detail"].lower()
+
+
+@respx.mock
+def test_zone_returns_readable_502_when_geoapify_is_unreachable(
+    client, auth_headers
+) -> None:
+    respx.get(GEOCODE_URL).mock(side_effect=httpx.ConnectTimeout("timeout"))
+    resp = client.get(
+        "/zone", params={"address": "Paris", "minutes": 15}, headers=auth_headers()
+    )
+    assert resp.status_code == 502
+
+
+@respx.mock
+def test_zone_returns_503_when_geoapify_quota_is_exhausted(
+    client, auth_headers
+) -> None:
+    respx.get(GEOCODE_URL).mock(return_value=httpx.Response(429, json={}))
+    resp = client.get(
+        "/zone", params={"address": "Paris", "minutes": 15}, headers=auth_headers()
+    )
+    assert resp.status_code == 503
+    assert "demain" in resp.json()["detail"]
+
+
+@respx.mock
+def test_upstream_failure_never_logs_the_api_key(client, auth_headers, caplog) -> None:
+    respx.get(GEOCODE_URL).mock(
+        return_value=httpx.Response(400, text=f"bad key {GEOAPIFY_API_KEY}")
+    )
+    client.get("/zone", params={"address": "Paris", "minutes": 15}, headers=auth_headers())
+    # The failure must still be diagnosable from the logs (status + reason)...
+    assert "400" in caplog.text
+    assert "bad key" in caplog.text
+    # ...without the key, which httpx embeds in the request URL.
+    assert GEOAPIFY_API_KEY not in caplog.text
+
+
+@respx.mock
+def test_truncated_upstream_reason_never_logs_part_of_the_api_key(
+    client, auth_headers, caplog
+) -> None:
+    # The key straddles the truncation point of the logged reason.
+    respx.get(GEOCODE_URL).mock(
+        return_value=httpx.Response(400, text="x" * 296 + GEOAPIFY_API_KEY)
+    )
+    client.get("/zone", params={"address": "Paris", "minutes": 15}, headers=auth_headers())
+    assert "x" + GEOAPIFY_API_KEY[:4] not in caplog.text
+
+
+@respx.mock
+def test_housing_returns_404_when_no_route_exists(client, auth_headers) -> None:
+    respx.get(GEOCODE_URL).mock(return_value=httpx.Response(200, json=GEOCODE_MATCH))
+    respx.get(ROUTING_URL).mock(
+        return_value=httpx.Response(200, json={"features": []})
+    )
+    resp = client.get(
+        "/housing",
+        params={
+            "address": "Paris",
+            "work1_lat": 48.85,
+            "work1_lon": 2.35,
+            "work2_lat": 48.86,
+            "work2_lon": 2.36,
+        },
+        headers=auth_headers(),
+    )
+    assert resp.status_code == 404
+    assert "itinéraire" in resp.json()["detail"]
 
 
 @respx.mock
