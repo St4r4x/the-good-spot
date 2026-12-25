@@ -15,6 +15,8 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
 3. Teste une adresse de logement candidate : l'app géocode l'adresse, vérifie si
    elle tombe dans la zone, et calcule le meilleur temps de trajet réel (parmi les
    moyens de transport choisis) vers chacun des deux lieux de travail.
+4. Suis tes recherches : chaque logement testé a une fiche facultative (statut,
+   loyer ou prix, surface, lien de l'annonce, notes).
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail et l'historique des logements testés sont synchronisés
