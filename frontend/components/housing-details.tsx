@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { useId, useState } from "react";
 
-const FIELD_CLASS =
+export const FIELD_CLASS =
   "w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
 
 type HousingDetailsProps = {

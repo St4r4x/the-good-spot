@@ -44,3 +44,42 @@ export function refreshHousing(
     timesOutdated: h.timesOutdated || outdated,
   }));
 }
+
+export function totalMinutes(h: HousingMarker): number {
+  return h.timeToWork1Minutes + h.timeToWork2Minutes;
+}
+
+export function gapMinutes(h: HousingMarker): number {
+  return Math.abs(h.timeToWork1Minutes - h.timeToWork2Minutes);
+}
+
+export const HOUSING_SORT_LABELS = {
+  added: "Ordre d'ajout",
+  total: "Trajet total",
+  gap: "Écart entre les trajets",
+  price: "Prix",
+} as const;
+
+export type HousingSort = keyof typeof HOUSING_SORT_LABELS;
+
+// Values to compare in turn, smallest first. Infinity when unknown.
+function sortValues(h: HousingMarker, sort: HousingSort): number[] {
+  if (sort === "price") return [h.details.price ?? Infinity];
+  if (h.timesOutdated) return [Infinity];
+  const values = [totalMinutes(h), gapMinutes(h)];
+  return sort === "gap" ? values.reverse() : values;
+}
+
+// Indexes of the list in the order to show them, rejected housings last.
+export function housingOrder(list: HousingMarker[], sort: HousingSort): number[] {
+  const indexes = list.map((_, i) => i);
+  if (sort === "added") return indexes;
+  const keys = list.map((h) => [
+    h.details.status === "rejected" ? 1 : 0,
+    ...sortValues(h, sort),
+  ]);
+  return indexes.sort((a, b) => {
+    const i = keys[a].findIndex((value, k) => value !== keys[b][k]);
+    return i === -1 ? 0 : keys[a][i] - keys[b][i];
+  });
+}

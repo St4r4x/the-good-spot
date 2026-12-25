@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { HousingMarker } from "@/lib/housing";
 import { NO_DETAILS, type HousingDetails } from "@/lib/housing-details";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HousingList } from "./housing-list";
 
@@ -86,5 +86,69 @@ describe("HousingList details", () => {
   it("offers no sheet for a housing that is not in the database", () => {
     renderList([housing(undefined)]);
     expect(screen.queryByRole("button", { name: /fiche/ })).toBeNull();
+  });
+});
+
+describe("HousingList sorting", () => {
+  const timed = (id: string, times: [number, number], details: Partial<HousingDetails> = {}) => ({
+    ...housing(id, details),
+    timeToWork1Minutes: times[0],
+    timeToWork2Minutes: times[1],
+  });
+  const addresses = () =>
+    screen.getAllByRole("button", { name: /^Logement/ }).map((b) => b.textContent);
+  const sortBy = (label: string) => {
+    const select = screen.getByLabelText("Trier par") as HTMLSelectElement;
+    const option = [...select.options].find((o) => o.textContent === label)!;
+    fireEvent.change(select, { target: { value: option.value } });
+  };
+
+  it("shows each housing's total and gap, except when its times are outdated", () => {
+    renderList([timed("a", [12, 18]), { ...timed("b", [12, 18]), timesOutdated: true }]);
+    expect(screen.getAllByText("Total : 30 min · Écart : 6 min")).toHaveLength(1);
+  });
+
+  it("offers no sorting for a single housing", () => {
+    renderList([housing("a")]);
+    expect(screen.getByRole("heading", { name: "Vos logements (1)" })).toBeTruthy();
+    expect(screen.queryByLabelText("Trier par")).toBeNull();
+  });
+
+  it("sorts the list and still acts on the right housing", () => {
+    const onRemove = vi.fn();
+    const onFocus = vi.fn();
+    const items = [timed("a", [30, 30]), timed("b", [5, 25]), timed("c", [20, 21])];
+    render(
+      <HousingList
+        items={items}
+        nearestSchools={[null, null, null]}
+        onRemove={onRemove}
+        onFocus={onFocus}
+        onRecompute={() => {}}
+        onSaveDetails={async () => true}
+        hasZone
+        isLoading={false}
+      />
+    );
+    expect(addresses()).toEqual(["Logement a", "Logement b", "Logement c"]);
+    sortBy("Trajet total");
+    expect(addresses()).toEqual(["Logement b", "Logement c", "Logement a"]);
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer Logement b" }));
+    expect(onRemove).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByRole("button", { name: "Logement a" }));
+    expect(onFocus).toHaveBeenCalledWith(0);
+  });
+
+  it("follows a housing that saving its sheet has moved", async () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this.querySelector("button")!.textContent!);
+    };
+    renderList([housing("a", { price: 900 }), housing("b", { price: 1000 })]);
+    sortBy("Prix");
+    open("a");
+    expect(scrolled).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(scrolled).toEqual(["Logement a"]));
   });
 });
