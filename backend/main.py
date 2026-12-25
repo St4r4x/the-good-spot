@@ -121,6 +121,11 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
+def _upstream_reason(resp: httpx.Response) -> str:
+    """Start of an upstream error body, safe to log."""
+    return resp.text.replace(GEOAPIFY_API_KEY, "***")[:300]
+
+
 @app.exception_handler(httpx.HTTPError)
 async def _upstream_error_handler(request: Request, exc: httpx.HTTPError) -> JSONResponse:
     # Never log the exception itself or its traceback: httpx puts the full
@@ -129,7 +134,7 @@ async def _upstream_error_handler(request: Request, exc: httpx.HTTPError) -> JSO
     reason = ""
     if isinstance(exc, httpx.HTTPStatusError):
         status = exc.response.status_code
-        reason = exc.response.text.replace(GEOAPIFY_API_KEY, "***")[:300]
+        reason = _upstream_reason(exc.response)
     _logger.error(
         "Upstream call failed on %s: %s status=%s %s",
         request.url.path,
@@ -189,7 +194,8 @@ async def travel_time_seconds(
     to_lat: float,
     to_lon: float,
     mode: str,
-) -> int:
+) -> float | None:
+    """None when this mode has no route between the two points."""
     resp = await client.get(
         ROUTING_URL,
         params={
@@ -198,16 +204,46 @@ async def travel_time_seconds(
             "apiKey": GEOAPIFY_API_KEY,
         },
     )
+    # The mode is already validated, so a 400 is about the trip itself (e.g. too
+    # long to walk). Outages and quota errors have other codes and still raise.
+    if resp.status_code == 400:
+        _logger.warning("No %s route: %s", mode, _upstream_reason(resp))
+        return None
     resp.raise_for_status()
     features = resp.json()["features"]
-    if not features:
-        raise HTTPException(404, "Aucun itinéraire trouvé avec ce moyen de transport.")
-    return features[0]["properties"]["time"]
+    return features[0]["properties"]["time"] if features else None
+
+
+async def best_travel_time_minutes(
+    client: httpx.AsyncClient,
+    home: tuple[float, float],
+    work: tuple[float, float],
+    modes: list[str],
+    work_label: str,
+) -> int:
+    times = await asyncio.gather(
+        *(travel_time_seconds(client, *home, *work, mode) for mode in modes)
+    )
+    reachable = [t for t in times if t is not None]
+    if not reachable:
+        raise HTTPException(
+            404,
+            f"Aucun itinéraire trouvé vers le {work_label} avec les moyens de "
+            "transport choisis.",
+        )
+    return round(min(reachable) / 60)
 
 
 def validate_mode(mode: str) -> None:
     if mode not in TRAVEL_MODES:
         raise HTTPException(400, f"mode doit être l'un de {sorted(TRAVEL_MODES)}")
+
+
+def parse_modes(modes: str) -> list[str]:
+    unique = list(dict.fromkeys(modes.split(",")))
+    for mode in unique:
+        validate_mode(mode)
+    return unique
 
 
 def validate_groups(groups: list[str]) -> None:
@@ -303,23 +339,31 @@ async def housing(
     work2_lat: float,
     work2_lon: float,
     mode: str = "transit",
+    modes1: str | None = None,
+    modes2: str | None = None,
     _user_id: str = Depends(require_user_id),
 ) -> dict:
-    validate_mode(mode)
+    """`modes1`/`modes2` are comma-separated; `mode` applies when they are absent."""
+    modes_to_work1 = parse_modes(mode if modes1 is None else modes1)
+    modes_to_work2 = parse_modes(mode if modes2 is None else modes2)
     async with httpx.AsyncClient(timeout=30) as client:
         match = await geocode(client, address)
         lon, lat = match["geometry"]["coordinates"]
 
         time1, time2 = await asyncio.gather(
-            travel_time_seconds(client, lat, lon, work1_lat, work1_lon, mode),
-            travel_time_seconds(client, lat, lon, work2_lat, work2_lon, mode),
+            best_travel_time_minutes(
+                client, (lat, lon), (work1_lat, work1_lon), modes_to_work1, "lieu 1"
+            ),
+            best_travel_time_minutes(
+                client, (lat, lon), (work2_lat, work2_lon), modes_to_work2, "lieu 2"
+            ),
         )
         return {
             "resolved_address": match["properties"]["formatted"],
             "lat": lat,
             "lon": lon,
-            "time_to_work1_minutes": round(time1 / 60),
-            "time_to_work2_minutes": round(time2 / 60),
+            "time_to_work1_minutes": time1,
+            "time_to_work2_minutes": time2,
         }
 
 

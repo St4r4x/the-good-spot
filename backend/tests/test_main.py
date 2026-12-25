@@ -189,6 +189,151 @@ def test_truncated_upstream_reason_never_logs_part_of_the_api_key(
     assert "x" + GEOAPIFY_API_KEY[:4] not in caplog.text
 
 
+HOUSING_PARAMS = {
+    "address": "Paris",
+    "work1_lat": 48.85,
+    "work1_lon": 2.35,
+    "work2_lat": 48.86,
+    "work2_lon": 2.36,
+}
+
+
+def _mock_routing(times: dict[tuple[str, str], httpx.Response | int]) -> respx.Route:
+    """Routes answer by (workplace latitude, mode); anything else fails the test."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        to_lat = request.url.params["waypoints"].split("|")[1].split(",")[0]
+        value = times[(to_lat, request.url.params["mode"])]
+        if isinstance(value, httpx.Response):
+            return value
+        return httpx.Response(200, json={"features": [{"properties": {"time": value}}]})
+
+    return respx.get(ROUTING_URL).mock(side_effect=answer)
+
+
+NO_ROUTE = httpx.Response(200, json={"features": []})
+TOO_FAR = httpx.Response(400, json={"message": "Path distance exceeds the max distance limit"})
+
+
+@respx.mock
+def test_housing_uses_each_workplaces_own_modes(client, auth_headers) -> None:
+    geocode_route = respx.get(GEOCODE_URL).mock(
+        return_value=httpx.Response(200, json=GEOCODE_MATCH)
+    )
+    routing = _mock_routing({("48.85", "bicycle"): 600, ("48.86", "transit"): 2400})
+    resp = client.get(
+        "/housing",
+        params={**HOUSING_PARAMS, "modes1": "bicycle", "modes2": "transit"},
+        headers=auth_headers(),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["time_to_work1_minutes"] == 10
+    assert resp.json()["time_to_work2_minutes"] == 40
+    # Only the trips that matter: no transit to work 1, no bicycle to work 2.
+    assert routing.call_count == 2
+    assert geocode_route.call_count == 1
+
+
+@respx.mock
+def test_housing_keeps_the_best_time_across_modes(client, auth_headers) -> None:
+    respx.get(GEOCODE_URL).mock(return_value=httpx.Response(200, json=GEOCODE_MATCH))
+    _mock_routing(
+        {
+            ("48.85", "walk"): 1500,
+            ("48.85", "transit"): 900,
+            ("48.86", "walk"): 600,
+            ("48.86", "transit"): 2400,
+        }
+    )
+    resp = client.get(
+        "/housing",
+        params={**HOUSING_PARAMS, "modes1": "walk,transit", "modes2": "walk,transit"},
+        headers=auth_headers(),
+    )
+    assert resp.json()["time_to_work1_minutes"] == 15
+    assert resp.json()["time_to_work2_minutes"] == 10
+
+
+@respx.mock
+@pytest.mark.parametrize("failure", [NO_ROUTE, TOO_FAR])
+def test_housing_ignores_a_mode_without_route_when_another_works(
+    client, auth_headers, failure
+) -> None:
+    respx.get(GEOCODE_URL).mock(return_value=httpx.Response(200, json=GEOCODE_MATCH))
+    _mock_routing(
+        {
+            ("48.85", "walk"): failure,
+            ("48.85", "transit"): 900,
+            ("48.86", "transit"): 1200,
+        }
+    )
+    resp = client.get(
+        "/housing",
+        params={**HOUSING_PARAMS, "modes1": "walk,transit", "modes2": "transit"},
+        headers=auth_headers(),
+    )
+    assert resp.status_code == 200
+    assert resp.json()["time_to_work1_minutes"] == 15
+
+
+@respx.mock
+def test_housing_names_the_workplace_without_any_route(client, auth_headers) -> None:
+    respx.get(GEOCODE_URL).mock(return_value=httpx.Response(200, json=GEOCODE_MATCH))
+    _mock_routing({("48.85", "transit"): 900, ("48.86", "walk"): TOO_FAR})
+    resp = client.get(
+        "/housing",
+        params={**HOUSING_PARAMS, "modes1": "transit", "modes2": "walk"},
+        headers=auth_headers(),
+    )
+    assert resp.status_code == 404
+    assert "lieu 2" in resp.json()["detail"]
+
+
+@respx.mock
+def test_housing_does_not_hide_an_outage_behind_a_working_mode(
+    client, auth_headers
+) -> None:
+    # A quota or outage error is not "no route": returning the other mode's time
+    # would silently show a trip that is not the best one.
+    respx.get(GEOCODE_URL).mock(return_value=httpx.Response(200, json=GEOCODE_MATCH))
+    _mock_routing(
+        {
+            ("48.85", "walk"): httpx.Response(429, json={}),
+            ("48.85", "transit"): 900,
+            ("48.86", "transit"): 1200,
+        }
+    )
+    resp = client.get(
+        "/housing",
+        params={**HOUSING_PARAMS, "modes1": "walk,transit", "modes2": "transit"},
+        headers=auth_headers(),
+    )
+    assert resp.status_code == 503
+
+
+@respx.mock
+@pytest.mark.parametrize("modes", ["teleport", "walk,teleport", "", "walk,"])
+def test_housing_rejects_invalid_mode_lists(client, auth_headers, modes) -> None:
+    resp = client.get(
+        "/housing",
+        params={**HOUSING_PARAMS, "modes1": modes, "modes2": "walk"},
+        headers=auth_headers(),
+    )
+    assert resp.status_code == 400
+
+
+@respx.mock
+def test_housing_counts_a_repeated_mode_once(client, auth_headers) -> None:
+    respx.get(GEOCODE_URL).mock(return_value=httpx.Response(200, json=GEOCODE_MATCH))
+    routing = _mock_routing({("48.85", "walk"): 600, ("48.86", "walk"): 600})
+    client.get(
+        "/housing",
+        params={**HOUSING_PARAMS, "modes1": "walk," * 50 + "walk", "modes2": "walk"},
+        headers=auth_headers(),
+    )
+    assert routing.call_count == 2
+
+
 @respx.mock
 def test_housing_returns_404_when_no_route_exists(client, auth_headers) -> None:
     respx.get(GEOCODE_URL).mock(return_value=httpx.Response(200, json=GEOCODE_MATCH))
