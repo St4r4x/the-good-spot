@@ -19,8 +19,7 @@ function renderForm(initialWorkplaces: SavedWorkplaces) {
     <WorkplaceForm
       onSubmit={onSubmit}
       isLoading={false}
-      resolved1={null}
-      resolved2={null}
+      resolved={[null, null]}
       error={null}
       initialWorkplaces={initialWorkplaces}
     />
@@ -66,5 +65,14 @@ describe("WorkplaceForm", () => {
     renderForm({ ...SHARED, settings2: { minutes: "15", modes: ["walk"] } });
     fireEvent.click(trip(2).getByRole("button", { name: "Marche" }));
     expect(submitButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  it("names the trips after the people once their first names are given", () => {
+    const onSubmit = renderForm(SHARED);
+    fireEvent.change(screen.getByLabelText(/^Son prénom/), { target: { value: "Karim" } });
+    fireEvent.click(separateToggle());
+    expect(screen.getByRole("group", { name: "Trajet de Karim" })).toBeTruthy();
+    fireEvent.click(submitButton());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ name2: "Karim" });
   });
 });

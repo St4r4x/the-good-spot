@@ -45,7 +45,7 @@ docker compose up --build
 Ouvrir `http://localhost:3000` (ou le port défini via la variable d'env `PORT`)
 — la page d'accueil présente le produit, l'app
 carte est sur `/app` (redirige vers `/login` si aucun compte n'est connecté,
-puis vers `/onboarding` en 3 étapes tant que le profil n'est pas complet).
+puis vers `/onboarding` en 2 étapes tant que le profil n'est pas complet).
 
 Un compte Supabase est nécessaire pour utiliser l'app : renseigner
 `SUPABASE_URL` dans `.env` (URL du projet Supabase — le backend vérifie les

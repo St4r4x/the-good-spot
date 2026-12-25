@@ -1,17 +1,25 @@
 "use client";
 
 import { HousingDetails } from "@/components/housing-details";
+import { TripDiagram } from "@/components/trip-diagram";
 import type { HousingMarker } from "@/lib/housing";
 import type { HousingDetails as Details } from "@/lib/housing-details";
+import type { Person } from "@/lib/people";
 import type { NearestPoi } from "@/lib/pois";
 import { poiLabel } from "@/lib/pois";
+import { byBalance, tripTimes, tripVerdict } from "@/lib/trip";
 import { cn } from "@/lib/utils";
-import { CircleAlert, CircleCheck, GraduationCap, RefreshCw, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronDown, GraduationCap, RefreshCw, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 
 type HousingListProps = {
   items: HousingMarker[];
   nearestSchools: (NearestPoi | null)[];
+  people: [Person, Person];
+  limits: [number, number];
+  // Folded, only the number of housings is shown (mobile).
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onRemove: (index: number) => void;
   onFocus: (index: number) => void;
   onRecompute: (index: number) => void;
@@ -20,9 +28,16 @@ type HousingListProps = {
   isLoading: boolean;
 };
 
+const ICON_BUTTON =
+  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none";
+
 export function HousingList({
   items,
   nearestSchools,
+  people,
+  limits,
+  open,
+  onOpenChange,
   onRemove,
   onFocus,
   onRecompute,
@@ -30,103 +45,176 @@ export function HousingList({
   hasZone,
   isLoading,
 }: HousingListProps) {
-  const lastItemRef = useRef<HTMLLIElement>(null);
+  const id = useId();
+  const newestRef = useRef<HTMLLIElement>(null);
   const previousCount = useRef(items.length);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [sort, setSort] = useState<"balance" | "newest">("balance");
 
-  // The list sits at the bottom of a scrolling panel: a housing that was just
-  // tested would otherwise appear out of view.
+  // Wherever sorting puts it, a housing that was just tested must be seen.
   useEffect(() => {
     if (items.length > previousCount.current) {
-      lastItemRef.current?.scrollIntoView?.({ block: "nearest" });
+      newestRef.current?.scrollIntoView?.({ block: "nearest" });
     }
     previousCount.current = items.length;
   }, [items.length]);
 
   if (items.length === 0) return null;
+  const order = sort === "balance" ? byBalance(items) : items.map((_, i) => i).reverse();
+  const count = `${items.length} logement${items.length > 1 ? "s" : ""}`;
+
   return (
-    <ul className="flex flex-col gap-2 px-4 pb-4">
-      {items.map((h, i) => (
-        <li
-          key={h.id ?? `${h.lat},${h.lon},${i}`}
-          ref={i === items.length - 1 ? lastItemRef : undefined}
-          className="scroll-mb-4 rounded-lg border border-border p-2.5 text-sm"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => onFocus(i)}
+    <div className="border-t border-border">
+      <div className="flex min-h-12 items-center justify-between gap-2 px-4">
+        <h2 className="font-heading text-base font-bold">
+          <span className="hidden md:inline">{count}</span>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={`${id}-list`}
+            onClick={() => onOpenChange(!open)}
+            className="flex min-h-12 cursor-pointer items-center gap-1.5 md:hidden"
+          >
+            {count}
+            <ChevronDown
+              aria-hidden
               className={cn(
-                "cursor-pointer text-left font-medium transition-colors duration-150 hover:text-primary motion-reduce:transition-none",
-                h.details.status === "rejected" && "text-muted-foreground"
+                "size-5 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none",
+                !open && "rotate-180"
               )}
-            >
-              {h.resolvedAddress}
-            </button>
-            <button
-              type="button"
-              onClick={() => onRemove(i)}
-              aria-label={`Supprimer ${h.resolvedAddress}`}
-              className="cursor-pointer p-1 text-muted-foreground transition-colors duration-150 hover:text-destructive motion-reduce:transition-none"
-            >
-              <X aria-hidden className="size-4" />
-            </button>
-          </div>
-          {/* Until a zone is computed, an outdated housing's saved status is
-              about the previous workplaces. */}
-          {(hasZone || !h.timesOutdated) && (
-            <p
+            />
+          </button>
+        </h2>
+        {items.length > 1 && (
+          <select
+            aria-label="Trier les logements"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as typeof sort)}
+            className={cn(
+              "h-11 cursor-pointer rounded-lg bg-card text-right text-sm font-semibold text-primary focus-visible:ring-3 focus-visible:ring-ring/50 md:block",
+              !open && "hidden"
+            )}
+          >
+            <option value="balance">Trajets équilibrés d&apos;abord</option>
+            <option value="newest">Derniers testés d&apos;abord</option>
+          </select>
+        )}
+      </div>
+      <ul id={`${id}-list`} className={cn("md:block", !open && "hidden")}>
+        {order.map((i) => {
+          const h = items[i];
+          const isOpen = h.id !== undefined && openId === h.id;
+          // Until a zone is computed, an outdated housing's saved status is
+          // about the previous workplaces.
+          const verdict = (hasZone || !h.timesOutdated) && (
+            <span className={h.inZone ? "text-primary" : "text-destructive"}>
+              {tripVerdict(h, limits, people)}
+            </span>
+          );
+          return (
+            <li
+              key={h.id ?? `${h.lat},${h.lon},${i}`}
+              ref={i === items.length - 1 ? newestRef : undefined}
               className={cn(
-                "mt-1 flex items-center gap-1 text-xs font-medium",
-                h.inZone ? "text-primary" : "text-muted-foreground"
+                "flex flex-col gap-1 border-t border-border pb-3 text-sm",
+                isOpen && "bg-muted"
               )}
             >
-              {h.inZone ? (
-                <CircleCheck aria-hidden className="size-3.5" />
-              ) : (
-                <CircleAlert aria-hidden className="size-3.5" />
-              )}
-              {h.inZone ? "Dans la zone" : "Hors zone"}
-            </p>
-          )}
-          {h.timesOutdated ? (
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              <span>Trajets calculés avec vos anciens réglages.</span>
-              {hasZone && (
+              <div className="flex items-center gap-1 pr-1 pl-4">
                 <button
                   type="button"
-                  onClick={() => onRecompute(i)}
-                  disabled={isLoading}
-                  aria-label={`Recalculer les trajets de ${h.resolvedAddress}`}
-                  className="flex min-h-11 cursor-pointer items-center gap-1 font-medium text-primary hover:underline disabled:cursor-default disabled:opacity-50 md:min-h-6"
+                  onClick={() => onFocus(i)}
+                  title="Voir sur la carte"
+                  className={cn(
+                    "min-h-11 flex-1 cursor-pointer py-1 text-left font-semibold transition-colors duration-150 hover:text-primary motion-reduce:transition-none",
+                    h.details.status === "rejected" && "text-muted-foreground"
+                  )}
                 >
-                  <RefreshCw aria-hidden className="size-3.5" />
-                  Recalculer
+                  {h.resolvedAddress}
                 </button>
-              )}
-            </div>
-          ) : (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Lieu 1 : {h.timeToWork1Minutes} min · Lieu 2 : {h.timeToWork2Minutes} min
-            </p>
-          )}
-          {nearestSchools[i] && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-              <GraduationCap aria-hidden className="size-3.5 shrink-0" />
-              École la plus proche : {poiLabel(nearestSchools[i]!.poi)}, à{" "}
-              {nearestSchools[i]!.distanceMeters} m
-            </p>
-          )}
-          {h.id && (
-            <HousingDetails
-              housing={h}
-              open={openId === h.id}
-              onToggle={() => setOpenId(openId === h.id ? null : h.id!)}
-              onSave={(details) => onSaveDetails(h.id!, details)}
-            />
-          )}
-        </li>
-      ))}
-    </ul>
+                {h.id ? (
+                  <button
+                    type="button"
+                    onClick={() => setOpenId(isOpen ? null : h.id!)}
+                    aria-expanded={isOpen}
+                    aria-controls={`${id}-${h.id}`}
+                    aria-label={`${isOpen ? "Fermer" : "Ouvrir"} la fiche de ${h.resolvedAddress}`}
+                    className={ICON_BUTTON}
+                  >
+                    <ChevronDown
+                      aria-hidden
+                      className={cn(
+                        "size-5 transition-transform duration-150 motion-reduce:transition-none",
+                        isOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(i)}
+                    aria-label={`Supprimer ${h.resolvedAddress}`}
+                    className={ICON_BUTTON}
+                  >
+                    <X aria-hidden className="size-5" />
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-col gap-1 px-4">
+                {h.timesOutdated ? (
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <span className="font-semibold">{verdict}</span>
+                    <span>Trajets calculés avec vos anciens réglages.</span>
+                    {hasZone && (
+                      <button
+                        type="button"
+                        onClick={() => onRecompute(i)}
+                        disabled={isLoading}
+                        aria-label={`Recalculer les trajets de ${h.resolvedAddress}`}
+                        className="flex min-h-11 cursor-pointer items-center gap-1 font-semibold text-primary hover:underline disabled:cursor-default disabled:opacity-50 md:min-h-7"
+                      >
+                        <RefreshCw aria-hidden className="size-3.5" />
+                        Recalculer
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <TripDiagram times={tripTimes(h)} limits={limits} people={people} />
+                    <p className="flex items-baseline justify-between gap-2 text-xs font-semibold">
+                      <span className="text-base font-bold tabular-nums">
+                        <span className="sr-only">{people[0].label} : </span>
+                        {h.timeToWork1Minutes} min
+                      </span>
+                      <span className="order-last text-base font-bold tabular-nums">
+                        <span className="sr-only">{people[1].label} : </span>
+                        {h.timeToWork2Minutes} min
+                      </span>
+                      {verdict}
+                    </p>
+                  </>
+                )}
+                {nearestSchools[i] && (
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <GraduationCap aria-hidden className="size-3.5 shrink-0" />
+                    École la plus proche : {poiLabel(nearestSchools[i]!.poi)}, à{" "}
+                    {nearestSchools[i]!.distanceMeters} m
+                  </p>
+                )}
+                {h.id && (
+                  <HousingDetails
+                    id={`${id}-${h.id}`}
+                    housing={h}
+                    open={isOpen}
+                    onRemove={() => onRemove(i)}
+                    onSave={(details) => onSaveDetails(h.id!, details)}
+                  />
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

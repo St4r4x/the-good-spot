@@ -2,7 +2,7 @@ import type { WorkplacesRow } from "./sync";
 
 export type Profile = {
   firstName: string;
-  lastName: string | null;
+  lastName?: string | null;
 };
 
 export type ProfileRow = {
@@ -23,7 +23,8 @@ export function profileToUpsert(profile: Profile, userId: string) {
   return {
     user_id: userId,
     first_name: profile.firstName,
-    last_name: profile.lastName || null,
+    // Left out, not erased, when it was not asked for.
+    ...(profile.lastName !== undefined && { last_name: profile.lastName || null }),
   };
 }
 

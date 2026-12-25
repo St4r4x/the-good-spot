@@ -14,23 +14,23 @@ import { isPointInPolygon, type PolygonFeature } from "./geo";
 
 export const POI_GROUPS_ORDER: PoiGroup[] = [
   "education",
-  "sport",
   "commerce",
-  "health",
   "parks",
-  "catering",
+  "health",
   "public_transport",
+  "sport",
+  "catering",
   "culture",
 ];
 
 export const POI_GROUP_LABELS: Record<PoiGroup, string> = {
   education: "Éducation",
   sport: "Sport",
-  commerce: "Commerces du quotidien",
+  commerce: "Commerces",
   health: "Santé",
   parks: "Parcs & nature",
   catering: "Restauration",
-  public_transport: "Transports en commun",
+  public_transport: "Transports",
   culture: "Culture & loisirs",
 };
 

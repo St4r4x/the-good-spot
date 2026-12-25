@@ -1,8 +1,8 @@
-// Functional map colors — independent from the chrome's One Accent Rule (DESIGN.md).
+// Functional map colors: each person has one, and their overlap is the shared
+// zone (DESIGN.md "Bleu et jaune font vert").
 export const MAP_COLORS = {
-  zone1: "#0d7373",
-  zone2: "#3f7d3f",
-  intersection: "#b3452e",
-  housingIn: "#38b28a",
-  housingOut: "#b8bcbc",
+  zone1: "#5fc3ee",
+  zone2: "#ffdf4a",
+  intersection: "#4fa03c",
+  intersectionOutline: "#0b4a30",
 } as const;

@@ -14,22 +14,24 @@ import {
   type HousingDetailsForm,
 } from "@/lib/housing-details";
 import { cn } from "@/lib/utils";
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useId, useState } from "react";
 
 const FIELD_CLASS =
-  "w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
+  "w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
 
 type HousingDetailsProps = {
+  // For the button that opens the sheet, in the list.
+  id: string;
   housing: HousingMarker;
   open: boolean;
-  onToggle: () => void;
+  onRemove: () => void;
   // Resolves to false when the details are not in the database.
   onSave: (details: Details) => Promise<boolean>;
 };
 
-export function HousingDetails({ housing, open, onToggle, onSave }: HousingDetailsProps) {
-  const id = useId();
+export function HousingDetails({ id, housing, open, onRemove, onSave }: HousingDetailsProps) {
+  const fieldId = useId();
   // What was typed since the last save. Kept here, not in the form, so closing
   // the sheet does not lose it.
   const [draft, setDraft] = useState<HousingDetailsForm | null>(null);
@@ -41,7 +43,7 @@ export function HousingDetails({ housing, open, onToggle, onSave }: HousingDetai
   const summary = detailsSummary(housing.details);
 
   const field = (name: keyof HousingDetailsForm) => ({
-    id: `${id}-${name}`,
+    id: `${fieldId}-${name}`,
     value: form[name],
     onChange: (e: { target: { value: string } }) => {
       setDraft({ ...form, [name]: e.target.value });
@@ -70,52 +72,31 @@ export function HousingDetails({ housing, open, onToggle, onSave }: HousingDetai
   }
 
   return (
-    <div className="mt-1">
-      {summary && <p className="text-xs font-medium text-foreground">{summary}</p>}
-      <div className="flex flex-wrap items-center gap-x-4">
-        <button
-          type="button"
-          onClick={() => {
-            setJustSaved(false);
-            onToggle();
-          }}
-          aria-expanded={open}
-          aria-label={`${open ? "Fermer" : "Ouvrir"} la fiche de ${housing.resolvedAddress}`}
-          className="flex min-h-11 cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline md:min-h-7"
-        >
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              "size-3.5 transition-transform duration-150 motion-reduce:transition-none",
-              open && "rotate-180"
-            )}
-          />
-          {open ? "Fermer la fiche" : "Ouvrir la fiche"}
-        </button>
+    <div id={id}>
+      <div className="flex flex-wrap items-center gap-x-4 text-xs">
+        {summary && <p className="font-medium text-foreground">{summary}</p>}
         {housing.details.listingUrl && (
           <a
             href={housing.details.listingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-11 items-center gap-1 text-xs font-medium text-primary hover:underline md:min-h-7"
+            className="flex min-h-11 items-center gap-1 font-semibold text-primary hover:underline md:min-h-7"
           >
             <ExternalLink aria-hidden className="size-3.5" />
             Voir l&apos;annonce
           </a>
         )}
-        {!open && draft && (
-          <span className="text-xs text-muted-foreground">Saisie non enregistrée</span>
-        )}
+        {!open && draft && <span className="text-muted-foreground">Saisie non enregistrée</span>}
       </div>
 
       {open && (
         <form
           onSubmit={handleSubmit}
-          className="mt-1 flex flex-col gap-3 border-t border-border pt-3"
+          className="flex flex-col gap-3 pt-2"
         >
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-status`}>Statut</Label>
-            <select {...field("status")} className={cn(FIELD_CLASS, "h-8")}>
+            <Label htmlFor={`${fieldId}-status`}>Statut</Label>
+            <select {...field("status")} className={cn(FIELD_CLASS, "h-11")}>
               <option value="">Aucun</option>
               {Object.entries(HOUSING_STATUS_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -126,36 +107,48 @@ export function HousingDetails({ housing, open, onToggle, onSave }: HousingDetai
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-price`}>Loyer ou prix (€)</Label>
-              <Input {...field("price")} inputMode="numeric" autoComplete="off" />
+              <Label htmlFor={`${fieldId}-price`}>Loyer ou prix (€)</Label>
+              <Input {...field("price")} inputMode="numeric" autoComplete="off" className="bg-card" />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${id}-surface`}>Surface (m²)</Label>
-              <Input {...field("surface")} inputMode="decimal" autoComplete="off" />
+              <Label htmlFor={`${fieldId}-surface`}>Surface (m²)</Label>
+              <Input {...field("surface")} inputMode="decimal" autoComplete="off" className="bg-card" />
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-listingUrl`}>Lien de l&apos;annonce</Label>
+            <Label htmlFor={`${fieldId}-listingUrl`}>Lien de l&apos;annonce</Label>
             <Input
               {...field("listingUrl")}
               inputMode="url"
               autoComplete="off"
               autoCapitalize="none"
               placeholder="https://"
+              className="bg-card"
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${id}-notes`}>Notes</Label>
+            <Label htmlFor={`${fieldId}-notes`}>Notes</Label>
             <textarea
               {...field("notes")}
               rows={3}
               maxLength={MAX_NOTES_LENGTH}
-              className={cn(FIELD_CLASS, "py-1.5")}
+              className={cn(FIELD_CLASS, "py-2")}
             />
           </div>
-          <Button type="submit" variant="secondary" className="w-full" disabled={isSaving}>
-            {isSaving ? "Enregistrement…" : "Enregistrer"}
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onRemove}
+              aria-label={`Supprimer ${housing.resolvedAddress}`}
+              className="text-destructive hover:text-destructive"
+            >
+              Supprimer
+            </Button>
+            <Button type="submit" className="flex-1" disabled={isSaving}>
+              {isSaving ? "Enregistrement…" : "Enregistrer"}
+            </Button>
+          </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

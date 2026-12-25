@@ -3,99 +3,111 @@
 import type { Poi, PoiGroup } from "@/lib/api";
 import { POI_GROUPS_ORDER, POI_GROUP_ICONS, POI_GROUP_LABELS, sportsInZone } from "@/lib/pois";
 import { cn } from "@/lib/utils";
+import { Ellipsis } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+// How many groups are offered before "Plus".
+const SHORT_LIST = 4;
 
 type PoiFiltersProps = {
   selected: PoiGroup[];
   onChange: (groups: PoiGroup[]) => void;
-  disabled: boolean;
   error: string | null;
   pois: Poi[];
   selectedSports: string[];
   onSportsChange: (sports: string[]) => void;
 };
 
+function Chip({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        "pointer-events-auto flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
+        pressed
+          ? "border-foreground bg-foreground text-card"
+          : "border-border bg-card text-foreground hover:bg-muted"
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+// Lies over the map: a single scrolling row on mobile, wrapped on desktop.
+const ROW = "pointer-events-auto flex gap-2 overflow-x-auto px-3 md:pointer-events-none md:flex-wrap md:overflow-visible md:px-0";
+
 export function PoiFilters({
   selected,
   onChange,
-  disabled,
   error,
   pois,
   selectedSports,
   onSportsChange,
 }: PoiFiltersProps) {
-  function toggle(group: PoiGroup) {
-    onChange(
-      selected.includes(group) ? selected.filter((g) => g !== group) : [...selected, group]
-    );
-  }
-
-  function toggleSport(label: string) {
-    onSportsChange(
-      selectedSports.includes(label)
-        ? selectedSports.filter((s) => s !== label)
-        : [...selectedSports, label]
-    );
-  }
-
+  const [showAll, setShowAll] = useState(false);
+  const toggled = <T,>(list: T[], item: T) =>
+    list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
   const sportChips = selected.includes("sport") ? sportsInZone(pois) : [];
+  const groups = POI_GROUPS_ORDER.filter(
+    (group, i) => showAll || i < SHORT_LIST || selected.includes(group)
+  );
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border px-4 py-4">
-      <h2 className="text-sm font-semibold text-foreground">2 · Points d&apos;intérêt</h2>
-      {disabled && (
-        <p className="text-xs text-muted-foreground">
-          Calculez d&apos;abord la zone commune avec vos deux lieux de travail.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {POI_GROUPS_ORDER.map((group) => {
+    <div role="group" aria-label="Lieux à afficher sur la carte" className="flex flex-col gap-2">
+      <div className={ROW}>
+        {groups.map((group) => {
           const Icon = POI_GROUP_ICONS[group];
-          const isSelected = selected.includes(group);
           return (
-            <button
+            <Chip
               key={group}
-              type="button"
-              aria-pressed={isSelected}
-              disabled={disabled}
-              onClick={() => toggle(group)}
-              className={cn(
-                "flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50",
-                isSelected
-                  ? "border-primary bg-primary/10 text-foreground"
-                  : "border-border bg-background text-muted-foreground hover:bg-muted"
-              )}
+              pressed={selected.includes(group)}
+              onClick={() => onChange(toggled(selected, group))}
             >
               <Icon aria-hidden className="size-4" />
               {POI_GROUP_LABELS[group]}
-            </button>
+            </Chip>
           );
         })}
+        {!showAll && groups.length < POI_GROUPS_ORDER.length && (
+          <button
+            type="button"
+            onClick={() => setShowAll(true)}
+            className="pointer-events-auto flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <Ellipsis aria-hidden className="size-4" />
+            Plus<span className="sr-only"> de types de lieux</span>
+          </button>
+        )}
       </div>
       {sportChips.length > 0 && (
-        <div className="flex flex-wrap gap-2 pl-4">
-          {sportChips.map((label) => {
-            const isSelected = selectedSports.includes(label);
-            return (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => toggleSport(label)}
-                className={cn(
-                  "flex min-h-9 cursor-pointer items-center rounded-lg border px-3 text-xs transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
-                  isSelected
-                    ? "border-primary bg-primary/10 text-foreground"
-                    : "border-border bg-background text-muted-foreground hover:bg-muted"
-                )}
-              >
-                {label}
-              </button>
-            );
-          })}
+        <div role="group" aria-label="Sports" className={ROW}>
+          {sportChips.map((label) => (
+            <Chip
+              key={label}
+              pressed={selectedSports.includes(label)}
+              onClick={() => onSportsChange(toggled(selectedSports, label))}
+            >
+              {label}
+            </Chip>
+          ))}
         </div>
       )}
       {error && (
-        <p role="alert" className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="mx-3 w-fit rounded-lg bg-card px-3 py-2 text-sm text-destructive shadow-floating md:mx-0"
+        >
           {error}
         </p>
       )}

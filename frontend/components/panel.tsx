@@ -1,61 +1,53 @@
-"use client";
-
 import { AccountMenu } from "@/components/account-menu";
+import { Logo } from "@/components/logo";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ChevronDown } from "lucide-react";
+import type { ReactNode } from "react";
 
 type PanelProps = {
   accountEmail: string;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  // Shown instead of the tagline while the sheet is folded (mobile).
-  foldedHint?: string;
-  children: React.ReactNode;
+  // The search in short, once there is one. Hidden while it is being edited.
+  summary: ReactNode | null;
+  onEdit: () => void;
+  // While a zone is being computed: its result closes the form.
+  isEditDisabled: boolean;
+  children: ReactNode;
 };
 
-export function Panel({ accountEmail, open, onOpenChange, foldedHint, children }: PanelProps) {
+// One floating panel on desktop. On mobile its two parts split up: a bar above
+// the map and a sheet below, so that the zone stays visible in between.
+export function Panel({ accountEmail, summary, onEdit, isEditDisabled, children }: PanelProps) {
   return (
-    <div
-      data-map-panel
-      className="absolute inset-x-0 bottom-0 z-10 flex max-h-[70dvh] flex-col rounded-t-xl bg-card shadow-floating md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100dvh-2rem)] md:w-[380px] md:rounded-xl"
+    <section
+      aria-label="Votre recherche"
+      className="contents md:absolute md:top-4 md:left-4 md:z-10 md:flex md:max-h-[calc(100dvh-2rem)] md:w-[380px] md:flex-col md:overflow-hidden md:rounded-xl md:bg-card md:shadow-floating"
     >
-      <div className="flex items-center justify-between gap-2 px-4 py-3 md:pb-1">
-        <button
-          type="button"
-          onClick={() => onOpenChange(!open)}
-          aria-expanded={open}
-          className="flex flex-1 cursor-pointer items-center justify-between gap-2 md:pointer-events-none"
-        >
-          <span className="text-left">
-            <span className="block text-base font-semibold text-foreground">The Good Spot</span>
-            {!open && foldedHint && (
-              <span className="block text-xs text-muted-foreground md:hidden">{foldedHint}</span>
-            )}
-            <span
-              className={cn(
-                "text-xs text-muted-foreground",
-                !open && foldedHint ? "hidden md:block" : "block"
-              )}
-            >
-              où vivre à mi-chemin, en vrais temps de trajet
-            </span>
-          </span>
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              "size-5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none md:hidden",
-              open ? "rotate-0" : "rotate-180"
-            )}
-          />
-          <span className="sr-only">{open ? "Replier le panneau" : "Déplier le panneau"}</span>
-        </button>
-        <div className="md:pointer-events-auto">
+      <div className="absolute inset-x-3 top-3 z-10 flex items-center gap-1 rounded-xl bg-card py-1.5 pr-1.5 pl-3 shadow-floating md:static md:grid md:shrink-0 md:grid-cols-[1fr_auto] md:gap-y-1 md:rounded-none md:border-b md:border-border md:py-2 md:pr-3 md:pl-4 md:shadow-none">
+        <Logo className={cn("min-h-11 flex-1", summary && "hidden md:flex")} />
+        <div className="order-last md:order-none md:justify-self-end">
           <AccountMenu email={accountEmail} />
         </div>
+        {summary && (
+          <>
+            <div className="min-w-0 flex-1 md:pb-1">{summary}</div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onEdit}
+              disabled={isEditDisabled}
+              className="border-transparent px-3 text-primary md:border-input md:px-4 md:text-foreground"
+            >
+              Modifier
+            </Button>
+          </>
+        )}
       </div>
-      <div className={cn("overflow-y-auto", open ? "block" : "hidden", "md:block")}>
+      <div
+        data-map-panel
+        className="absolute inset-x-0 bottom-0 z-10 max-h-[62dvh] overflow-y-auto rounded-t-2xl bg-card shadow-floating md:relative md:max-h-none md:min-h-0 md:rounded-none md:shadow-none"
+      >
         {children}
       </div>
-    </div>
+    </section>
   );
 }

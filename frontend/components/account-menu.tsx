@@ -3,20 +3,16 @@
 import { supabase } from "@/lib/supabase/client";
 import { LogOut } from "lucide-react";
 
-type AccountMenuProps = {
-  email: string;
-};
-
-export function AccountMenu({ email }: AccountMenuProps) {
+export function AccountMenu({ email }: { email: string }) {
   return (
     <button
       type="button"
       onClick={() => supabase?.auth.signOut()}
-      className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground transition-colors duration-150 hover:text-foreground motion-reduce:transition-none"
+      title={`Se déconnecter (${email})`}
       aria-label={`Se déconnecter (${email})`}
+      className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
     >
-      <LogOut aria-hidden className="size-4" />
-      <span className="hidden md:inline">{email}</span>
+      <LogOut aria-hidden className="size-5" />
     </button>
   );
 }

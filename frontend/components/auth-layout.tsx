@@ -1,27 +1,19 @@
-import type { IllustrationProps } from "@/components/illustrations/types";
-import Image from "next/image";
+import { Logo } from "@/components/logo";
+import { ParisExample } from "@/components/paris-example";
 import Link from "next/link";
-import type { ComponentType } from "react";
 
-type AuthLayoutProps = {
-  illustration: ComponentType<IllustrationProps>;
-  caption: string;
-  children: React.ReactNode;
-};
-
-export function AuthLayout({ illustration: Illustration, caption, children }: AuthLayoutProps) {
+export function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-2">
-      <div className="flex flex-col items-center gap-3 bg-primary/5 px-6 py-8 md:order-2 md:justify-center md:py-0">
-        <Illustration className="h-24 w-auto text-primary md:h-48" />
-        <p className="max-w-xs text-center text-sm text-muted-foreground">{caption}</p>
-      </div>
-      <div className="flex flex-col px-6 py-8 md:order-1 md:justify-center md:px-16">
-        <Link href="/" className="flex items-center gap-2 text-base font-semibold text-foreground">
-          <Image src="/logo-mark.png" alt="" width={861} height={248} className="h-7 w-auto" />
-          The Good Spot
+    <div className="min-h-dvh lg:grid lg:grid-cols-[minmax(420px,5fr)_7fr]">
+      <main className="mx-auto flex w-full max-w-md flex-col px-5 pt-4 pb-10 lg:px-8 lg:pt-8">
+        <Link href="/" className="flex min-h-11 w-fit items-center">
+          <Logo />
         </Link>
-        <div className="mt-8">{children}</div>
+        <div className="mt-6 lg:mt-12">{children}</div>
+      </main>
+      {/* Not on mobile: the form comes first there. */}
+      <div className="relative hidden overflow-hidden bg-[#edf1ef] lg:block">
+        <ParisExample className="top-1/2 left-1/2 w-[1600px]" />
       </div>
     </div>
   );

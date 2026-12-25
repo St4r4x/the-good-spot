@@ -8,6 +8,9 @@ export type TravelSettings = {
 };
 
 export type SavedWorkplaces = TravelSettings & {
+  // First names, when given.
+  name1?: string;
+  name2?: string;
   address1: string;
   address2: string;
   // Only set when the second workplace has its own settings; otherwise
@@ -17,6 +20,9 @@ export type SavedWorkplaces = TravelSettings & {
 
 export type WorkplacesRow = {
   user_id: string;
+  // Null, or absent before migration 0004: no name given.
+  name1?: string | null;
+  name2?: string | null;
   address1: string;
   address2: string;
   minutes: number;
@@ -49,6 +55,8 @@ export type HousingSearchRow = {
 
 export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
   return {
+    ...(row.name1 && { name1: row.name1 }),
+    ...(row.name2 && { name2: row.name2 }),
     address1: row.address1,
     address2: row.address2,
     minutes: String(row.minutes),
@@ -66,6 +74,10 @@ export function travelSettings(saved: SavedWorkplaces): [TravelSettings, TravelS
   return [first, saved.settings2 ?? first];
 }
 
+export function isMissingMode(saved: SavedWorkplaces): boolean {
+  return travelSettings(saved).some(({ modes }) => modes.length === 0);
+}
+
 // Set `travelChanged` when addresses or modes changed: it moves updated_at, which
 // dates the housings tested before (see housingSearchRowToMarker). "now" is
 // resolved by Postgres, so it compares with created_at without clock skew.
@@ -76,6 +88,8 @@ export function savedToWorkplacesUpsert(
 ) {
   return {
     user_id: userId,
+    name1: saved.name1?.trim() || null,
+    name2: saved.name2?.trim() || null,
     address1: saved.address1,
     address2: saved.address2,
     minutes: Number(saved.minutes),

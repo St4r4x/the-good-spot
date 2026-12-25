@@ -51,6 +51,22 @@ describe("workplacesRowToDefaultPoiGroups", () => {
   });
 });
 
+describe("first names", () => {
+  const base = { address1: "a", address2: "b", minutes: "30", modes: ["transit" as const] };
+
+  it("round-trips them, trimmed, and stores an empty one as null", () => {
+    const row = savedToWorkplacesUpsert({ ...base, name1: " Léa ", name2: " " }, "u1");
+    expect(row).toMatchObject({ name1: "Léa", name2: null });
+    const saved = workplacesRowToSaved({ ...row, default_poi_groups: [], updated_at: "" });
+    expect(saved.name1).toBe("Léa");
+    expect(saved).not.toHaveProperty("name2");
+  });
+
+  it("does not make travel times outdated", () => {
+    expect(travelInputsChanged(base, { ...base, name1: "Léa" })).toBe(false);
+  });
+});
+
 describe("savedToWorkplacesUpsert", () => {
   it("maps SavedWorkplaces back to a Postgres upsert payload", () => {
     const saved: SavedWorkplaces = {
@@ -61,6 +77,8 @@ describe("savedToWorkplacesUpsert", () => {
     };
     expect(savedToWorkplacesUpsert(saved, "u1")).toEqual({
       user_id: "u1",
+      name1: null,
+      name2: null,
       address1: "1 rue A",
       address2: "2 rue B",
       minutes: 45,
