@@ -26,6 +26,7 @@ import {
   savedToWorkplacesUpsert,
   travelInputsChanged,
   travelSettings,
+  zoneInputsChanged,
   workplacesRowToDefaultPoiGroups,
   workplacesRowToSaved,
   type HousingSearchRow,
@@ -112,9 +113,14 @@ export function IsochroneApp() {
     let cancelled = false;
 
     async function hydrate(userId: string): Promise<void> {
-      const [profile, workplaces] = await Promise.all([
+      const [profile, workplaces, housings] = await Promise.all([
         supabase!.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
         supabase!.from("workplaces").select("*").eq("user_id", userId).maybeSingle(),
+        supabase!
+          .from("housing_searches")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true }),
       ]);
       if (cancelled) return;
       const access = accountAccess(profile, workplaces);
@@ -130,18 +136,11 @@ export function IsochroneApp() {
       savedInputs.current = saved;
       setSearch(saved);
       setPoiGroups(workplacesRowToDefaultPoiGroups(workplaces.data));
-
-      const { data: housingRows, error: housingReadError } = await supabase!
-        .from("housing_searches")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: true });
-      if (cancelled) return;
-      if (housingReadError) {
+      if (housings.error) {
         setHousingError("Vos logements déjà testés n'ont pas pu être chargés. Rechargez la page.");
       } else {
         setHousingMarkers(
-          (housingRows as HousingSearchRow[]).map((row) =>
+          (housings.data as HousingSearchRow[]).map((row) =>
             housingSearchRowToMarker(row, workplaces.data.updated_at)
           )
         );
@@ -270,7 +269,16 @@ export function IsochroneApp() {
   }
 
   async function handleWorkplaceSubmit(inputs: SavedWorkplaces) {
-    if (await computeZone(inputs, search!)) await saveSearch(inputs);
+    if (work1 && !zoneInputsChanged(search!, inputs)) {
+      // Only first names: the zone on screen, and its daily limit, are spared.
+      setSearch(inputs);
+      setIsEditing(false);
+      setWorkplaceError(null);
+      foldPanelOverMap();
+    } else if (!(await computeZone(inputs, search!))) {
+      return;
+    }
+    await saveSearch(inputs);
   }
 
   function handleTryDuration(duration: number) {

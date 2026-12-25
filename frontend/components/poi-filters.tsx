@@ -23,7 +23,8 @@ function Chip({
   onClick,
   children,
 }: {
-  pressed: boolean;
+  // Left out for a chip that is not a filter.
+  pressed?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -80,14 +81,10 @@ export function PoiFilters({
           );
         })}
         {!showAll && groups.length < POI_GROUPS_ORDER.length && (
-          <button
-            type="button"
-            onClick={() => setShowAll(true)}
-            className="pointer-events-auto flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
+          <Chip onClick={() => setShowAll(true)}>
             <Ellipsis aria-hidden className="size-4" />
             Plus<span className="sr-only"> de types de lieux</span>
-          </button>
+          </Chip>
         )}
       </div>
       {sportChips.length > 0 && (

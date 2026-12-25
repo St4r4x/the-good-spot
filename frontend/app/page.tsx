@@ -1,6 +1,6 @@
 import { Logo } from "@/components/logo";
 import { EXAMPLE_PEOPLE, ParisExample } from "@/components/paris-example";
-import { TripDiagram } from "@/components/trip-diagram";
+import { TripSummary } from "@/components/trip-diagram";
 import { buttonVariants } from "@/components/ui/button";
 import { MAP_COLORS } from "@/lib/map-colors";
 import { cn } from "@/lib/utils";
@@ -62,16 +62,13 @@ export default function LandingPage() {
       </header>
 
       <main>
-        <section className="relative md:h-[620px] md:overflow-hidden md:bg-[#edf1ef]">
+        <section className="relative md:h-[620px] md:overflow-hidden md:bg-map-backdrop">
           <div className={cn(WRAPPER, "relative z-10 md:flex md:h-full md:items-center")}>
             <div className="pt-6 pb-8 md:-ml-8 md:w-[520px] md:rounded-2xl md:bg-card md:p-10">
               <h1 className="font-heading text-5xl leading-none font-extrabold tracking-tight text-balance md:text-6xl">
                 Un chez-vous qui convient à vous deux
               </h1>
-              <p className="mt-5 text-lg text-muted-foreground">
-                Deux lieux de travail, une seule adresse. Voyez où habiter en vrais temps de trajet,
-                pas à vol d&apos;oiseau.
-              </p>
+              <p className="mt-5 text-lg text-muted-foreground">{DESCRIPTION}</p>
               <Link
                 href={START}
                 className={cn(buttonVariants({ size: "lg" }), "mt-7 w-full md:w-auto")}
@@ -83,7 +80,7 @@ export default function LandingPage() {
               </p>
             </div>
           </div>
-          <div className="relative h-[400px] overflow-hidden bg-[#edf1ef] md:absolute md:inset-0 md:h-auto">
+          <div className="relative h-[400px] overflow-hidden bg-map-backdrop md:absolute md:inset-0 md:h-auto">
             <ParisExample
               preload
               className="top-1/2 left-1/2 w-[1000px] md:left-[70%] md:w-[1600px]"
@@ -157,18 +154,13 @@ export default function LandingPage() {
               {HOUSINGS.map(({ address, times, verdict, isLate }) => (
                 <li key={address} className="flex flex-col gap-1.5 px-4 py-4">
                   <p className="font-semibold">{address}</p>
-                  <TripDiagram times={times} limits={LIMITS} people={[...EXAMPLE_PEOPLE]} />
-                  <p className="flex items-baseline justify-between text-sm font-semibold">
-                    <span className="text-base font-bold">
-                      <span className="sr-only">Léa : </span>
-                      {times[0]} min
-                    </span>
-                    <span className={isLate ? "text-destructive" : "text-primary"}>{verdict}</span>
-                    <span className="text-base font-bold">
-                      <span className="sr-only">Karim : </span>
-                      {times[1]} min
-                    </span>
-                  </p>
+                  <TripSummary
+                    times={times}
+                    limits={LIMITS}
+                    people={EXAMPLE_PEOPLE}
+                    verdict={verdict}
+                    isInZone={!isLate}
+                  />
                 </li>
               ))}
             </ul>

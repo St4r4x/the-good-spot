@@ -27,7 +27,7 @@ export function OnboardingWizard({ userId }: { userId: string }) {
     setIsSaving(true);
     // One after the other: an account counts as complete once both exist.
     const saves = [
-      () => supabase!.from("profiles").upsert(profileToUpsert({ firstName }, userId)),
+      () => supabase!.from("profiles").upsert(profileToUpsert(firstName, userId)),
       () => supabase!.from("workplaces").upsert(savedToWorkplacesUpsert(value, userId)),
     ];
     for (const save of saves) {

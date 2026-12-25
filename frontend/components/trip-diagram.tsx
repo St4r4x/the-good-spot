@@ -3,6 +3,7 @@ import type { Person } from "@/lib/people";
 import { tripPositions } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 import { House } from "lucide-react";
+import type { ReactNode } from "react";
 
 type TripDiagramProps = {
   times: [number, number];
@@ -11,8 +12,8 @@ type TripDiagramProps = {
 };
 
 // The house in the middle, each person's trip on their side and a mark where
-// their maximum is. Only draws: the times must also be written next to it.
-export function TripDiagram({ times, limits, people }: TripDiagramProps) {
+// their maximum is.
+function TripDiagram({ times, limits, people }: TripDiagramProps) {
   const positions = tripPositions(times, limits);
   return (
     <div aria-hidden className="flex h-6 px-3">
@@ -48,6 +49,31 @@ export function TripDiagram({ times, limits, people }: TripDiagramProps) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+type TripSummaryProps = TripDiagramProps & {
+  verdict: ReactNode;
+  isInZone: boolean;
+};
+
+// The diagram, and the same thing in writing.
+export function TripSummary({ verdict, isInZone, ...trip }: TripSummaryProps) {
+  const time = (i: 0 | 1) => (
+    <span className="text-base font-bold tabular-nums">
+      <span className="sr-only">{trip.people[i].label} : </span>
+      {trip.times[i]} min
+    </span>
+  );
+  return (
+    <div className="flex flex-col gap-1">
+      <TripDiagram {...trip} />
+      <p className="flex items-baseline justify-between gap-2 text-xs font-semibold">
+        {time(0)}
+        <span className={isInZone ? "text-primary" : "text-destructive"}>{verdict}</span>
+        {time(1)}
+      </p>
     </div>
   );
 }

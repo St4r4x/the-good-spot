@@ -1,12 +1,13 @@
 import { PersonBadge } from "@/components/person-badge";
+import type { Person } from "@/lib/people";
 import { cn } from "@/lib/utils";
 import { House } from "lucide-react";
 import Image from "next/image";
 
-export const EXAMPLE_PEOPLE = [
+export const EXAMPLE_PEOPLE: [Person, Person] = [
   { label: "Léa", inSentence: "Léa", initial: "L" },
   { label: "Karim", inSentence: "Karim", initial: "K" },
-] as const;
+];
 
 // Where things are in paris-example.webp, a drawing of what the map shows.
 const CENTRE = { x: 47.76, y: 50.52 };
@@ -35,7 +36,7 @@ export function ParisExample({ className, preload }: ParisExampleProps) {
         alt=""
         width={2600}
         height={1700}
-        sizes="1600px"
+        sizes="(min-width: 768px) 1600px, 1000px"
         preload={preload}
         className="size-full max-w-none"
       />

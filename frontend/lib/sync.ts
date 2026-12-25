@@ -117,6 +117,15 @@ export function travelInputsChanged(before: SavedWorkplaces, after: SavedWorkpla
   );
 }
 
+// The zone also depends on the durations, which travel times do not.
+export function zoneInputsChanged(before: SavedWorkplaces, after: SavedWorkplaces): boolean {
+  const durations = (saved: SavedWorkplaces) =>
+    travelSettings(saved)
+      .map(({ minutes }) => Number(minutes))
+      .join();
+  return travelInputsChanged(before, after) || durations(before) !== durations(after);
+}
+
 // `workplacesUpdatedAt` is when the addresses or modes last changed: a housing
 // tested before that has travel times to the previous workplaces.
 export function housingSearchRowToMarker(

@@ -91,14 +91,16 @@ function housingPopupHtml(
   );
 }
 
-function fitVisible(map: L.Map, bounds: L.LatLngBounds, options?: L.FitBoundsOptions): void {
+function fitVisible(map: L.Map, bounds: L.LatLngBounds, maxZoom?: number): void {
   const panel = document.querySelector("[data-map-panel]");
   const padding = visiblePadding(
     map.getContainer().getBoundingClientRect(),
     panel?.getBoundingClientRect() ?? null,
     document.querySelector("[data-map-top]")?.getBoundingClientRect() ?? null
   );
-  map.fitBounds(bounds, { ...padding, ...options });
+  // Leaflet ignores a new view while it animates another, and the zone can come
+  // right after the saved housings.
+  map.fitBounds(bounds, { ...padding, maxZoom, animate: false });
 }
 
 export function IsochroneMap({
@@ -123,12 +125,9 @@ export function IsochroneMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = L.map(containerRef.current, { zoomControl: false }).setView(DEFAULT_CENTER, 12);
-    // On mobile the top is taken by the search bar, and pinching zooms.
-    if (window.matchMedia("(min-width: 768px)").matches) {
-      L.control
-        .zoom({ position: "topright", zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer" })
-        .addTo(map);
-    }
+    L.control
+      .zoom({ position: "topright", zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer" })
+      .addTo(map);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
@@ -156,14 +155,7 @@ export function IsochroneMap({
     const zone2 = L.geoJSON(work2.polygon, {
       style: { stroke: false, fillColor: MAP_COLORS.zone2, fillOpacity: 0.55 },
     }).addTo(map);
-    const [marker1, marker2] = [work1, work2].map((work, i) =>
-      L.marker([work.lat, work.lon], {
-        icon: workplaceIcon(people[i], i === 0 ? MAP_COLORS.zone1 : MAP_COLORS.zone2),
-        interactive: false,
-        keyboard: false,
-      }).addTo(map)
-    );
-    layersRef.current.push(zone1, zone2, marker1, marker2);
+    layersRef.current.push(zone1, zone2);
 
     const bounds = zone1.getBounds().extend(zone2.getBounds());
 
@@ -181,9 +173,21 @@ export function IsochroneMap({
 
     zoneBoundsRef.current = bounds;
     fitVisible(map, bounds);
-    // `people` changes with the workplaces it names, never on its own.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [work1, work2, intersection]);
+
+  // Apart from the zone, so that a new first name does not move the map.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !work1 || !work2) return;
+    const markers = [work1, work2].map((work, i) =>
+      L.marker([work.lat, work.lon], {
+        icon: workplaceIcon(people[i], i === 0 ? MAP_COLORS.zone1 : MAP_COLORS.zone2),
+        interactive: false,
+        keyboard: false,
+      }).addTo(map)
+    );
+    return () => markers.forEach((marker) => marker.remove());
+  }, [work1, work2, people]);
 
   // Declared after the zone effect so housings are drawn above the zones.
   useEffect(() => {
@@ -209,9 +213,7 @@ export function IsochroneMap({
     if (points.length <= previousCount) {
       // Nothing was added: leave the view where the user put it.
     } else if (!zoneBoundsRef.current) {
-      // Leaflet ignores a new view while it animates another: without this, a
-      // zone arriving right after the saved housings would not be fitted.
-      fitVisible(map, L.latLngBounds(points), { maxZoom: 13, animate: false });
+      fitVisible(map, L.latLngBounds(points), 13);
     } else if (!zoneBoundsRef.current.contains(points[points.length - 1])) {
       fitVisible(map, L.latLngBounds(points.slice(-1)).extend(zoneBoundsRef.current));
     }

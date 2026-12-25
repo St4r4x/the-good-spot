@@ -1,7 +1,7 @@
 "use client";
 
 import { HousingDetails } from "@/components/housing-details";
-import { TripDiagram } from "@/components/trip-diagram";
+import { TripSummary } from "@/components/trip-diagram";
 import type { HousingMarker } from "@/lib/housing";
 import type { HousingDetails as Details } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
@@ -104,13 +104,6 @@ export function HousingList({
         {order.map((i) => {
           const h = items[i];
           const isOpen = h.id !== undefined && openId === h.id;
-          // Until a zone is computed, an outdated housing's saved status is
-          // about the previous workplaces.
-          const verdict = (hasZone || !h.timesOutdated) && (
-            <span className={h.inZone ? "text-primary" : "text-destructive"}>
-              {tripVerdict(h, limits, people)}
-            </span>
-          );
           return (
             <li
               key={h.id ?? `${h.lat},${h.lon},${i}`}
@@ -163,7 +156,18 @@ export function HousingList({
               <div className="flex flex-col gap-1 px-4">
                 {h.timesOutdated ? (
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span className="font-semibold">{verdict}</span>
+                    {/* Until a zone is computed, the saved status is about the
+                        previous workplaces. */}
+                    {hasZone && (
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          h.inZone ? "text-primary" : "text-destructive"
+                        )}
+                      >
+                        {tripVerdict(h, limits, people)}
+                      </span>
+                    )}
                     <span>Trajets calculés avec vos anciens réglages.</span>
                     {hasZone && (
                       <button
@@ -179,20 +183,13 @@ export function HousingList({
                     )}
                   </div>
                 ) : (
-                  <>
-                    <TripDiagram times={tripTimes(h)} limits={limits} people={people} />
-                    <p className="flex items-baseline justify-between gap-2 text-xs font-semibold">
-                      <span className="text-base font-bold tabular-nums">
-                        <span className="sr-only">{people[0].label} : </span>
-                        {h.timeToWork1Minutes} min
-                      </span>
-                      <span className="order-last text-base font-bold tabular-nums">
-                        <span className="sr-only">{people[1].label} : </span>
-                        {h.timeToWork2Minutes} min
-                      </span>
-                      {verdict}
-                    </p>
-                  </>
+                  <TripSummary
+                    times={tripTimes(h)}
+                    limits={limits}
+                    people={people}
+                    verdict={tripVerdict(h, limits, people)}
+                    isInZone={h.inZone}
+                  />
                 )}
                 {nearestSchools[i] && (
                   <p className="flex items-center gap-1 text-xs text-muted-foreground">

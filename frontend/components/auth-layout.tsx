@@ -12,7 +12,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
         <div className="mt-6 lg:mt-12">{children}</div>
       </main>
       {/* Not on mobile: the form comes first there. */}
-      <div className="relative hidden overflow-hidden bg-[#edf1ef] lg:block">
+      <div className="relative hidden overflow-hidden bg-map-backdrop lg:block">
         <ParisExample className="top-1/2 left-1/2 w-[1600px]" />
       </div>
     </div>

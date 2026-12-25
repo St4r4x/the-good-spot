@@ -8,6 +8,9 @@
   /* DESIGN.md "Floating Panel" shadow — the only shadow in the chrome. */
   --shadow-floating: 0 2px 12px rgb(20 35 28 / 0.14);
   /* The two people (DESIGN.md "Bleu et jaune font vert"). Never decorative. */
+  /* Behind paris-example.webp. */
+  --color-map-backdrop: #edf1ef;
+  /* Same as zone1 and zone2 in lib/map-colors.ts. */
   --color-person1: #5fc3ee;
   --color-person1-deep: #0b6396;
   --color-person2: #ffdf4a;
@@ -224,7 +227,13 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
-.leaflet-container .leaflet-control-zoom a {
+/* On mobile the search bar is there, and pinching zooms. */
+@media (width < 48rem) {
+  .leaflet-container .leaflet-control-zoom {
+    display: none;
+  }
+}
+.leaflet-container .leaflet-bar.leaflet-control-zoom a {
   width: 44px;
   height: 44px;
   line-height: 44px;

@@ -208,6 +208,19 @@ describe("IsochroneApp", () => {
     expect(text).toContain("Karim : 25 min");
   });
 
+  it("saves a new first name without computing the zone again", async () => {
+    render(<IsochroneApp />);
+    await openForm();
+    vi.mocked(fetch).mockClear();
+    fireEvent.change(screen.getByLabelText(/^Son prénom/), { target: { value: "Karim" } });
+    await submitForm();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByText("Logement A").closest("li")!.textContent).toContain("Karim : 25 min");
+    await waitFor(() =>
+      expect(db.sent.find((r) => r.op === "upsert")?.payload).toMatchObject({ name2: "Karim" })
+    );
+  });
+
   it("remembers the places picked on the map", async () => {
     render(<IsochroneApp />);
     fireEvent.click(await screen.findByRole("button", { name: "Parcs & nature" }));

@@ -13,7 +13,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 export type LoginMode = "signin" | "signup" | "forgot";
 
-const TEXTS: Record<LoginMode, { title: string; intro: string; submit: string }> = {
+const TEXTS: Record<LoginMode, { title: string; intro: string; submit: string; sent?: string }> = {
   signin: {
     title: "Content de vous revoir",
     intro: "Votre zone et vos logements vous attendent.",
@@ -23,11 +23,13 @@ const TEXTS: Record<LoginMode, { title: string; intro: string; submit: string }>
     title: "Gardez votre recherche sous la main",
     intro: "Un compte gratuit retrouve votre zone et vos logements sur tous vos écrans.",
     submit: "Créer mon compte",
+    sent: "Compte créé. Confirmez votre adresse avec le lien reçu par email, puis connectez-vous.",
   },
   forgot: {
     title: "Mot de passe oublié",
     intro: "Indiquez votre email : vous recevrez un lien pour en choisir un nouveau.",
     submit: "Envoyer le lien",
+    sent: "Email envoyé. Ouvrez le lien reçu pour choisir un nouveau mot de passe.",
   },
 };
 
@@ -60,8 +62,7 @@ export function LoginForm({ initialMode }: { initialMode: LoginMode }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [confirmationSent, setConfirmationSent] = useState(false);
-  const [resetSent, setResetSent] = useState(false);
+  const [isSent, setIsSent] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -73,8 +74,7 @@ export function LoginForm({ initialMode }: { initialMode: LoginMode }) {
 
   function resetMessages() {
     setError(null);
-    setConfirmationSent(false);
-    setResetSent(false);
+    setIsSent(false);
   }
 
   function switchMode(next: LoginMode) {
@@ -82,44 +82,24 @@ export function LoginForm({ initialMode }: { initialMode: LoginMode }) {
     resetMessages();
   }
 
+  function authenticate() {
+    const auth = supabase!.auth;
+    if (mode === "signin") return auth.signInWithPassword({ email, password });
+    if (mode === "signup") return auth.signUp({ email, password });
+    return auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     resetMessages();
     setIsLoading(true);
-    if (mode === "forgot") return sendResetLink();
-    if (mode === "signin") {
-      const { error } = await supabase!.auth.signInWithPassword({ email, password });
-      setIsLoading(false);
-      if (error) {
-        setError(authErrorMessage(error));
-        return;
-      }
-      router.push("/app");
-      return;
-    }
-    const { data, error } = await supabase!.auth.signUp({ email, password });
+    const { data, error } = await authenticate();
     setIsLoading(false);
-    if (error) {
-      setError(authErrorMessage(error));
-      return;
-    }
-    if (!data.session) {
-      setConfirmationSent(true);
-    } else {
-      router.push("/app");
-    }
-  }
-
-  async function sendResetLink() {
-    const { error } = await supabase!.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    setIsLoading(false);
-    if (error) {
-      setError(authErrorMessage(error));
-      return;
-    }
-    setResetSent(true);
+    if (error) setError(authErrorMessage(error));
+    else if (data && "session" in data && data.session) router.push("/app");
+    else setIsSent(true);
   }
 
   async function handleGoogle() {
@@ -133,7 +113,7 @@ export function LoginForm({ initialMode }: { initialMode: LoginMode }) {
 
   if (!supabase) return null;
 
-  const { title, intro, submit } = TEXTS[mode];
+  const { title, intro, submit, sent } = TEXTS[mode];
   return (
     <AuthLayout>
       <div className="flex flex-col gap-5">
@@ -184,16 +164,7 @@ export function LoginForm({ initialMode }: { initialMode: LoginMode }) {
           <Button type="submit" className="w-full" disabled={isLoading}>
             {isLoading ? "Un instant…" : submit}
           </Button>
-          {resetSent && (
-            <Confirmation>
-              Email envoyé. Ouvrez le lien reçu pour choisir un nouveau mot de passe.
-            </Confirmation>
-          )}
-          {confirmationSent && (
-            <Confirmation>
-              Compte créé. Confirmez votre adresse avec le lien reçu par email, puis connectez-vous.
-            </Confirmation>
-          )}
+          {isSent && sent && <Confirmation>{sent}</Confirmation>}
         </form>
         <div className="flex flex-col items-start text-sm text-muted-foreground">
           {mode === "signin" && (
