@@ -149,6 +149,9 @@ describe("HousingList sorting", () => {
         isLoading={false}
       />
     );
+    // The fairest trips come first until another order is picked.
+    expect(addresses()).toEqual(["Logement a", "Logement c", "Logement b"]);
+    sortBy("Ordre d'ajout");
     expect(addresses()).toEqual(["Logement a", "Logement b", "Logement c"]);
     sortBy("Trajet total");
     expect(addresses()).toEqual(["Logement b", "Logement c", "Logement a"]);

@@ -28,6 +28,8 @@ versionnage [semver](https://semver.org/lang/fr/).
   la zone reste visible.
 - L'onboarding passe de trois étapes à deux. Les lieux à afficher se choisissent
   sur la carte, qui les retient.
+- La liste est triée par écart entre les trajets par défaut, au lieu de l'ordre
+  d'ajout : les logements les plus équitables d'abord.
 - La suppression d'un logement se trouve dans sa fiche.
 - Connexion : messages d'erreur en français, mot de passe saisi une seule fois
   avec un bouton pour l'afficher, page « introuvable » en français.

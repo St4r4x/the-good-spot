@@ -56,7 +56,7 @@ export function HousingList({
   const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
   const previousCount = useRef(items.length);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [sort, setSort] = useState<HousingSort>("added");
+  const [sort, setSort] = useState<HousingSort>("gap");
   // A new object for each saved sheet, so that saving twice is noticed.
   const [lastSaved, setLastSaved] = useState<{ index: number } | null>(null);
 
