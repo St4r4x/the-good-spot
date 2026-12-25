@@ -1,7 +1,8 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 import type { HousingResult } from "./api";
-import { buildHousingMarker, refreshHousing, removeHousingAt } from "./housing";
+import { buildHousingMarker, refreshHousing } from "./housing";
+import { NO_DETAILS } from "./housing-details";
 
 const zone = turf.polygon([
   [
@@ -33,15 +34,6 @@ describe("buildHousingMarker", () => {
   });
 });
 
-describe("removeHousingAt", () => {
-  it("removes exactly the item at the given index", () => {
-    const a = buildHousingMarker(result({ resolved_address: "A" }), null);
-    const b = buildHousingMarker(result({ resolved_address: "B" }), null);
-    expect(removeHousingAt([a, b], 0)).toEqual([b]);
-    expect(removeHousingAt([a, b], 5)).toEqual([a, b]);
-  });
-});
-
 describe("refreshHousing", () => {
   it("recomputes inZone against the new zone and keeps every item", () => {
     const inside = { ...buildHousingMarker(result({}), null), id: "a" };
@@ -51,6 +43,12 @@ describe("refreshHousing", () => {
       ["a", true],
       ["b", false],
     ]);
+  });
+
+  it("keeps the housing's details", () => {
+    const details = { ...NO_DETAILS, notes: "Lumineux" };
+    const h = { ...buildHousingMarker(result({}), null), details };
+    expect(refreshHousing([h], zone, true)[0].details).toEqual(details);
   });
 
   it("flags times as outdated when the workplaces or modes changed", () => {

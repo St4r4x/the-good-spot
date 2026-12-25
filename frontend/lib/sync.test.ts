@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  detailsToHousingUpdate,
   housingSearchRowToMarker,
+  markerToRetestUpdate,
   travelInputsChanged,
   travelSettings,
   markerToHousingSearchInsert,
@@ -11,6 +13,7 @@ import {
   type WorkplacesRow,
 } from "./sync";
 import type { HousingMarker } from "./housing";
+import { NO_DETAILS } from "./housing-details";
 import type { SavedWorkplaces } from "./sync";
 
 describe("workplacesRowToSaved", () => {
@@ -90,6 +93,61 @@ describe("housingSearchRowToMarker", () => {
       resolvedAddress: "10 rue Test",
       timeToWork1Minutes: 20,
       timeToWork2Minutes: 30,
+      details: NO_DETAILS,
+    });
+  });
+
+  it("reads the housing's details and drops a link that is not a web link", () => {
+    const row = {
+      id: "h1",
+      created_at: "2026-07-11T00:00:00Z",
+      status: "visited",
+      price: 1250,
+      surface: 48.5,
+      listing_url: "https://a.example/42",
+      notes: "Lumineux",
+    } as HousingSearchRow;
+    expect(housingSearchRowToMarker(row).details).toEqual({
+      status: "visited",
+      price: 1250,
+      surface: 48.5,
+      listingUrl: "https://a.example/42",
+      notes: "Lumineux",
+    });
+    const unsafe = { ...row, listing_url: "javascript:alert(1)" };
+    expect(housingSearchRowToMarker(unsafe).details.listingUrl).toBeNull();
+  });
+});
+
+describe("housing updates", () => {
+  it("sends every detail, so a cleared field is erased", () => {
+    expect(detailsToHousingUpdate({ ...NO_DETAILS, status: "applied", listingUrl: "https://a.example/" })).toEqual({
+      status: "applied",
+      price: null,
+      surface: null,
+      listing_url: "https://a.example/",
+      notes: null,
+    });
+  });
+
+  it("redates a retested housing without touching its details", () => {
+    const update = markerToRetestUpdate({
+      lat: 1,
+      lon: 2,
+      inZone: true,
+      resolvedAddress: "1 rue A",
+      timeToWork1Minutes: 5,
+      timeToWork2Minutes: 6,
+      details: NO_DETAILS,
+    });
+    expect(update).toEqual({
+      resolved_address: "1 rue A",
+      lat: 1,
+      lon: 2,
+      in_zone: true,
+      time_to_work1_minutes: 5,
+      time_to_work2_minutes: 6,
+      created_at: "now",
     });
   });
 });
@@ -103,6 +161,7 @@ describe("markerToHousingSearchInsert", () => {
       resolvedAddress: "10 rue Test",
       timeToWork1Minutes: 20,
       timeToWork2Minutes: 30,
+      details: NO_DETAILS,
     };
     expect(markerToHousingSearchInsert(marker, "u1")).toEqual({
       user_id: "u1",

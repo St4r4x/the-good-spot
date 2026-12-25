@@ -1,11 +1,13 @@
 "use client";
 
+import { HousingDetails } from "@/components/housing-details";
 import type { HousingMarker } from "@/lib/housing";
+import type { HousingDetails as Details } from "@/lib/housing-details";
 import type { NearestPoi } from "@/lib/pois";
 import { poiLabel } from "@/lib/pois";
 import { cn } from "@/lib/utils";
 import { CircleAlert, CircleCheck, GraduationCap, RefreshCw, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type HousingListProps = {
   items: HousingMarker[];
@@ -13,6 +15,7 @@ type HousingListProps = {
   onRemove: (index: number) => void;
   onFocus: (index: number) => void;
   onRecompute: (index: number) => void;
+  onSaveDetails: (id: string, details: Details) => Promise<boolean>;
   hasZone: boolean;
   isLoading: boolean;
 };
@@ -23,11 +26,13 @@ export function HousingList({
   onRemove,
   onFocus,
   onRecompute,
+  onSaveDetails,
   hasZone,
   isLoading,
 }: HousingListProps) {
   const lastItemRef = useRef<HTMLLIElement>(null);
   const previousCount = useRef(items.length);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   // The list sits at the bottom of a scrolling panel: a housing that was just
   // tested would otherwise appear out of view.
@@ -43,7 +48,7 @@ export function HousingList({
     <ul className="flex flex-col gap-2 px-4 pb-4">
       {items.map((h, i) => (
         <li
-          key={`${h.lat},${h.lon},${i}`}
+          key={h.id ?? `${h.lat},${h.lon},${i}`}
           ref={i === items.length - 1 ? lastItemRef : undefined}
           className="scroll-mb-4 rounded-lg border border-border p-2.5 text-sm"
         >
@@ -51,7 +56,10 @@ export function HousingList({
             <button
               type="button"
               onClick={() => onFocus(i)}
-              className="cursor-pointer text-left font-medium transition-colors duration-150 hover:text-primary motion-reduce:transition-none"
+              className={cn(
+                "cursor-pointer text-left font-medium transition-colors duration-150 hover:text-primary motion-reduce:transition-none",
+                h.details.status === "rejected" && "text-muted-foreground"
+              )}
             >
               {h.resolvedAddress}
             </button>
@@ -108,6 +116,14 @@ export function HousingList({
               École la plus proche : {poiLabel(nearestSchools[i]!.poi)}, à{" "}
               {nearestSchools[i]!.distanceMeters} m
             </p>
+          )}
+          {h.id && (
+            <HousingDetails
+              housing={h}
+              open={openId === h.id}
+              onToggle={() => setOpenId(openId === h.id ? null : h.id!)}
+              onSave={(details) => onSaveDetails(h.id!, details)}
+            />
           )}
         </li>
       ))}

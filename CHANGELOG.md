@@ -5,6 +5,21 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
+### Added
+- Fiche logement : dans la liste, chaque logement testé se déplie pour noter
+  son statut (de « À contacter » à « Écarté »), son loyer ou prix, sa surface,
+  le lien de l'annonce et des notes. La liste en affiche un résumé.
+- Migration `0003_housing_details.sql` : colonnes facultatives dans
+  `housing_searches`, et règle d'accès pour modifier ses propres logements.
+  **À appliquer sur Supabase avant de déployer cette version**, sinon ni les
+  fiches ni les trajets recalculés ne s'enregistrent.
+
+### Changed
+- « Recalculer » met à jour le logement au lieu de le remplacer par un nouveau :
+  sa fiche est conservée.
+
 ## [1.6.0] - 2026-12-25
 
 ### Added

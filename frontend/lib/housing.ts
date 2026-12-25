@@ -1,5 +1,6 @@
 import type { HousingResult } from "./api";
 import { isPointInPolygon, type PolygonFeature } from "./geo";
+import { NO_DETAILS, type HousingDetails } from "./housing-details";
 
 export type HousingMarker = {
   id?: string;
@@ -12,6 +13,7 @@ export type HousingMarker = {
   // Set when the workplaces or travel modes changed after this housing was
   // tested: its travel times no longer describe the current situation.
   timesOutdated?: boolean;
+  details: HousingDetails;
 };
 
 export function buildHousingMarker(
@@ -25,6 +27,7 @@ export function buildHousingMarker(
     inZone: intersection ? isPointInPolygon([result.lon, result.lat], intersection) : false,
     timeToWork1Minutes: result.time_to_work1_minutes,
     timeToWork2Minutes: result.time_to_work2_minutes,
+    details: NO_DETAILS,
   };
 }
 
@@ -40,8 +43,4 @@ export function refreshHousing(
     inZone: intersection ? isPointInPolygon([h.lon, h.lat], intersection) : false,
     timesOutdated: h.timesOutdated || outdated,
   }));
-}
-
-export function removeHousingAt(list: HousingMarker[], index: number): HousingMarker[] {
-  return list.filter((_, i) => i !== index);
 }
