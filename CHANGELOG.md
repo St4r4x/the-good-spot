@@ -5,6 +5,40 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-25
+
+### Added
+- Bouton « Recalculer » sur un logement testé avec d'anciens réglages : quand
+  une adresse de travail ou un moyen de transport change, les temps de trajet
+  déjà enregistrés ne sont plus affichés comme s'ils étaient à jour.
+- Test e2e : la suppression d'un logement est vérifiée après rechargement.
+
+### Changed
+- Sur mobile, le panneau se replie après le calcul de la zone et quand on
+  touche un logement de la liste, pour laisser voir la carte. La carte se
+  cadre sur la partie visible, à côté ou au-dessus du panneau.
+- Les logements déjà testés apparaissent sur la carte dès l'ouverture, sans
+  attendre un calcul de zone. Ajouter un logement ne recadre plus la carte,
+  sauf s'il est en dehors.
+- Boutons de zoom en haut à droite sur ordinateur (le panneau les cachait).
+
+### Fixed
+- Supprimer un logement ne supprimait rien en base : la requête Supabase
+  n'était jamais envoyée, et le logement revenait au rechargement.
+- « Calculer la zone » vidait la liste des logements testés à l'écran. Ils
+  restent affichés et leur statut « Dans la zone » est recalculé.
+- Une erreur de lecture du compte renvoyait vers l'onboarding, au risque
+  d'écraser les réglages. L'app propose maintenant de réessayer.
+- Les échecs d'enregistrement et de suppression étaient silencieux.
+- Messages « Erreur 429 » et « Erreur 500 » remplacés par des explications.
+- `backend` : une panne ou un quota dépassé côté Geoapify donnait une erreur
+  500, avec la clé API dans la trace des logs. Réponse 502 ou 503 lisible, et
+  clé masquée dans les logs. Un trajet sans itinéraire donne une 404.
+- `frontend` : Next.js 16.3.0 → 16.5.3 et dépendances vulnérables mises à
+  jour (`npm audit` : 36 vulnérabilités → 0).
+- Test e2e du parcours critique : deux sélecteurs étaient devenus ambigus et
+  le faisaient échouer.
+
 ## [1.4.0] - 2026-08-04
 
 ### Added
