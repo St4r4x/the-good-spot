@@ -5,6 +5,27 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-25
+
+### Added
+- Réglages propres à chaque lieu de travail : la case « Réglages différents
+  pour chacun » (carte et onboarding) donne à chaque lieu ses moyens de
+  transport et sa durée max. Sans elle, rien ne change.
+- `/housing` accepte `modes1` et `modes2`, et renvoie le meilleur temps vers
+  chaque lieu. `mode` reste accepté.
+- Migration `0002_workplaces_per_person_settings.sql` : colonnes facultatives
+  `minutes2` et `modes2` dans `workplaces`. **À appliquer sur Supabase avant
+  de déployer cette version**, sinon l'enregistrement des lieux échoue.
+
+### Changed
+- Tester un logement fait une seule requête, au lieu d'une par moyen de
+  transport : l'adresse n'est plus géocodée plusieurs fois, et le test ne
+  compte qu'une fois dans la limite quotidienne.
+
+### Fixed
+- Un moyen de transport sans itinéraire (p. ex. un trajet trop long à pied) ne
+  fait plus échouer le test d'un logement si un autre moyen convient.
+
 ## [1.5.0] - 2026-12-25
 
 ### Added

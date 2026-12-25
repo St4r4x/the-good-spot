@@ -5,10 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PoiFilters } from "@/components/poi-filters";
 import { WorkplaceForm } from "@/components/workplace-form";
-import type { PoiGroup, TravelMode } from "@/lib/api";
+import type { PoiGroup } from "@/lib/api";
 import { profileToUpsert } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
-import { savedToWorkplacesUpsert } from "@/lib/sync";
+import { savedToWorkplacesUpsert, type SavedWorkplaces } from "@/lib/sync";
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -44,17 +44,12 @@ export function OnboardingWizard({ userId }: OnboardingWizardProps) {
     setStep(2);
   }
 
-  async function handleWorkplacesSubmit(
-    address1: string,
-    address2: string,
-    minutes: number,
-    modes: TravelMode[]
-  ) {
+  async function handleWorkplacesSubmit(workplaces: SavedWorkplaces) {
     setError(null);
     setIsSaving(true);
     const { error } = await supabase!
       .from("workplaces")
-      .upsert(savedToWorkplacesUpsert({ address1, address2, minutes: String(minutes), modes }, userId));
+      .upsert(savedToWorkplacesUpsert(workplaces, userId));
     setIsSaving(false);
     if (error) {
       setError(error.message);

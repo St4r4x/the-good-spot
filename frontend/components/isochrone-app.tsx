@@ -18,10 +18,12 @@ import {
   markerToHousingSearchInsert,
   savedToWorkplacesUpsert,
   travelInputsChanged,
+  travelSettings,
   workplacesRowToDefaultPoiGroups,
   workplacesRowToSaved,
   type HousingSearchRow,
   type SavedWorkplaces,
+  type TravelSettings,
 } from "@/lib/sync";
 import type { HousingMarker, WorkResult } from "@/components/map/isochrone-map";
 import dynamic from "next/dynamic";
@@ -42,7 +44,8 @@ export function IsochroneApp() {
   const router = useRouter();
   const [work1, setWork1] = useState<WorkResult | null>(null);
   const [work2, setWork2] = useState<WorkResult | null>(null);
-  const [modes, setModes] = useState<TravelMode[]>(["transit"]);
+  // Each workplace's modes, as used for the zone on screen.
+  const [modes, setModes] = useState<[TravelMode[], TravelMode[]]>([[], []]);
   const [intersection, setIntersection] = useState<PolygonFeature | null>(null);
   const [housingMarkers, setHousingMarkers] = useState<HousingMarker[]>([]);
   const [resolved1, setResolved1] = useState<string | null>(null);
@@ -211,18 +214,16 @@ export function IsochroneApp() {
     });
   }, [pois]);
 
-  async function handleWorkplaceSubmit(
-    address1: string,
-    address2: string,
-    minutes: number,
-    selectedModes: TravelMode[]
-  ) {
+  async function handleWorkplaceSubmit(inputs: SavedWorkplaces) {
+    const [settings1, settings2] = travelSettings(inputs);
+    const fetchZones = (address: string, { minutes, modes }: TravelSettings) =>
+      Promise.all(modes.map((m) => fetchIsochrone(address, Number(minutes), m)));
     setWorkplaceError(null);
     setIsLoadingWorkplaces(true);
     try {
       const [results1, results2] = await Promise.all([
-        Promise.all(selectedModes.map((m) => fetchIsochrone(address1, minutes, m))),
-        Promise.all(selectedModes.map((m) => fetchIsochrone(address2, minutes, m))),
+        fetchZones(inputs.address1, settings1),
+        fetchZones(inputs.address2, settings2),
       ]);
 
       const polygon1 = computeUnion(results1.map((r) => r.isochrone.features[0]));
@@ -230,7 +231,6 @@ export function IsochroneApp() {
 
       const computed = computeIntersection(polygon1, polygon2);
 
-      const inputs = { address1, address2, minutes: String(minutes), modes: selectedModes };
       const changedSince = (before: SavedWorkplaces | null) =>
         before !== null && travelInputsChanged(before, inputs);
 
@@ -243,7 +243,7 @@ export function IsochroneApp() {
 
       // Everything the map draws changes in one render, so it is fitted once,
       // with the panel already in its final position.
-      setModes(selectedModes);
+      setModes([settings1.modes, settings2.modes]);
       setWork1({ lat: results1[0].lat, lon: results1[0].lon, polygon: polygon1 });
       setWork2({ lat: results2[0].lat, lon: results2[0].lon, polygon: polygon2 });
       setResolved1(results1[0].resolved_address);
@@ -252,7 +252,11 @@ export function IsochroneApp() {
       setHousingMarkers((prev) => refreshHousing(prev, computed, timesOutdated));
       setFocus(null);
       if (!computed) {
-        setWorkplaceError(`Aucune zone commune atteignable en ${minutes} min depuis les deux lieux.`);
+        setWorkplaceError(
+          settings1.minutes === settings2.minutes
+            ? `Aucune zone commune atteignable en ${settings1.minutes} min depuis les deux lieux.`
+            : `Aucune zone commune : ${settings1.minutes} min pour le lieu 1, ${settings2.minutes} min pour le lieu 2.`
+        );
       } else if (saveError) {
         setWorkplaceError(
           "Zone calculée, mais vos lieux de travail n'ont pas pu être enregistrés. Relancez le calcul pour réessayer."
@@ -276,10 +280,8 @@ export function IsochroneApp() {
     setHousingError(null);
     setIsLoadingHousing(true);
     try {
-      const results = await Promise.all(
-        modes.map((m) => fetchHousing(address, work1, work2, m))
-      );
-      const marker = buildHousingMarker(results, intersection);
+      const result = await fetchHousing(address, work1, work2, modes);
+      const marker = buildHousingMarker(result, intersection);
       const { data, error } = await supabase!
         .from("housing_searches")
         .insert(markerToHousingSearchInsert(marker, user!.id))

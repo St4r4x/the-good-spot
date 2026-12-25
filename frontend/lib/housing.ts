@@ -15,17 +15,16 @@ export type HousingMarker = {
 };
 
 export function buildHousingMarker(
-  results: HousingResult[],
+  result: HousingResult,
   intersection: PolygonFeature | null
 ): HousingMarker {
-  const first = results[0];
   return {
-    lat: first.lat,
-    lon: first.lon,
-    resolvedAddress: first.resolved_address,
-    inZone: intersection ? isPointInPolygon([first.lon, first.lat], intersection) : false,
-    timeToWork1Minutes: Math.min(...results.map((r) => r.time_to_work1_minutes)),
-    timeToWork2Minutes: Math.min(...results.map((r) => r.time_to_work2_minutes)),
+    lat: result.lat,
+    lon: result.lon,
+    resolvedAddress: result.resolved_address,
+    inZone: intersection ? isPointInPolygon([result.lon, result.lat], intersection) : false,
+    timeToWork1Minutes: result.time_to_work1_minutes,
+    timeToWork2Minutes: result.time_to_work2_minutes,
   };
 }
 

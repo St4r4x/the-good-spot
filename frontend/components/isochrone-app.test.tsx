@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IsochroneApp } from "./isochrone-app";
 
@@ -196,6 +196,57 @@ describe("IsochroneApp", () => {
     await screen.findByText("Logement C");
     expect(screen.getByRole("alert").textContent).toMatch(/pas enregistré/);
     expect(input.value).toBe("");
+  });
+
+  it("uses each workplace's own modes and duration for the zone and for a housing", async () => {
+    render(<IsochroneApp />);
+    fireEvent.click(await screen.findByLabelText("Réglages différents pour chacun"));
+    const trip2 = within(screen.getByRole("group", { name: "Trajet vers le lieu 2" }));
+    fireEvent.click(trip2.getByRole("button", { name: "Transports" }));
+    fireEvent.click(trip2.getByRole("button", { name: "Vélo" }));
+    fireEvent.change(trip2.getByLabelText(/^Max/), { target: { value: "15" } });
+    await computeZone();
+
+    const calls = (path: string) =>
+      vi
+        .mocked(fetch)
+        .mock.calls.map(([url]) => new URL(String(url), "http://x"))
+        .filter((url) => url.pathname === path)
+        .map((url) => Object.fromEntries(url.searchParams));
+    expect(calls("/api/zone")).toEqual([
+      { address: "1 rue A", minutes: "30", mode: "transit" },
+      { address: "2 rue B", minutes: "15", mode: "bicycle" },
+    ]);
+    const upsert = db.sent.find((r) => r.op === "upsert")!.payload;
+    expect(upsert).toMatchObject({ minutes: 30, minutes2: 15, modes2: ["bicycle"] });
+
+    fireEvent.change(screen.getByLabelText("Adresse d'un logement à tester"), {
+      target: { value: "5 rue du Temple" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tester ce logement" }));
+    await screen.findByText("Logement C");
+    expect(calls("/api/housing")).toHaveLength(1);
+    expect(calls("/api/housing")[0]).toMatchObject({ modes1: "transit", modes2: "bicycle" });
+  });
+
+  it("names both durations when there is no shared zone", async () => {
+    const row = (db.responses["workplaces.select"] as { data: object }).data;
+    db.responses["workplaces.select"] = {
+      data: { ...row, minutes2: 45, modes2: ["walk"] },
+      error: null,
+    };
+    const far = structuredClone(square);
+    far.geometry.coordinates[0].forEach((point) => (point[0] += 5));
+    const zoneFetch = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const resp = await zoneFetch(url, init);
+      if (!String(url).includes("mode=walk")) return resp;
+      const body = await resp.json();
+      return { ...resp, json: async () => ({ ...body, isochrone: { features: [far] } }) } as Response;
+    });
+    render(<IsochroneApp />);
+    await computeZone();
+    expect(screen.getByRole("alert").textContent).toMatch(/30 min.*lieu 1.*45 min.*lieu 2/);
   });
 
   it("folds the panel after a zone is computed so mobile users see the map", async () => {

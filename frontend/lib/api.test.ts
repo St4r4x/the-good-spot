@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { errorMessage, fetchIsochrone } from "./api";
+import { errorMessage, fetchHousing, fetchIsochrone } from "./api";
 
 describe("fetchIsochrone", () => {
   afterEach(() => {
@@ -43,5 +43,24 @@ describe("errorMessage", () => {
       expect(message).not.toMatch(/\d{3}|object/);
       expect(message).toMatch(/réessayez/i);
     }
+  });
+});
+
+describe("fetchHousing", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends each workplace's own modes in a single request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const work = { lat: 48.8, lon: 2.3 };
+    await fetchHousing("1 rue Test", work, work, [["bicycle"], ["transit", "walk"]]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const params = new URL(fetchMock.mock.calls[0][0], "http://x").searchParams;
+    expect(params.get("modes1")).toBe("bicycle");
+    expect(params.get("modes2")).toBe("transit,walk");
   });
 });

@@ -6,7 +6,8 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
 
 1. Renseigne les deux adresses de travail + un temps de trajet max (jusqu'à 60 min)
    + un ou plusieurs moyens de transport (transports en commun, marche, vélo,
-   voiture).
+   voiture). Ces réglages sont communs aux deux lieux, ou propres à chacun en
+   cochant « Réglages différents pour chacun ».
 2. L'app calcule l'isochrone de chaque lieu pour chaque moyen de transport coché
    (via l'Isoline API de Geoapify), les combine (union — atteignable par au moins
    un des moyens choisis), et affiche l'intersection des deux lieux sur la carte :
