@@ -217,7 +217,8 @@
 
 /* Leaflet positions the marker element itself, so the label is centred on the
    point by its child. */
-.workplace-marker > div {
+.workplace-marker > div,
+.my-place-marker > div {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -231,7 +232,8 @@
   font-size: 13px;
   font-weight: 600;
 }
-.workplace-marker span {
+.workplace-marker span,
+.my-place-marker span {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -239,6 +241,45 @@
   height: 24px;
   border-radius: 9999px;
   font-weight: 700;
+}
+
+/* Ink, not a colour: blue and yellow are people, green is where it suits both. */
+.my-place-marker span {
+  background: var(--foreground);
+  color: var(--card);
+}
+.my-place-marker b {
+  max-width: 140px;
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-place-marker:focus-visible {
+  outline: none;
+}
+.my-place-marker:focus-visible > div {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.popup-actions {
+  display: flex;
+  margin: 4px 0 -10px -12px;
+}
+.popup-actions button {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.popup-actions button[data-destructive] {
+  color: var(--destructive);
+}
+.popup-actions button:focus-visible {
+  outline: 3px solid var(--ring);
 }
 
 .leaflet-marker-icon.housing-marker {

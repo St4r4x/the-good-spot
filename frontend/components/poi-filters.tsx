@@ -20,6 +20,10 @@ type PoiFiltersProps = {
   pois: Poi[];
   selectedSports: string[];
   onSportsChange: (sports: string[]) => void;
+  isListOpen: boolean;
+  onListOpenChange: (isOpen: boolean) => void;
+  // The person's own places, at the top of the list.
+  myPlaces: ReactNode;
 };
 
 type ChipProps = {
@@ -58,9 +62,11 @@ export function PoiFilters({
   pois,
   selectedSports,
   onSportsChange,
+  isListOpen,
+  onListOpenChange,
+  myPlaces,
 }: PoiFiltersProps) {
   const listId = useId();
-  const [isListOpen, setIsListOpen] = useState(false);
   const [date, setDate] = useState<string | null>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const toggled = <T,>(list: T[], item: T) =>
@@ -72,7 +78,7 @@ export function PoiFilters({
   }, [isListOpen]);
 
   function closeList() {
-    setIsListOpen(false);
+    onListOpenChange(false);
     openerRef.current?.focus();
   }
 
@@ -105,7 +111,7 @@ export function PoiFilters({
           ref={openerRef}
           aria-expanded={isListOpen}
           aria-controls={listId}
-          onClick={() => setIsListOpen(!isListOpen)}
+          onClick={() => onListOpenChange(!isListOpen)}
         >
           <SlidersHorizontal aria-hidden className="size-4" />
           Lieux<span className="sr-only"> : choisir les types</span>
@@ -119,10 +125,13 @@ export function PoiFilters({
           className="pointer-events-auto absolute inset-x-3 top-13 z-10 flex max-h-[55dvh] flex-col gap-4 overflow-y-auto rounded-xl bg-card p-4 shadow-floating md:right-auto md:left-0 md:max-h-[70dvh] md:w-[440px]"
         >
           <div className="flex items-start gap-2">
-            <p className="flex-1 text-sm text-muted-foreground">
-              Vos choix s&apos;affichent sur la carte, et chaque logement testé donne la distance
-              au plus proche.
-            </p>
+            <div className="flex-1 text-sm">
+              <h2 className="font-semibold">Mes lieux</h2>
+              <p className="mt-1 text-muted-foreground">
+                Un club, une crèche, des proches : chaque logement testé donne le temps pour y
+                aller.
+              </p>
+            </div>
             <button
               type="button"
               onClick={closeList}
@@ -132,6 +141,11 @@ export function PoiFilters({
               <X aria-hidden className="size-5" />
             </button>
           </div>
+          {myPlaces}
+          <p className="border-t border-border pt-4 text-sm text-muted-foreground">
+            Les types de lieux choisis ici s&apos;affichent sur la carte, et chaque logement testé
+            donne la distance au plus proche.
+          </p>
           {POI_THEMES.map(({ label, groups }) => (
             <div key={label} role="group" aria-label={label}>
               <p aria-hidden className="mb-2 text-sm font-semibold">

@@ -2,6 +2,7 @@
 
 import { HousingDetails } from "@/components/housing-details";
 import { ItineraryLines, ItinerarySteps } from "@/components/itineraries";
+import { MyPlaceTimes } from "@/components/my-place-times";
 import { NearestPlaces } from "@/components/nearest-places";
 import { TripSummary } from "@/components/trip-diagram";
 import {
@@ -13,6 +14,7 @@ import {
   type HousingSort,
 } from "@/lib/housing";
 import type { HousingDetails as Details } from "@/lib/housing-details";
+import type { MyPlace } from "@/lib/my-places";
 import type { Person } from "@/lib/people";
 import type { NearestPlace } from "@/lib/pois";
 import { tripTimes, tripVerdict } from "@/lib/trip";
@@ -23,6 +25,7 @@ import { useEffect, useId, useRef, useState } from "react";
 type HousingListProps = {
   items: HousingMarker[];
   nearest: NearestPlace[][];
+  myPlaces: MyPlace[];
   people: [Person, Person];
   limits: [number, number];
   // Folded, only the number of housings is shown (mobile).
@@ -64,6 +67,7 @@ function Recompute({ text, label, onClick, disabled }: RecomputeProps) {
 export function HousingList({
   items,
   nearest,
+  myPlaces,
   people,
   limits,
   open,
@@ -252,6 +256,7 @@ export function HousingList({
                     </p>
                   </>
                 )}
+                <MyPlaceTimes places={myPlaces} housing={h} detailed={isOpen} />
                 <NearestPlaces places={nearest[i]} detailed={isOpen} />
                 {h.id && (
                   <HousingDetails

@@ -2,6 +2,7 @@ import type { HousingResult } from "./api";
 import { isPointInPolygon, type PolygonFeature } from "./geo";
 import { NO_DETAILS, type HousingDetails } from "./housing-details";
 import type { Itinerary } from "./itinerary";
+import type { PlaceTrips } from "./my-places";
 
 export type HousingMarker = {
   id?: string;
@@ -17,6 +18,8 @@ export type HousingMarker = {
   // tested: its travel times no longer describe the current situation.
   timesOutdated?: boolean;
   details: HousingDetails;
+  // To the places this person added.
+  placeTrips: PlaceTrips;
 };
 
 // The outline of the zone is a few minutes off, a trip is not: the outline only
@@ -44,6 +47,7 @@ export function buildHousingMarker(
     timeToWork2Minutes: result.time_to_work2_minutes,
     itineraries: [result.trip_to_work1, result.trip_to_work2] as HousingMarker["itineraries"],
     details: NO_DETAILS,
+    placeTrips: {},
   };
   return { ...marker, inZone: isInZone(marker, intersection, limits) };
 }

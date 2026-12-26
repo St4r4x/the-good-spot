@@ -16,7 +16,7 @@ const sportsOf = ({ sport = "" }: Tags) => sport.split(";").map((name) => name.t
 const isPadel = (tags: Tags) =>
   !tags.shop &&
   (sportsOf(tags).some((sport) => ["padel", "paddle_tennis"].includes(sport)) ||
-    /\bpadel/i.test(tags.name ?? ""));
+    /padel/i.test(tags.name ?? ""));
 
 function isPool(tags: Tags): boolean {
   // One basin. Most of those that do not say who can enter are in someone's garden.

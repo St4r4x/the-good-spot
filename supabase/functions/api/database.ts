@@ -31,8 +31,8 @@ export async function useQuota(key: string, limit: number, cost = 1): Promise<bo
   return await jsonOf(await call("rpc/use_quota", body));
 }
 
-export async function countCalculation(userId: string): Promise<void> {
-  if (!(await useQuota(`user:${userId}`, DAILY_LIMIT))) throw new HttpError(429, null);
+export async function countCalculation(userId: string, cost = 1): Promise<void> {
+  if (!(await useQuota(`user:${userId}`, DAILY_LIMIT, cost))) throw new HttpError(429, null);
 }
 
 export type CachedPlaces = { x: number; y: number; group: PoiGroup; pois: Place[] };

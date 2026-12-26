@@ -2,8 +2,9 @@
 import type { HousingMarker } from "@/lib/housing";
 import { NO_DETAILS, type HousingDetails } from "@/lib/housing-details";
 import type { Itinerary } from "@/lib/itinerary";
+import type { MyPlace } from "@/lib/my-places";
 import { peopleOf } from "@/lib/people";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HousingList } from "./housing-list";
 
@@ -53,12 +54,14 @@ const housing = (id: string | undefined, details: Partial<HousingDetails> = {}):
   timeToWork2Minutes: 20,
   itineraries: [WALK, WALK],
   details: { ...NO_DETAILS, ...details },
+  placeTrips: {},
 });
 
 function renderList(
   items: HousingMarker[],
   onSaveDetails = vi.fn(async () => true),
-  onRecompute: (index: number) => void = () => {}
+  onRecompute: (index: number) => void = () => {},
+  myPlaces: MyPlace[] = []
 ) {
   render(
     <HousingList
@@ -68,6 +71,7 @@ function renderList(
       open
       onOpenChange={() => {}}
       nearest={items.map(() => [])}
+      myPlaces={myPlaces}
       onRemove={() => {}}
       onFocus={() => {}}
       onRecompute={onRecompute}
@@ -81,6 +85,27 @@ function renderList(
 
 const open = (id: string) =>
   fireEvent.click(screen.getByRole("button", { name: `Ouvrir la fiche de Logement ${id}` }));
+
+describe("HousingList own places", () => {
+  it("gives the time to each place, and the distance too in an open sheet", () => {
+    const place = (id: string, name: string, lat: number) => ({ id, name, address: "x", lat, lon: 2 });
+    const timed = { ...housing("a"), placeTrips: { "1.01,2": { minutes: 14, mode: "walk" as const } } };
+    renderList([timed], undefined, undefined, [
+      place("p", "Piscine", 1.01),
+      place("q", "Club", 1.02),
+    ]);
+    const lines = () =>
+      within(screen.getByRole("list", { name: "Mes lieux" }))
+        .getAllByRole("listitem")
+        .map((line) => line.textContent);
+    expect(lines()).toEqual(["Piscine : 14 min à pied", "Club à 2,2 km"]);
+    open("a");
+    expect(lines()).toEqual([
+      "Piscine : 14 min à pied (1,1 km à vol d'oiseau)",
+      "Club à 2,2 km",
+    ]);
+  });
+});
 
 describe("HousingList details", () => {
   it("opens one sheet at a time and keeps what was typed in a closed one", () => {
@@ -216,6 +241,7 @@ describe("HousingList sorting", () => {
         open
         onOpenChange={() => {}}
         nearest={[[], [], []]}
+        myPlaces={[]}
         onRemove={onRemove}
         onFocus={onFocus}
         onRecompute={() => {}}

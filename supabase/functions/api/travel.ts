@@ -41,7 +41,7 @@ export async function fetchZone(
 type Travel = { seconds: number; trip: transitous.Trip | null };
 
 // Null when this mode has no route.
-async function travel(
+export async function travel(
   home: Point,
   work: Point,
   mode: TravelMode,

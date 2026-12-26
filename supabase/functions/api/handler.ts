@@ -6,11 +6,14 @@ import { HttpError, type Point } from "./http.ts";
 import { searchPlaces } from "./pois.ts";
 import { type Bbox, tilesIn } from "./tiles.ts";
 import { bestTravel, fetchZone, TRAVEL_MODES, type TravelMode } from "./travel.ts";
+import { tripsBetween } from "./trips.ts";
 
 const MAX_MINUTES = 60;
 const DEFAULT_ARRIVAL = "09:00";
 // Tiles times groups. The whole region for four groups, near what fits in memory.
 const MAX_SEARCHES = 100_000;
+// Homes times places.
+const MAX_TRIPS = 20;
 
 // The page is not on the same site. Requests carry a token, not a cookie, so another
 // page could not make any in someone's name.
@@ -50,6 +53,15 @@ function arrivalOf(params: URLSearchParams, name: string): string {
 function pointOf(params: URLSearchParams, name: string): Point {
   const coordinate = (part: string) => numberOf(textOf(params, name + part), name + part);
   return [coordinate("_lat"), coordinate("_lon")];
+}
+
+// "48.85,2.35;48.86,2.36"
+function pointsOf(params: URLSearchParams, name: string): Point[] {
+  return textOf(params, name).split(";").map((text) => {
+    const point = text.split(",").map((part) => numberOf(part, name));
+    if (point.length !== 2) throw new HttpError(400, `${name} doit contenir des lat,lon`);
+    return point as Point;
+  });
 }
 
 async function zone(params: URLSearchParams, userId: string): Promise<Result> {
@@ -102,6 +114,23 @@ async function housing(params: URLSearchParams, userId: string): Promise<Result>
   };
 }
 
+async function place(params: URLSearchParams, userId: string): Promise<Result> {
+  const address = textOf(params, "address");
+  await countCalculation(userId);
+  const { formatted, point: [lat, lon] } = await geocode(address);
+  return { body: { resolved_address: formatted, lat, lon }, isLasting: false };
+}
+
+async function trips(params: URLSearchParams, userId: string): Promise<Result> {
+  const homes = pointsOf(params, "homes");
+  const places = pointsOf(params, "places");
+  const count = homes.length * places.length;
+  if (count > MAX_TRIPS) throw new HttpError(400, `Pas plus de ${MAX_TRIPS} trajets à la fois`);
+  // As for a housing, where one calculation gives two trips.
+  await countCalculation(userId, Math.ceil(count / 2));
+  return { body: { trips: await tripsBetween(homes, places) }, isLasting: false };
+}
+
 async function pois(params: URLSearchParams, userId: string): Promise<Result> {
   const bbox = textOf(params, "bbox").split(",").map((part) => numberOf(part, "bbox"));
   if (bbox.length !== 4) {
@@ -122,6 +151,8 @@ async function pois(params: URLSearchParams, userId: string): Promise<Result> {
 const ROUTES: Record<string, (params: URLSearchParams, userId: string) => Promise<Result>> = {
   zone,
   housing,
+  place,
+  trips,
   pois,
 };
 

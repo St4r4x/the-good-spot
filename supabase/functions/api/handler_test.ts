@@ -67,7 +67,7 @@ Deno.test("refuses who is not signed in, in a way the page can read", async () =
         `Bearer ${await token({ key: other.privateKey })}`,
       ]
     ) {
-      for (const path of ["zone", "housing", "pois"]) {
+      for (const path of ["zone", "housing", "place", "trips", "pois"]) {
         const { status, headers } = await get(path, ZONE, authorization);
         assertEquals(status, 401);
         assertEquals(headers.get("access-control-allow-origin"), "*");

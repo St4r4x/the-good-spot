@@ -116,6 +116,10 @@ de fausses ombres décoratives.
 - **Fiche d'une gare :** le mode est écrit (« Métro », « RER »), la couleur de la pastille ne porte jamais seule l'information.
 - **Sources :** toujours visibles sur la carte ; sur mobile, juste au-dessus du panneau.
 
+### Lieux de la personne
+- **Style :** même étiquette blanche cerclée d'encre que les lieux de travail, avec une étoile blanche dans un rond d'encre. Ni bleu ni jaune (les personnes), ni vert (« ça convient »).
+- **Dans la liste :** étoile et temps en gras, « Piscine : **12 min** à pied », sous les trajets.
+
 ### POI Markers
 - **Filtres :** « Lieux » ouvre la liste complète par thème ; à côté, les six types principaux et ceux qui sont choisis.
 - **Le plus proche :** sous chaque logement, icône, type et distance à vol d'oiseau. Les noms n'apparaissent que dans la fiche ouverte. Une distance incertaine n'est pas affichée.

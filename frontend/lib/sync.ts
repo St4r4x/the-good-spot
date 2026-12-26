@@ -2,6 +2,7 @@ import type { HousingMarker } from "./housing";
 import { parseListingUrl, type HousingDetails } from "./housing-details";
 import type { PoiGroup, TravelMode } from "./api";
 import type { Itinerary } from "./itinerary";
+import type { PlaceTrips } from "./my-places";
 import { knownGroups } from "./pois";
 
 export const DEFAULT_ARRIVAL = "09:00";
@@ -63,6 +64,8 @@ export type HousingSearchRow = {
   // Absent before migration 0006.
   trip1?: Itinerary | null;
   trip2?: Itinerary | null;
+  // Null, or absent before migration 0008: nothing computed yet.
+  place_trips?: PlaceTrips | null;
 };
 
 export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
@@ -171,6 +174,7 @@ export function housingSearchRowToMarker(
       listingUrl: row.listing_url ? parseListingUrl(row.listing_url) : null,
       notes: row.notes ?? null,
     },
+    placeTrips: row.place_trips ?? {},
     ...(outdated && { timesOutdated: true }),
   };
 }

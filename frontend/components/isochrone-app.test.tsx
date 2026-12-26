@@ -86,6 +86,27 @@ const square = {
 
 const failure = { data: null, error: { message: "boom" } };
 
+const placeRow = (over = {}) => ({
+  id: "p1",
+  user_id: "u1",
+  name: "Piscine",
+  resolved_address: "1 Rue du Bassin",
+  lat: 48.9,
+  lon: 2.35,
+  created_at: "2026-08-02T00:00:00Z",
+  ...over,
+});
+
+// 12 minutes on foot from the first home, 25 by public transport from the others.
+const tripsAnswer = (params: URLSearchParams) =>
+  params.get("homes")!.split(";").flatMap((_, home) =>
+    params.get("places")!.split(";").map((_, place) => ({
+      home,
+      place,
+      trip: home === 0 ? { minutes: 12, mode: "walk" } : { minutes: 25, mode: "transit" },
+    }))
+  );
+
 beforeEach(() => {
   router.replace.mockClear();
   db.sent = [];
@@ -113,7 +134,11 @@ beforeEach(() => {
     vi.fn(async (url: string) => ({
       ok: true,
       json: async () =>
-        url.includes("/api/zone")
+        url.includes("/api/place")
+          ? { resolved_address: "1 Rue du Bassin", lat: 48.9, lon: 2.35 }
+          : url.includes("/api/trips")
+          ? { trips: tripsAnswer(new URL(url, "http://x").searchParams) }
+          : url.includes("/api/zone")
           ? { resolved_address: "Résolue", lat: 48.87, lon: 2.32, isochrone: { features: [square] }, estimated: false }
           : {
               resolved_address: "Logement C",
@@ -493,5 +518,198 @@ describe("IsochroneApp", () => {
     db.responses["workplaces.upsert"] = { data: null, error: null };
     fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  describe("own places", () => {
+    // The minutes are in bold, in an element of their own.
+    const line = (text: string) => (_: string, el: Element | null) =>
+      el?.tagName === "LI" && el.textContent === text;
+    const openPlaces = async () => {
+      await screen.findAllByText("Résolue");
+      fireEvent.click(await screen.findByRole("button", { name: /^Lieux/ }));
+    };
+    const fill = (name: string, address: string) => {
+      fireEvent.change(screen.getByLabelText("Nom"), { target: { value: name } });
+      fireEvent.change(screen.getByLabelText("Adresse"), { target: { value: address } });
+    };
+    const withPlace = (over = {}) => {
+      db.responses["my_places.select"] = { data: [placeRow(over)], error: null };
+    };
+    const savedTrips = () =>
+      updates()
+        .filter((r) => r.table === "housing_searches")
+        .map((r) => [r.id, (r.payload as { place_trips: unknown }).place_trips]);
+
+    it("adds a place, then gives and saves the time from each housing", async () => {
+      db.responses["my_places.insert"] = { data: placeRow(), error: null };
+      db.responses["housing_searches.update"] = { data: housingRow("h1", "x", 1), error: null };
+      render(<IsochroneApp />);
+      await openPlaces();
+      fireEvent.click(screen.getByRole("button", { name: "Ajouter un lieu" }));
+      fill(" Piscine ", "1 rue du bassin");
+      fireEvent.click(screen.getByRole("button", { name: "Ajouter ce lieu" }));
+
+      expect(await screen.findByText(line("Piscine : 12 min à pied"))).toBeTruthy();
+      expect(screen.getByText(line("Piscine : 25 min en transports"))).toBeTruthy();
+      expect(screen.queryByLabelText("Nom")).toBeNull();
+      // The panel leaves the map in sight.
+      expect(screen.getByRole("button", { name: /^Lieux/ }).getAttribute("aria-expanded")).toBe("false");
+      expect(calls("/api/place")).toEqual([{ address: "1 rue du bassin" }]);
+      expect(calls("/api/trips")).toEqual([{ homes: "48.87,2.33;48.87,3", places: "48.9,2.35" }]);
+      expect(db.sent.find((r) => r.op === "insert")).toEqual({
+        table: "my_places",
+        op: "insert",
+        payload: {
+          user_id: "u1",
+          name: "Piscine",
+          resolved_address: "1 Rue du Bassin",
+          lat: 48.9,
+          lon: 2.35,
+        },
+      });
+      expect(savedTrips()).toEqual([
+        ["h1", { "48.9,2.35": { minutes: 12, mode: "walk" } }],
+        ["h2", { "48.9,2.35": { minutes: 25, mode: "transit" } }],
+      ]);
+    });
+
+    it("only asks for the times that are not saved", async () => {
+      withPlace();
+      const trips = { "48.9,2.35": { minutes: 7, mode: "walk" } };
+      db.responses["housing_searches.select"] = {
+        data: [
+          { ...housingRow("h1", "Logement A", 2.33), place_trips: trips },
+          housingRow("h2", "Logement B", 3),
+        ],
+        error: null,
+      };
+      render(<IsochroneApp />);
+      expect(await screen.findByText(line("Piscine : 7 min à pied"))).toBeTruthy();
+      expect(await screen.findByText(line("Piscine : 12 min à pied"))).toBeTruthy();
+      expect(calls("/api/trips")).toEqual([{ homes: "48.87,3", places: "48.9,2.35" }]);
+    });
+
+    it("gives the distance when the times cannot be computed, without asking in a loop", async () => {
+      withPlace();
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) =>
+        String(url).includes("/api/trips")
+          ? ({ ok: false, status: 502, json: async () => ({}) } as Response)
+          : answer(url, init)
+      );
+      render(<IsochroneApp />);
+      expect(await screen.findByText(line("Piscine à 3,6 km"))).toBeTruthy();
+      await screen.findAllByText("Résolue");
+      expect(calls("/api/trips")).toHaveLength(1);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(savedTrips()).toEqual([]);
+    });
+
+    it("gives the time from a housing that was just tested", async () => {
+      withPlace();
+      db.responses["housing_searches.select"] = { data: [], error: null };
+      db.responses["housing_searches.insert"] = {
+        data: housingRow("h3", "Logement C", 2.33),
+        error: null,
+      };
+      render(<IsochroneApp />);
+      await screen.findAllByText("Résolue");
+      testAddress("5 rue du Temple");
+      expect(await screen.findByText(line("Piscine : 12 min à pied"))).toBeTruthy();
+      expect(savedTrips().map(([id]) => id)).toEqual(["h3"]);
+    });
+
+    it("renames a place without computing anything again", async () => {
+      withPlace();
+      db.responses["my_places.update"] = { data: placeRow({ name: "Bassin" }), error: null };
+      render(<IsochroneApp />);
+      await screen.findByText(line("Piscine : 12 min à pied"));
+      await openPlaces();
+      fireEvent.click(screen.getByRole("button", { name: "Modifier Piscine" }));
+      expect(screen.queryByRole("button", { name: "Ajouter un lieu" })).toBeNull();
+      fill("Bassin", "1 Rue du Bassin");
+      fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+      expect(await screen.findByText(line("Bassin : 12 min à pied"))).toBeTruthy();
+      expect(calls("/api/place")).toEqual([]);
+      expect(calls("/api/trips")).toHaveLength(1);
+      expect(updates().find((r) => r.table === "my_places")).toEqual({
+        table: "my_places",
+        op: "update",
+        id: "p1",
+        payload: { name: "Bassin", resolved_address: "1 Rue du Bassin", lat: 48.9, lon: 2.35 },
+      });
+    });
+
+    it("computes the times again for a new address", async () => {
+      withPlace({ resolved_address: "9 Rue Ancienne", lat: 48.8 });
+      db.responses["my_places.update"] = { data: placeRow(), error: null };
+      render(<IsochroneApp />);
+      await openPlaces();
+      fireEvent.click(await screen.findByRole("button", { name: "Modifier Piscine" }));
+      expect((screen.getByLabelText("Adresse") as HTMLInputElement).value).toBe("9 Rue Ancienne");
+      fill("Piscine", "1 rue du bassin");
+      fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+      await waitFor(() =>
+        expect(calls("/api/trips").map((c) => c.places)).toEqual(["48.8,2.35", "48.9,2.35"])
+      );
+    });
+
+    it("keeps what was typed when the place cannot be found or saved", async () => {
+      db.responses["my_places.insert"] = failure;
+      render(<IsochroneApp />);
+      await openPlaces();
+      fireEvent.click(screen.getByRole("button", { name: "Ajouter un lieu" }));
+      fill("Piscine", "1 rue du bassin");
+      fireEvent.click(screen.getByRole("button", { name: "Ajouter ce lieu" }));
+      expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être enregistré/);
+      expect((screen.getByLabelText("Nom") as HTMLInputElement).value).toBe("Piscine");
+      vi.mocked(fetch).mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: async () => ({ detail: "Adresse introuvable : 1 rue du bassin" }),
+      } as Response);
+      fireEvent.click(screen.getByRole("button", { name: "Ajouter ce lieu" }));
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toMatch(/Adresse introuvable/)
+      );
+      expect(calls("/api/trips")).toEqual([]);
+    });
+
+    it("removes a place, unless the database refuses", async () => {
+      withPlace();
+      db.responses["my_places.delete"] = failure;
+      render(<IsochroneApp />);
+      await screen.findByText(line("Piscine : 12 min à pied"));
+      await openPlaces();
+      const remove = () => fireEvent.click(screen.getByRole("button", { name: "Supprimer Piscine" }));
+      remove();
+      expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être supprimé/);
+      expect(screen.getByText(line("Piscine : 12 min à pied"))).toBeTruthy();
+      db.responses["my_places.delete"] = { data: null, error: null };
+      remove();
+      await waitFor(() => expect(screen.queryByText(line("Piscine : 12 min à pied"))).toBeNull());
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(deletes().at(-1)).toEqual({ table: "my_places", op: "delete", id: "p1" });
+    });
+
+    it("stops at five places", async () => {
+      db.responses["my_places.select"] = {
+        data: [1, 2, 3, 4, 5].map((i) => placeRow({ id: `p${i}`, name: `Lieu n° ${i}`, lat: 48 + i / 10 })),
+        error: null,
+      };
+      render(<IsochroneApp />);
+      await openPlaces();
+      expect(await screen.findByText(/5 lieux au maximum/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Ajouter un lieu" })).toBeNull();
+    });
+
+    it("says when the places could not be loaded, and still shows the housings", async () => {
+      db.responses["my_places.select"] = failure;
+      render(<IsochroneApp />);
+      await screen.findByText("Logement A");
+      await openPlaces();
+      expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être chargés/);
+      expect(screen.queryByRole("button", { name: "Ajouter un lieu" })).toBeNull();
+    });
   });
 });

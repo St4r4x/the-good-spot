@@ -8,7 +8,7 @@ import { jsonOf, type Params, type Point, request, UpstreamError } from "./http.
 import { type MultiPolygon, reachOnFoot, zoneOf } from "./zone.ts";
 
 const API_URL = "https://api.transitous.org/api/v1";
-const HEADERS = { "User-Agent": "the-good-spot/2.2.0 (+https://github.com/St4r4x/the-good-spot)" };
+const HEADERS = { "User-Agent": "the-good-spot/2.3.0 (+https://github.com/St4r4x/the-good-spot)" };
 const TIMEOUT = 15;
 // Everyone together, a little below their threshold.
 const DAILY_LIMIT = 700;

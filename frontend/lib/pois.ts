@@ -158,7 +158,7 @@ const MARGIN_METERS = 2000;
 const cosine = (lat: number) => Math.cos((lat * Math.PI) / 180);
 
 // Exact enough within a city, and quick: a zone can hold thousands of places.
-function metersBetween([lon1, lat1]: Position, [lon2, lat2]: Position): number {
+export function metersBetween([lon1, lat1]: Position, [lon2, lat2]: Position): number {
   return METERS_PER_DEGREE * Math.hypot((lon2 - lon1) * cosine((lat1 + lat2) / 2), lat2 - lat1);
 }
 
