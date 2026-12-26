@@ -21,8 +21,3 @@ export function peopleOf(saved: Pick<SavedWorkplaces, "name1" | "name2">): [Pers
   });
   return [person(0), person(1)];
 }
-
-// "10 Rue de Rivoli, 75001 Paris, France" → "10 Rue de Rivoli"
-export function shortAddress(address: string): string {
-  return address.split(",")[0].trim();
-}

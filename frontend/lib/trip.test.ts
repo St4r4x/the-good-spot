@@ -1,21 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { HousingMarker } from "./housing";
-import { NO_DETAILS } from "./housing-details";
 import { peopleOf } from "./people";
-import { tripPositions, tripVerdict } from "./trip";
+import { tripPositions, tripVerdict, type HomeTrips } from "./trip";
 
-const housing = (t1: number, t2: number, inZone = false, timesOutdated = false): HousingMarker => ({
-  lat: 1,
-  lon: 2,
+const housing = (t1: number, t2: number, inZone = false, timesOutdated = false): HomeTrips => ({
   inZone,
-  resolvedAddress: "x",
   timeToWork1Minutes: t1,
   timeToWork2Minutes: t2,
   timesOutdated,
-  itineraries: [null, null],
-  details: NO_DETAILS,
-  isNew: false,
-  placeTrips: {},
 });
 const people = peopleOf({ name1: "Léa" });
 

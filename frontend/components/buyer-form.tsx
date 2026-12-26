@@ -69,7 +69,7 @@ export function BuyerForm({ answers, onSave, onCancel }: BuyerFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-5 pt-3">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-6 pt-5">
       <Choice
         title="Combien serez-vous dans le logement ?"
         options={PEOPLE}

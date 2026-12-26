@@ -1,4 +1,5 @@
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ViewLink } from "@/components/view-link";
 import type { Person } from "@/lib/people";
 
 const DURATIONS = [15, 20, 25, 30, 45, 60];
@@ -7,13 +8,12 @@ type NoSharedZoneProps = {
   people: [Person, Person];
   limits: [number, number];
   onTryDuration: (minutes: number) => void;
-  onEdit: () => void;
 };
 
-export function NoSharedZone({ people, limits, onTryDuration, onEdit }: NoSharedZoneProps) {
+export function NoSharedZone({ people, limits, onTryDuration }: NoSharedZoneProps) {
   const longer = DURATIONS.filter((minutes) => minutes > Math.max(...limits)).slice(0, 3);
   return (
-    <div className="flex flex-col gap-3 p-4">
+    <div className="flex flex-col gap-3">
       <div role="alert">
         <h2 className="font-heading text-xl font-bold text-balance">
           Vos deux zones ne se touchent pas encore
@@ -40,9 +40,9 @@ export function NoSharedZone({ people, limits, onTryDuration, onEdit }: NoShared
           ))}
         </div>
       )}
-      <Button type="button" onClick={onEdit}>
+      <ViewLink to={{ space: "project", page: "trajets" }} className={buttonVariants()}>
         Régler chaque trajet
-      </Button>
+      </ViewLink>
     </div>
   );
 }

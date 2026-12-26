@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  answersLabel,
   answersToForm,
   answersToRow,
   incomeYears,
@@ -32,6 +33,15 @@ describe("the answers", () => {
     });
     expect(rowToAnswers(row)).toEqual(ANSWERS);
     expect(parseBuyerForm(answersToForm(ANSWERS))).toEqual({ answers: ANSWERS });
+  });
+
+  it("are told in a few words", () => {
+    const label = (over: Partial<BuyerAnswers>) =>
+      answersLabel({ ...ANSWERS, ...over }).replace(/\s/g, " ");
+    expect(label({})).toBe("2 personnes, 55 000 € par an, primo-accédants");
+    expect(label({ people: 8, lastOwned: "still" })).toBe(
+      "8 personnes ou plus, 55 000 € par an, encore propriétaires"
+    );
   });
 
   it("must all be given", () => {

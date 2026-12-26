@@ -1,16 +1,27 @@
 "use client";
 
+import { ASKED_ONCE } from "@/components/aids-details";
+import { BuyerForm } from "@/components/buyer-form";
+import { ChosenHousing } from "@/components/chosen-housing";
+import type { Draft } from "@/components/housing-fields";
 import { HousingForm } from "@/components/housing-form";
 import { HousingList } from "@/components/housing-list";
+import { HousingSheet, type HousingSheetProps } from "@/components/housing-sheet";
+import { HousingTopic } from "@/components/housing-topic";
+import { Logo } from "@/components/logo";
+import { MapCredits } from "@/components/map/map-credits";
 import { MapLegend } from "@/components/map/map-legend";
 import { MyPlaces } from "@/components/my-places";
-import { NoSharedZone } from "@/components/no-shared-zone";
-import { Panel } from "@/components/panel";
 import { PoiFilters } from "@/components/poi-filters";
-import { SearchSummary } from "@/components/search-summary";
-import { Button } from "@/components/ui/button";
+import { PoiTypes } from "@/components/poi-types";
+import { Project } from "@/components/project";
+import { BottomNav, Tabs } from "@/components/space-nav";
+import { SubPage } from "@/components/sub-page";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { ViewLink } from "@/components/view-link";
 import { WorkplaceForm } from "@/components/workplace-form";
+import { ZoneStatus } from "@/components/zone-status";
 import {
   answersToRow,
   rowToAnswers,
@@ -20,7 +31,12 @@ import {
 } from "@/lib/buyer";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPlace, type PoiGroup } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
-import { buildHousingMarker, refreshHousing } from "@/lib/housing";
+import {
+  buildHousingMarker,
+  refreshHousing,
+  type HousingMarker,
+  type NewHousing,
+} from "@/lib/housing";
 import type { HousingDetails } from "@/lib/housing-details";
 import { rowToMyPlace, type MyPlace, type MyPlaceRow, type PlaceTrips } from "@/lib/my-places";
 import { peopleOf } from "@/lib/people";
@@ -29,6 +45,7 @@ import {
   filterBySport,
   knownGroups,
   nearestPlaces,
+  type NearestPlace,
   shownPoiGroups,
   sportsInZone,
 } from "@/lib/pois";
@@ -49,12 +66,16 @@ import {
   type SavedWorkplaces,
   type TravelSettings,
 } from "@/lib/sync";
+import { useMedia } from "@/lib/use-media";
 import { usePlaceTrips } from "@/lib/use-place-trips";
 import { usePois } from "@/lib/use-pois";
-import type { HousingMarker, ShownPlace, WorkResult } from "@/components/map/isochrone-map";
+import { cn } from "@/lib/utils";
+import { go, goUp, useView, type View } from "@/lib/view";
+import type { ShownPlace, WorkResult } from "@/components/map/isochrone-map";
+import { Search } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 const IsochroneMap = dynamic(
   () => import("@/components/map/isochrone-map").then((m) => m.IsochroneMap),
@@ -62,21 +83,33 @@ const IsochroneMap = dynamic(
 );
 
 const NO_PLACES: MyPlace[] = [];
+const NO_NEAREST: NearestPlace[] = [];
+const NO_DRAFT: Draft = {};
 
-// Below this width the panel is a bottom sheet that covers the map.
-function isPanelBesideMap(): boolean {
-  return window.matchMedia?.("(min-width: 768px)").matches ?? false;
+const PROBLEM = "Une erreur est survenue. Réessayez.";
+const problemOf = (err: unknown) => (err instanceof ApiError ? err.message : PROBLEM);
+
+// On a computer, the map and the test of an address are always there.
+function shownView(asked: View, isDesktop: boolean): View {
+  if (!isDesktop || (asked.space !== "map" && asked.space !== "test")) return asked;
+  return { space: "homes", ...("home" in asked && { home: asked.home }) };
 }
+
+// Where the person's own places are listed, with what goes wrong with them.
+const isListingPlaces = (view: View) =>
+  view.space === "project" ? !view.page : view.space === "homes" && view.topic === "lieux";
 
 function limitsOf(search: SavedWorkplaces): [number, number] {
   const [settings1, settings2] = travelSettings(search);
   return [Number(settings1.minutes), Number(settings2.minutes)];
 }
 
-// A housing that could not be saved has no id.
-function isSameHousing(a: HousingMarker, b: HousingMarker): boolean {
-  return a.id ? a.id === b.id : a === b;
-}
+// Hidden but kept in place, so that a map or a list is found again as it was.
+const hiddenIf = (isHidden: boolean) => ({ visibility: isHidden ? ("hidden" as const) : undefined });
+
+const PAGE = "absolute inset-0 overflow-y-auto";
+const FROM_PROJECT = { parent: { space: "project" } as const, parentLabel: "Notre projet" };
+const CARD = "pointer-events-auto mx-3 flex flex-col gap-3 rounded-xl bg-card p-4 shadow-floating";
 
 export function IsochroneApp() {
   const router = useRouter();
@@ -84,18 +117,17 @@ export function IsochroneApp() {
   const [work2, setWork2] = useState<WorkResult | null>(null);
   // The search as last computed or, before that, as saved.
   const [search, setSearch] = useState<SavedWorkplaces | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
   const [intersection, setIntersection] = useState<PolygonFeature | null>(null);
   const [housingMarkers, setHousingMarkers] = useState<HousingMarker[]>([]);
   const [resolved1, setResolved1] = useState<string | null>(null);
   const [resolved2, setResolved2] = useState<string | null>(null);
-  const [workplaceError, setWorkplaceError] = useState<string | null>(null);
+  const [zoneError, setZoneError] = useState<string | null>(null);
   const [isUnsaved, setIsUnsaved] = useState(false);
   const [isEstimated, setIsEstimated] = useState(false);
-  const [housingError, setHousingError] = useState<string | null>(null);
+  const [housingsError, setHousingsError] = useState<string | null>(null);
   const [isLoadingWorkplaces, setIsLoadingWorkplaces] = useState(false);
-  const [isLoadingHousing, setIsLoadingHousing] = useState(false);
-  const [focus, setFocus] = useState<{ index: number; token: number } | null>(null);
+  // What was typed and not saved, by housing.
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   // A new object each time, so that asking twice for the same one shows it again.
   const [shownPlace, setShownPlace] = useState<ShownPlace | null>(null);
   const [poiGroups, setPoiGroups] = useState<PoiGroup[]>([]);
@@ -110,41 +142,56 @@ export function IsochroneApp() {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [account, setAccount] = useState<"loading" | "ready" | "error">("loading");
   const [loadAttempt, setLoadAttempt] = useState(0);
-  // Only matters on mobile, where the list would cover the map.
-  const [isListOpen, setIsListOpen] = useState(false);
   // Null when they could not be loaded.
   const [myPlaces, setMyPlaces] = useState<MyPlace[] | null>(NO_PLACES);
   const [placesError, setPlacesError] = useState<string | null>(null);
   const [buyerAnswers, setBuyerAnswers] = useState<SavedAnswers>("none");
-  const [isPlacesListOpen, setIsPlacesListOpen] = useState(false);
   const [editedPlace, setEditedPlace] = useState<string | null>(null);
   const [placeFocus, setPlaceFocus] = useState<{ id: string; token: number } | null>(null);
   // Last search saved in the database. Differs from `search` when saving failed.
   const savedInputs = useRef<SavedWorkplaces | null>(null);
 
-  function foldPanelOverMap() {
-    if (!isPanelBesideMap()) setIsListOpen(false);
-  }
+  const isDesktop = useMedia("(min-width: 768px)");
+  // Wide enough for the list, a sheet and the map side by side.
+  const isWide = useMedia("(min-width: 1280px)");
+  const asked = useView();
+  // What was on screen before: where to go on from when coming back.
+  const [trail, setTrail] = useState<{ view: View; previous: View | null }>({
+    view: asked,
+    previous: null,
+  });
+  if (trail.view !== asked) setTrail({ view: asked, previous: trail.view });
+  const view = shownView(asked, isDesktop);
+  const housing =
+    "home" in view ? housingMarkers.find(({ id }) => id === view.home) : undefined;
+  const isSheetOpen = view.space === "homes" && housing !== undefined;
+  const [isListUsed, setIsListUsed] = useState(false);
+  if (view.space === "homes" && !isListUsed) setIsListUsed(true);
 
-  async function handleRemoveHousing(index: number) {
-    const removed = housingMarkers[index];
-    setHousingError(null);
-    if (removed.id) {
-      const { error } = await supabase!.from("housing_searches").delete().eq("id", removed.id);
-      if (error) {
-        setHousingError("Ce logement n'a pas pu être supprimé. Réessayez.");
-        return;
-      }
-    }
-    setFocus(null);
-    setHousingMarkers((prev) => prev.filter((h) => !isSameHousing(h, removed)));
+  async function handleRemoveHousing(id: string): Promise<boolean> {
+    const { error } = await supabase!.from("housing_searches").delete().eq("id", id);
+    if (error) return false;
+    setHousingMarkers((prev) => prev.filter((h) => h.id !== id));
+    go({ space: "homes" }, { replace: true });
+    return true;
   }
 
   const handleZoom = useCallback((zoom: number) => setIsCloseUp(zoom >= CLOSE_UP_ZOOM), []);
 
-  function handleFocusHousing(index: number) {
-    foldPanelOverMap();
-    setFocus({ index, token: Date.now() });
+  function handleChoose(id: string | null) {
+    if (isDesktop) {
+      if (id) go({ space: "homes", home: id });
+    } else if (id) {
+      // One after the other, they are all one step away from the map.
+      go({ space: "map", home: id }, { replace: view.space === "map" && view.home !== undefined });
+    } else {
+      goUp();
+    }
+  }
+
+  function handleShowPlace(place: ShownPlace) {
+    if (!isDesktop) go({ space: "map", home: place.housing.id });
+    setShownPlace(place);
   }
 
   useEffect(() => {
@@ -185,7 +232,7 @@ export function IsochroneApp() {
       setSearch(saved);
       setPoiGroups(workplacesRowToDefaultPoiGroups(workplaces.data));
       if (housings.error) {
-        setHousingError("Vos logements déjà testés n'ont pas pu être chargés. Rechargez la page.");
+        setHousingsError("Vos logements déjà testés n'ont pas pu être chargés. Rechargez la page.");
       } else {
         setHousingMarkers(
           (housings.data as HousingSearchRow[]).map((row) =>
@@ -202,7 +249,7 @@ export function IsochroneApp() {
       if (answers.error) setBuyerAnswers("error");
       else setBuyerAnswers(answers.data ? rowToAnswers(answers.data as BuyerAnswersRow) : "none");
       setAccount("ready");
-      computeZone(saved, saved);
+      showZone(saved, saved);
     }
 
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -225,7 +272,7 @@ export function IsochroneApp() {
       cancelled = true;
       subscription.subscription.unsubscribe();
     };
-    // computeZone only calls setters and reads its arguments.
+    // showZone only calls setters and reads its arguments.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router, loadAttempt]);
 
@@ -248,13 +295,15 @@ export function IsochroneApp() {
     });
   }, [pois]);
 
-  // `previous` is the search the travel times on screen come from. Returns
-  // whether a zone could be computed, even without any shared part.
-  async function computeZone(inputs: SavedWorkplaces, previous: SavedWorkplaces): Promise<boolean> {
+  // `previous` is the search the travel times on screen come from. Resolves to what went wrong,
+  // if anything: two zones without any shared part are fine.
+  async function computeZone(
+    inputs: SavedWorkplaces,
+    previous: SavedWorkplaces
+  ): Promise<string | null> {
     const [settings1, settings2] = travelSettings(inputs);
     const fetchZones = (address: string, { minutes, modes, arriveAt }: TravelSettings) =>
       Promise.all(modes.map((m) => fetchIsochrone(address, Number(minutes), m, arriveAt)));
-    setWorkplaceError(null);
     setIsLoadingWorkplaces(true);
     try {
       const [results1, results2] = await Promise.all([
@@ -265,8 +314,7 @@ export function IsochroneApp() {
       const polygon2 = computeUnion(results2.map((r) => r.isochrone.features[0]));
       const computed = computeIntersection(polygon1, polygon2);
 
-      // Everything the map draws changes in one render, so it is fitted once,
-      // with the panel already in its final position.
+      // Everything the map draws changes in one render, so it is fitted once.
       setSearch(inputs);
       setWork1({ lat: results1[0].lat, lon: results1[0].lon, polygon: polygon1 });
       setWork2({ lat: results2[0].lat, lon: results2[0].lon, polygon: polygon2 });
@@ -277,18 +325,19 @@ export function IsochroneApp() {
       setHousingMarkers((prev) =>
         refreshHousing(prev, computed, limitsOf(inputs), travelInputsChanged(previous, inputs))
       );
-      setFocus(null);
-      setIsEditing(false);
-      foldPanelOverMap();
-      return true;
+      setZoneError(null);
+      return null;
     } catch (err) {
-      setWorkplaceError(err instanceof ApiError ? err.message : "Une erreur est survenue.");
-      // The form is where an address or a duration can be corrected.
-      setIsEditing(true);
-      return false;
+      return problemOf(err);
     } finally {
       setIsLoadingWorkplaces(false);
     }
+  }
+
+  async function showZone(inputs: SavedWorkplaces, previous: SavedWorkplaces): Promise<boolean> {
+    const problem = await computeZone(inputs, previous);
+    setZoneError(problem);
+    return !problem;
   }
 
   async function saveSearch(inputs: SavedWorkplaces) {
@@ -301,26 +350,29 @@ export function IsochroneApp() {
     setIsUnsaved(error !== null);
   }
 
-  async function handleWorkplaceSubmit(inputs: SavedWorkplaces) {
+  async function handleWorkplaceSubmit(inputs: SavedWorkplaces): Promise<string | null> {
     if (work1 && !zoneInputsChanged(search!, inputs)) {
       // Only first names: the zone on screen, and its daily limit, are spared.
       setSearch(inputs);
-      setIsEditing(false);
-      setWorkplaceError(null);
-      foldPanelOverMap();
-    } else if (!(await computeZone(inputs, search!))) {
-      return;
+      goUp();
+    } else {
+      const problem = await computeZone(inputs, search!);
+      if (problem) return problem;
+      if (isDesktop) goUp();
+      else go({ space: "map" }, { replace: true });
     }
     await saveSearch(inputs);
+    return null;
   }
 
-  function handleTryDuration(duration: number) {
+  async function handleTryDuration(duration: number) {
     const minutes = String(duration);
-    handleWorkplaceSubmit({
+    const inputs = {
       ...search!,
       minutes,
       ...(search!.settings2 && { settings2: { ...search!.settings2, minutes } }),
-    });
+    };
+    if (await showZone(inputs, search!)) await saveSearch(inputs);
   }
 
   // Remembered as the filters to start with next time. Not worth an error
@@ -333,7 +385,7 @@ export function IsochroneApp() {
       .eq("user_id", user!.id);
   }
 
-  async function insertHousing(marker: HousingMarker): Promise<HousingMarker | null> {
+  async function insertHousing(marker: NewHousing): Promise<HousingMarker | null> {
     const { data } = await supabase!
       .from("housing_searches")
       .insert(markerToHousingSearchInsert(marker, user!.id))
@@ -354,42 +406,40 @@ export function IsochroneApp() {
     return data && housingSearchRowToMarker(data as HousingSearchRow);
   }
 
-  // Tests a new housing, or an already tested one again to refresh its times.
-  // Resolves to false when the times could not be computed.
-  async function testHousing(address: string, outdated?: HousingMarker): Promise<boolean> {
-    if (!work1 || !work2 || !search) return false;
-    setHousingError(null);
-    setIsLoadingHousing(true);
+  const computeTrips = async (address: string): Promise<NewHousing> =>
+    buildHousingMarker(
+      await fetchHousing(address, work1!, work2!, travelSettings(search!)),
+      intersection,
+      limitsOf(search!)
+    );
+
+  // These two resolve to what went wrong, if anything.
+  async function testHousing(address: string): Promise<string | null> {
     try {
-      const result = await fetchHousing(address, work1, work2, travelSettings(search));
-      const marker = buildHousingMarker(result, intersection, limitsOf(search));
-      const saved = outdated?.id
-        ? await updateHousing(outdated.id, markerToRetestUpdate(marker))
-        : await insertHousing(marker);
-      if (!outdated) {
-        setHousingMarkers((prev) => [...prev, saved ?? marker]);
-        setIsListOpen(true);
-      } else if (saved) {
-        setHousingMarkers((prev) => prev.map((h) => (isSameHousing(h, outdated) ? saved : h)));
-      }
-      if (!saved) {
-        setHousingError(
-          outdated
-            ? "Les nouveaux trajets n'ont pas pu être enregistrés. Réessayez."
-            : "Ce logement est affiché mais n'est pas enregistré : il disparaîtra au rechargement de la page."
-        );
-      }
-      return true;
+      const saved = await insertHousing(await computeTrips(address));
+      if (!saved) return "Ce logement n'a pas pu être enregistré. Réessayez.";
+      setHousingMarkers((prev) => [...prev, saved]);
+      // On a phone, in place of the page of the form.
+      go({ space: "homes", home: saved.id }, { replace: !isDesktop });
+      return null;
     } catch (err) {
-      setHousingError(err instanceof ApiError ? err.message : "Une erreur est survenue.");
-      return false;
-    } finally {
-      setIsLoadingHousing(false);
+      return problemOf(err);
     }
   }
 
-  async function handleSaveDetails(id: string, details: HousingDetails): Promise<boolean> {
-    const saved = await updateHousing(id, detailsToHousingUpdate(details));
+  async function recomputeHousing({ id, resolvedAddress }: HousingMarker): Promise<string | null> {
+    try {
+      const saved = await updateHousing(id, markerToRetestUpdate(await computeTrips(resolvedAddress)));
+      if (!saved) return "Les nouveaux trajets n'ont pas pu être enregistrés. Réessayez.";
+      setHousingMarkers((prev) => prev.map((h) => (h.id === id ? saved : h)));
+      return null;
+    } catch (err) {
+      return problemOf(err);
+    }
+  }
+
+  async function handleSaveDetails(id: string, changes: Partial<HousingDetails>): Promise<boolean> {
+    const saved = await updateHousing(id, detailsToHousingUpdate(changes));
     if (!saved) return false;
     // Only the details: the status in the zone on screen can be more recent
     // than the saved one.
@@ -432,7 +482,7 @@ export function IsochroneApp() {
           ? { resolved_address: address, lat: place.lat, lon: place.lon }
           : await fetchPlace(address);
     } catch (err) {
-      return err instanceof ApiError ? err.message : "Une erreur est survenue.";
+      return problemOf(err);
     }
     const { resolved_address, lat, lon } = location;
     const values = { name, resolved_address, lat, lon };
@@ -450,10 +500,8 @@ export function IsochroneApp() {
     );
     setPlacesError(null);
     setEditedPlace(null);
-    // The map shows where the address was understood to be.
-    setIsPlacesListOpen(false);
-    foldPanelOverMap();
-    setPlaceFocus({ id: saved.id, token: Date.now() });
+    // The map shows where the address was understood to be, when it is in sight.
+    if (isDesktop) setPlaceFocus({ id: saved.id, token: Date.now() });
     return null;
   }
 
@@ -462,7 +510,7 @@ export function IsochroneApp() {
     if (error) {
       setPlacesError("Ce lieu n'a pas pu être supprimé. Réessayez.");
       // Where the message is, when the place was removed from the map.
-      setIsPlacesListOpen(true);
+      if (!isListingPlaces(view)) go({ space: "project" });
       return;
     }
     setPlacesError(null);
@@ -480,195 +528,299 @@ export function IsochroneApp() {
   }, []);
   usePlaceTrips(housingMarkers, myPlaces ?? NO_PLACES, handlePlaceTrips);
 
-  const nearest = useMemo(() => {
-    const places = filterBySport(around, selectedSports);
-    const groups = knownGroups(poiGroups);
-    return housingMarkers.map((h) => nearestPlaces([h.lon, h.lat], places, groups, within));
-  }, [housingMarkers, around, selectedSports, poiGroups, within]);
+  const nearest = useMemo(
+    () =>
+      housing
+        ? nearestPlaces(
+            [housing.lon, housing.lat],
+            filterBySport(around, selectedSports),
+            knownGroups(poiGroups),
+            within
+          )
+        : NO_NEAREST,
+    [housing, around, selectedSports, poiGroups, within]
+  );
 
   const people = useMemo(() => peopleOf(search ?? {}), [search]);
   const settings = useMemo(() => search && travelSettings(search), [search]);
   const limits = useMemo((): [number, number] => (search ? limitsOf(search) : [0, 0]), [search]);
   const hasZone = work1 !== null && work2 !== null;
 
+  const { previous } = trail;
+  const topic = view.space === "homes" ? view.topic : undefined;
+  const isListShown = view.space === "homes" && !isSheetOpen;
+  // Where to go on from in the list, unless it has just been removed.
+  const closedId =
+    isListShown && previous?.space === "homes"
+      ? housingMarkers.find(({ id }) => id === previous.home)?.id
+      : undefined;
+  const isSameHousing = previous?.space === "homes" && previous.home === housing?.id;
+  const closedTopic = isSameHousing ? previous.topic : undefined;
+
+  const editPlaces = {
+    places: myPlaces,
+    error: placesError,
+    editing: editedPlace,
+    onEditingChange: setEditedPlace,
+    onSave: handleSavePlace,
+    onRemove: handleRemovePlace,
+  };
+  const buyer = { answers: buyerAnswers, onSave: handleSaveAnswers };
+  const sheet: HousingSheetProps | undefined = housing && {
+    housing,
+    draft: drafts[housing.id] ?? NO_DRAFT,
+    onDraft: (update) =>
+      setDrafts((prev) => ({ ...prev, [housing.id]: update(prev[housing.id] ?? NO_DRAFT) })),
+    onSaveDetails: (changes) => handleSaveDetails(housing.id, changes),
+    onSaveIsNew: (isNew) => handleSaveIsNew(housing.id, isNew),
+    people,
+    limits,
+    hasZone,
+    nearest,
+    poiGroups,
+    myPlaces,
+    answers: buyerAnswers,
+    onRecompute: recomputeHousing,
+  };
+
+  const zoneStatus = (className: string, nextStep?: ReactNode) => (
+    <ZoneStatus
+      isComputing={isLoadingWorkplaces}
+      error={zoneError}
+      hasZone={hasZone}
+      isShared={intersection !== null}
+      isEstimated={isEstimated}
+      isUnsaved={isUnsaved}
+      hasHousings={housingMarkers.length > 0}
+      people={people}
+      limits={limits}
+      onTryDuration={handleTryDuration}
+      onCompute={() => showZone(search!, search!)}
+      onSave={() => saveSearch(search!)}
+      className={className}
+      nextStep={nextStep}
+    />
+  );
+
+  const isReady = account === "ready" && user && search && settings;
+  const isMapCovered = !isDesktop && view.space !== "map";
+
   return (
-    <div className="relative h-full">
-      <h1 className="sr-only">Votre carte</h1>
-      <IsochroneMap
-        work1={work1}
-        work2={work2}
-        intersection={intersection}
-        housingMarkers={housingMarkers}
-        focus={focus}
-        shownPlace={shownPlace}
-        // Without a shared zone, the list where they are changed is not there.
-        myPlaces={(intersection && myPlaces) ?? NO_PLACES}
-        placeFocus={placeFocus}
-        onEditPlace={(place) => {
-          setEditedPlace(place.id);
-          setIsPlacesListOpen(true);
-        }}
-        onRemovePlace={handleRemovePlace}
-        pois={pois}
-        selectedSports={selectedSports}
-        nearest={nearest}
-        people={people}
-        limits={limits}
-        onZoom={handleZoom}
-      />
-
-      {intersection && (
-        <>
-          <div
-            data-map-top
-            className="pointer-events-none absolute inset-x-0 top-20 z-10 md:top-4 md:right-16 md:left-[412px]"
-          >
-            <PoiFilters
-              selected={poiGroups}
-              onChange={handlePoiGroupsChange}
-              error={poiError}
-              pois={pois}
-              selectedSports={selectedSports}
-              onSportsChange={setSelectedSports}
-              isListOpen={isPlacesListOpen}
-              onListOpenChange={(isOpen) => {
-                setIsPlacesListOpen(isOpen);
-                if (!isOpen) setEditedPlace(null);
-              }}
-              myPlaces={
-                <MyPlaces
-                  places={myPlaces}
-                  error={placesError}
-                  editing={editedPlace}
-                  onEditingChange={setEditedPlace}
-                  onSave={handleSavePlace}
-                  onRemove={handleRemovePlace}
+    <div className="relative h-full overflow-hidden">
+      <h1 className="sr-only">Votre recherche</h1>
+      <div
+        style={hiddenIf(isMapCovered)}
+        className={cn("absolute inset-x-0 top-0 md:bottom-0", isReady ? "bottom-17" : "bottom-0")}
+      >
+        <IsochroneMap
+          work1={work1}
+          work2={work2}
+          intersection={intersection}
+          housingMarkers={housingMarkers}
+          chosen={housing?.id}
+          onChoose={handleChoose}
+          shownPlace={shownPlace}
+          myPlaces={myPlaces ?? NO_PLACES}
+          placeFocus={placeFocus}
+          onEditPlace={(place) => {
+            setEditedPlace(place.id);
+            if (!isListingPlaces(view)) go({ space: "project" });
+          }}
+          onRemovePlace={handleRemovePlace}
+          pois={pois}
+          selectedSports={selectedSports}
+          people={people}
+          onZoom={handleZoom}
+        />
+        {isReady && (
+          <>
+            <div
+              data-map-top
+              className={cn(
+                "pointer-events-none absolute inset-x-0 top-3 flex flex-col gap-2.5 md:top-4 md:right-16 md:left-100",
+                isSheetOpen && "xl:left-196"
+              )}
+            >
+              <ViewLink
+                to={{ space: "test" }}
+                className="pointer-events-auto mx-3 flex h-13 items-center gap-2.5 rounded-xl bg-card px-3.5 text-muted-foreground shadow-floating focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
+              >
+                <Search aria-hidden className="size-5 text-primary" />
+                Tester l&apos;adresse d&apos;une annonce
+              </ViewLink>
+              {intersection && (
+                <PoiFilters
+                  selected={poiGroups}
+                  onChange={handlePoiGroupsChange}
+                  error={poiError}
+                  pois={pois}
+                  selectedSports={selectedSports}
+                  onSportsChange={setSelectedSports}
                 />
-              }
-            />
-          </div>
-          <div className="absolute right-4 bottom-8 z-10 hidden rounded-lg bg-card px-3 py-2 shadow-floating md:block">
-            <MapLegend people={people} limits={limits} />
-          </div>
-        </>
-      )}
-
-      {account === "ready" && user && search && settings ? (
-        <Panel
-          accountEmail={user.email}
-          summary={
-            isEditing ? null : (
-              <SearchSummary
-                people={people}
-                addresses={[resolved1 ?? search.address1, resolved2 ?? search.address2]}
-                settings={settings}
-              />
-            )
-          }
-          onEdit={() => setIsEditing(true)}
-          isEditDisabled={isLoadingWorkplaces}
-        >
-          {isEditing ? (
-            <WorkplaceForm
-              onSubmit={handleWorkplaceSubmit}
-              onCancel={
-                hasZone
-                  ? () => {
-                      setIsEditing(false);
-                      setWorkplaceError(null);
-                    }
-                  : undefined
-              }
-              isLoading={isLoadingWorkplaces}
-              resolved={[resolved1, resolved2]}
-              error={workplaceError}
-              initialWorkplaces={search}
-            />
-          ) : isLoadingWorkplaces ? (
-            <p role="status" className="flex items-center gap-3 p-4 text-sm font-semibold">
-              <Spinner />
-              Calcul de votre zone commune…
-            </p>
-          ) : (
-            hasZone && (
-              <>
-                {intersection ? (
-                  housingMarkers.length === 0 && (
-                    <div role="status" className="px-4 pt-4">
-                      <h2 className="font-heading text-xl font-bold text-balance">
-                        Votre zone commune est prête
-                      </h2>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Testez l&apos;adresse d&apos;une annonce pour voir vos deux trajets.
-                      </p>
-                    </div>
-                  )
+              )}
+            </div>
+            <div
+              data-map-panel
+              className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-stretch gap-2 md:contents"
+            >
+              {intersection && (
+                <div className="pointer-events-auto ml-3 self-start md:absolute md:right-4 md:bottom-8 md:ml-0">
+                  <MapLegend people={people} limits={limits} />
+                </div>
+              )}
+              {!isDesktop &&
+                (housing ? (
+                  <ChosenHousing housing={housing} people={people} limits={limits} className={CARD} />
                 ) : (
-                  <NoSharedZone
+                  zoneStatus(
+                    CARD,
+                    <ViewLink to={{ space: "test" }} className={buttonVariants()}>
+                      Tester une annonce
+                    </ViewLink>
+                  )
+                ))}
+              <MapCredits />
+            </div>
+          </>
+        )}
+      </div>
+
+      {isReady ? (
+        <>
+          <section
+            aria-label={view.space === "project" ? "Notre projet" : "Logements"}
+            data-map-panel={isDesktop || undefined}
+            style={hiddenIf(isSheetOpen ? !isWide : view.space === "map")}
+            className="absolute inset-x-0 top-0 bottom-17 z-10 flex flex-col bg-card md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-93 md:overflow-hidden md:rounded-xl md:shadow-floating"
+          >
+            {isDesktop && (
+              <>
+                <Logo className="shrink-0 px-5 pt-4 pb-1" />
+                <Tabs shown={view.space} />
+                {zoneStatus("flex shrink-0 flex-col gap-3 border-b border-border px-5 py-4")}
+              </>
+            )}
+            <div className="relative min-h-0 flex-1">
+              {isListUsed && (
+                <div style={hiddenIf(view.space !== "homes")} className={PAGE}>
+                  <HousingList
+                    housings={housingMarkers}
+                    error={housingsError}
                     people={people}
                     limits={limits}
-                    onTryDuration={handleTryDuration}
-                    onEdit={() => setIsEditing(true)}
-                  />
-                )}
-                {isUnsaved && (
-                  <div role="alert" className="flex items-center gap-2 px-4 pt-3 text-sm text-destructive">
-                    <p className="flex-1">Votre recherche n&apos;a pas pu être enregistrée.</p>
-                    <Button type="button" variant="outline" onClick={() => saveSearch(search)}>
-                      Réessayer
-                    </Button>
-                  </div>
-                )}
-                {isEstimated && (
-                  <div role="status" className="flex items-center gap-2 px-4 pt-3 text-sm text-muted-foreground">
-                    <p className="flex-1">
-                      Les horaires des transports ne répondent pas : zone estimée.
-                    </p>
-                    <Button type="button" variant="outline" onClick={() => computeZone(search, search)}>
-                      Réessayer
-                    </Button>
-                  </div>
-                )}
-                {intersection && (
-                  <div className="px-4 pt-3 md:hidden">
-                    <MapLegend people={people} limits={limits} />
-                  </div>
-                )}
-                {intersection && <HousingForm onSubmit={testHousing} isLoading={isLoadingHousing} />}
-              </>
-            )
+                    hasZone={hasZone}
+                    answers={buyerAnswers}
+                    openedId={isSheetOpen ? housing.id : undefined}
+                    closedId={closedId}
+                    takesFocus={isListShown && !closedId}
+                    onRecompute={recomputeHousing}
+                    isBesideMap={isDesktop}
+                  >
+                    {isDesktop && intersection && (
+                      <HousingForm onSubmit={testHousing} takesFocus={false} />
+                    )}
+                  </HousingList>
+                </div>
+              )}
+              {view.space === "test" && (
+                <div className={PAGE}>
+                  <SubPage
+                    parent={{ space: "homes" }}
+                    parentLabel="Logements"
+                    title="Tester un logement"
+                    titleTakesFocus={!intersection}
+                  >
+                    {intersection ? (
+                      <div className="flex flex-col gap-3 pt-4">
+                        <HousingForm onSubmit={testHousing} takesFocus />
+                        <p className="text-sm text-muted-foreground">
+                          Vous verrez vos deux trajets, puis le prix, les aides et les écoles autour.
+                        </p>
+                      </div>
+                    ) : (
+                      zoneStatus("flex flex-col gap-3 pt-4")
+                    )}
+                  </SubPage>
+                </div>
+              )}
+              {view.space === "project" && (
+                <div key={view.page} className={PAGE}>
+                  {!view.page && (
+                    <Project
+                      email={user.email}
+                      people={people}
+                      addresses={[resolved1 ?? search.address1, resolved2 ?? search.address2]}
+                      settings={settings}
+                      answers={buyerAnswers}
+                      poiGroups={poiGroups}
+                      myPlaces={<MyPlaces {...editPlaces} />}
+                    />
+                  )}
+                  {view.page === "trajets" && (
+                    <SubPage {...FROM_PROJECT} title="Nos trajets">
+                      <WorkplaceForm
+                        onSubmit={handleWorkplaceSubmit}
+                        onCancel={goUp}
+                        isBusy={isLoadingWorkplaces}
+                        resolved={[resolved1, resolved2]}
+                        initialWorkplaces={search}
+                      />
+                    </SubPage>
+                  )}
+                  {view.page === "aides" && (
+                    <SubPage {...FROM_PROJECT} title="Nos aides à l'achat">
+                      <p className="pt-1 text-sm text-muted-foreground">{ASKED_ONCE}</p>
+                      <BuyerForm
+                        answers={typeof buyerAnswers === "object" ? buyerAnswers : null}
+                        onSave={async (answers) => {
+                          const isSaved = await handleSaveAnswers(answers);
+                          if (isSaved) goUp();
+                          return isSaved;
+                        }}
+                        onCancel={goUp}
+                      />
+                    </SubPage>
+                  )}
+                  {view.page === "autour" && (
+                    <SubPage {...FROM_PROJECT} title="Ce qui compte autour">
+                      <p className="pt-1 pb-5 text-sm text-muted-foreground">
+                        Ces lieux s&apos;affichent sur la carte, et chaque logement donne la distance au
+                        plus proche.
+                      </p>
+                      <PoiTypes selected={poiGroups} onChange={handlePoiGroupsChange} />
+                    </SubPage>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+          {isSheetOpen && sheet && (
+            <section
+              // Each one starts at the top.
+              key={`${housing.id} ${topic}`}
+              aria-label="Fiche du logement"
+              data-map-panel={isDesktop || undefined}
+              className="absolute inset-x-0 top-0 bottom-17 z-10 overflow-y-auto bg-card md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-93 md:rounded-xl md:shadow-floating xl:left-100"
+            >
+              {topic ? (
+                <HousingTopic
+                  topic={topic}
+                  sheet={sheet}
+                  buyer={buyer}
+                  myPlaces={editPlaces}
+                  onTypesChange={handlePoiGroupsChange}
+                  onShowPlace={handleShowPlace}
+                  onRemove={() => handleRemoveHousing(housing.id)}
+                />
+              ) : (
+                <HousingSheet {...sheet} closedTopic={closedTopic} />
+              )}
+            </section>
           )}
-          {housingError && (
-            <p role="alert" className="px-4 pt-1 pb-3 text-sm text-destructive">
-              {housingError}
-            </p>
-          )}
-          <HousingList
-            items={housingMarkers}
-            nearest={nearest}
-            myPlaces={myPlaces ?? NO_PLACES}
-            people={people}
-            limits={limits}
-            open={isListOpen}
-            onOpenChange={setIsListOpen}
-            onRemove={handleRemoveHousing}
-            onFocus={handleFocusHousing}
-            onShowPlace={(place) => {
-              foldPanelOverMap();
-              setShownPlace(place);
-            }}
-            onRecompute={(index) =>
-              testHousing(housingMarkers[index].resolvedAddress, housingMarkers[index])
-            }
-            onSaveDetails={handleSaveDetails}
-            onSaveIsNew={handleSaveIsNew}
-            buyer={{ answers: buyerAnswers, onSave: handleSaveAnswers }}
-            hasZone={hasZone}
-            isLoading={isLoadingHousing}
-          />
-        </Panel>
+          {!isDesktop && <BottomNav shown={view.space} />}
+        </>
       ) : (
-        <div className="absolute inset-x-0 bottom-0 z-10 rounded-t-2xl bg-card p-6 shadow-floating md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:w-[380px] md:rounded-xl">
+        <div className="absolute inset-x-0 bottom-0 z-10 rounded-t-2xl bg-card p-6 shadow-floating md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:w-93 md:rounded-xl">
           {account === "error" ? (
             <div className="flex flex-col items-start gap-3">
               <p role="alert" className="text-sm text-foreground">

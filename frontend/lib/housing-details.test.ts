@@ -20,12 +20,12 @@ const FULL: HousingDetails = {
 
 describe("detailsSummary", () => {
   it("lists what is known, in French format", () => {
-    expect(plain(detailsSummary(FULL))).toBe("1 250 € · 48,5 m² · Visite prévue");
-    expect(plain(detailsSummary({ ...NO_DETAILS, surface: 35 }))).toBe("35 m²");
+    expect(plain(detailsSummary(FULL, false))).toBe("1 250 € · 48,5 m²");
+    expect(plain(detailsSummary({ ...NO_DETAILS, surface: 35 }, true))).toBe("35 m² · Neuf");
   });
 
   it("is empty when nothing was filled in", () => {
-    expect(detailsSummary(NO_DETAILS)).toBe("");
+    expect(detailsSummary(NO_DETAILS, false)).toBe("");
   });
 });
 

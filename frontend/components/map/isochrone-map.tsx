@@ -17,18 +17,11 @@ import { MAP_COLORS } from "@/lib/map-colors";
 import { visiblePadding } from "@/lib/map-padding";
 import { attributionHtml, MAP_SOURCES } from "@/lib/map-sources";
 import type { Poi, PoiGroup } from "@/lib/api";
-import { myPlaceLabel, type MyPlace } from "@/lib/my-places";
-import {
-  distinctPlaces,
-  filterBySport,
-  nearestLabel,
-  POI_GROUP_ICONS,
-  type NearestPlace,
-} from "@/lib/pois";
+import type { MyPlace } from "@/lib/my-places";
+import { distinctPlaces, filterBySport, POI_GROUP_ICONS } from "@/lib/pois";
 import type { Person } from "@/lib/people";
 import { placeDetails } from "@/lib/place-details";
 import { schoolSheet, type KnownSchool } from "@/lib/schools";
-import { tripTimes, tripVerdict } from "@/lib/trip";
 import { tripLines } from "@/lib/trip-lines";
 import { House, Star } from "lucide-react";
 export type { HousingMarker } from "@/lib/housing";
@@ -48,7 +41,10 @@ type IsochroneMapProps = {
   work2: WorkResult | null;
   intersection: PolygonFeature | null;
   housingMarkers: HousingMarker[];
-  focus: { index: number; token: number } | null;
+  // The id of the one whose trips are drawn.
+  chosen?: string;
+  // Null when the map is touched where there is nothing.
+  onChoose: (id: string | null) => void;
   shownPlace: ShownPlace | null;
   myPlaces: MyPlace[];
   placeFocus: { id: string; token: number } | null;
@@ -56,9 +52,7 @@ type IsochroneMapProps = {
   onRemovePlace: (place: MyPlace) => void;
   pois: Poi[];
   selectedSports: string[];
-  nearest: NearestPlace[][];
   people: [Person, Person];
-  limits: [number, number];
   onZoom: (zoom: number) => void;
 };
 
@@ -146,32 +140,10 @@ function poiMarker(poi: Poi): L.Marker {
   return marker;
 }
 
-function housingPopupHtml(
-  h: HousingMarker,
-  myPlaces: MyPlace[],
-  nearest: NearestPlace[],
-  people: [Person, Person],
-  limits: [number, number]
-): string {
-  const trips = tripTimes(h).map(
-    (minutes, i) => `${escapeHtml(people[i].label)} : ${minutes} min`
-  );
-  return (
-    `<strong>${escapeHtml(h.resolvedAddress)}</strong><br>` +
-    `<span style="color:var(${h.inZone ? "--primary" : "--destructive"});font-weight:600">` +
-    `${escapeHtml(tripVerdict(h, limits, people))}</span><br>` +
-    (h.timesOutdated ? "Trajets à recalculer" : trips.join("<br>")) +
-    myPlaces.map((place) => `<br>${escapeHtml(myPlaceLabel(place, h))}`).join("") +
-    (nearest.length > 0
-      ? `<br><span style="color:var(--muted-foreground)">${escapeHtml(nearest.map(nearestLabel).join(" · "))}</span>`
-      : "")
-  );
-}
-
 function currentPadding(map: L.Map): ReturnType<typeof visiblePadding> {
   return visiblePadding(
     map.getContainer().getBoundingClientRect(),
-    document.querySelector("[data-map-panel]")?.getBoundingClientRect() ?? null,
+    [...document.querySelectorAll("[data-map-panel]")].map((panel) => panel.getBoundingClientRect()),
     document.querySelector("[data-map-top]")?.getBoundingClientRect() ?? null
   );
 }
@@ -196,7 +168,8 @@ export function IsochroneMap({
   work2,
   intersection,
   housingMarkers,
-  focus,
+  chosen,
+  onChoose,
   shownPlace,
   myPlaces,
   placeFocus,
@@ -204,21 +177,19 @@ export function IsochroneMap({
   onRemovePlace,
   pois,
   selectedSports,
-  nearest,
   people,
-  limits,
   onZoom,
 }: IsochroneMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layersRef = useRef<L.Layer[]>([]);
   const zoneBoundsRef = useRef<L.LatLngBounds | null>(null);
-  const housingLayersRef = useRef<L.Marker[]>([]);
+  const housingLayersRef = useRef(new Map<string, L.Marker>());
   const poiClusterRef = useRef<L.MarkerClusterGroup | null>(null);
   const myPlaceLayersRef = useRef(new Map<string, L.Marker>());
-  const placeActionsRef = useRef({ onEditPlace, onRemovePlace });
-  // The one whose popup is open: its trips are drawn.
-  const [openHousing, setOpenHousing] = useState<number | null>(null);
+  const actionsRef = useRef({ onChoose, onEditPlace, onRemovePlace });
+  // A place around the chosen housing, which its trips would hide.
+  const [isPlaceShown, setIsPlaceShown] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -232,6 +203,15 @@ export function IsochroneMap({
         .join(", "),
     }).addTo(map);
     map.on("popupopen", keepPopupVisible);
+    // Leaflet closes an open popup right before: this touch was for that.
+    let hasPopup = false;
+    let hadPopup = false;
+    map.on("popupopen", () => (hasPopup = true));
+    map.on("popupclose", () => (hasPopup = false));
+    map.on("preclick", () => (hadPopup = hasPopup));
+    map.on("click", () => {
+      if (!hadPopup) actionsRef.current.onChoose(null);
+    });
     mapRef.current = map;
 
     return () => {
@@ -280,7 +260,8 @@ export function IsochroneMap({
   }, [work1, work2, intersection]);
 
   useTransitLayer(mapRef, intersection);
-  useTripsLayer(mapRef, openHousing === null ? NO_TRIPS : tripsOf(housingMarkers[openHousing]));
+  const chosenHousing = housingMarkers.find((h) => h.id === chosen);
+  useTripsLayer(mapRef, isPlaceShown ? NO_TRIPS : tripsOf(chosenHousing));
 
   useEffect(() => {
     const map = mapRef.current;
@@ -306,7 +287,7 @@ export function IsochroneMap({
     return () => markers.forEach((marker) => marker.remove());
   }, [work1, work2, people]);
 
-  // The rest of a housing only shows in its popup, which stays open when it changes.
+  // The rest of a housing does not show on the map.
   const housingPins = JSON.stringify(
     housingMarkers.map((h) => [h.id, h.lat, h.lon, h.inZone, h.resolvedAddress])
   );
@@ -315,23 +296,29 @@ export function IsochroneMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    const layers = housingLayersRef.current;
 
-    const previousCount = housingLayersRef.current.length;
-    housingLayersRef.current.forEach((layer) => map.removeLayer(layer));
-    housingLayersRef.current = housingMarkers.map((h, i) => {
-      const marker = L.marker([h.lat, h.lon], {
+    const previousCount = layers.size;
+    layers.forEach((marker) => marker.remove());
+    layers.clear();
+    for (const { id, lat, lon, inZone, resolvedAddress } of housingMarkers) {
+      const choose = () => actionsRef.current.onChoose(id);
+      const marker = L.marker([lat, lon], {
         icon: housingIcon(),
-        alt: h.resolvedAddress,
-        title: h.resolvedAddress,
+        alt: resolvedAddress,
+        title: resolvedAddress,
         zIndexOffset: 1000,
       })
         .addTo(map)
-        .bindPopup(housingPopupHtml(h, myPlaces, nearest[i], people, limits))
-        .on("popupopen", () => setOpenHousing(i))
-        .on("popupclose", () => setOpenHousing(null));
-      marker.getElement()?.toggleAttribute("data-in-zone", h.inZone);
-      return marker;
-    });
+        .on("click", choose)
+        .on("keydown", ({ originalEvent }: L.LeafletKeyboardEvent) => {
+          if (originalEvent.key !== "Enter" && originalEvent.key !== " ") return;
+          originalEvent.preventDefault();
+          choose();
+        });
+      marker.getElement()?.toggleAttribute("data-in-zone", inZone);
+      layers.set(id, marker);
+    }
 
     const points = housingMarkers.map((h) => L.latLng(h.lat, h.lon));
     if (points.length <= previousCount) {
@@ -341,34 +328,31 @@ export function IsochroneMap({
     } else if (!zoneBoundsRef.current.contains(points[points.length - 1])) {
       fitVisible(map, L.latLngBounds(points.slice(-1)).extend(zoneBoundsRef.current));
     }
-    // Everything else is only read here for the first content of the popups, which the
-    // effect below keeps up to date.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [housingPins]);
 
   useEffect(() => {
-    housingMarkers.forEach((h, i) => {
-      const marker = housingLayersRef.current[i];
-      if (marker) marker.setPopupContent(housingPopupHtml(h, myPlaces, nearest[i], people, limits));
-    });
-  }, [myPlaces, nearest, housingMarkers, people, limits]);
+    const marker = chosen && housingLayersRef.current.get(chosen);
+    if (!marker) return;
+    marker.getElement()?.setAttribute("aria-current", "true");
+    marker.setZIndexOffset(2000);
+    return () => {
+      marker.getElement()?.removeAttribute("aria-current");
+      marker.setZIndexOffset(1000);
+    };
+  }, [chosen, housingPins]);
 
+  // Also when a zone comes, which the map has just been fitted to.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !focus) return;
-    const layer = housingLayersRef.current[focus.index];
-    if (!layer) return;
-    const trips = tripsOf(housingMarkers[focus.index]).flatMap(tripLines);
-    if (trips.length > 0) {
-      const points = trips.flatMap((line) => line.points);
-      fitVisible(map, L.latLngBounds(points).extend(layer.getLatLng()), 15);
-    } else {
-      map.flyTo(layer.getLatLng(), Math.max(map.getZoom(), 13));
-    }
-    layer.openPopup();
+    if (!map || !chosenHousing) return;
+    const { lat, lon } = chosenHousing;
+    const points = tripsOf(chosenHousing).flatMap(tripLines).flatMap((line) => line.points);
+    const bounds = L.latLngBounds(points).extend([lat, lon]);
+    fitVisible(map, bounds, points.length > 0 ? 15 : Math.max(map.getZoom(), 13));
     // The map only moves when a housing is asked for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus]);
+  }, [chosen, intersection]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -377,7 +361,10 @@ export function IsochroneMap({
     const place = "school" in shownPlace ? shownPlace.school : shownPlace.poi;
     // With the housing, to see where it is from there.
     fitVisible(map, L.latLngBounds([place, housing].map(({ lat, lon }) => [lat, lon])), 16);
-    const popup = L.popup(CARD_POPUP).setLatLng([place.lat, place.lon]);
+    const popup = L.popup(CARD_POPUP)
+      .setLatLng([place.lat, place.lon])
+      .on("add", () => setIsPlaceShown(true))
+      .on("remove", () => setIsPlaceShown(false));
     if ("school" in shownPlace) {
       popup.setContent(schoolHtml(shownPlace.school)).openOn(map);
     } else {
@@ -388,7 +375,7 @@ export function IsochroneMap({
   }, [shownPlace]);
 
   useEffect(() => {
-    placeActionsRef.current = { onEditPlace, onRemovePlace };
+    actionsRef.current = { onChoose, onEditPlace, onRemovePlace };
   });
 
   useEffect(() => {
@@ -406,9 +393,9 @@ export function IsochroneMap({
           place,
           () => {
             marker.closePopup();
-            placeActionsRef.current.onEditPlace(place);
+            actionsRef.current.onEditPlace(place);
           },
-          () => placeActionsRef.current.onRemovePlace(place)
+          () => actionsRef.current.onRemovePlace(place)
         )
       );
       layers.set(place.id, marker);

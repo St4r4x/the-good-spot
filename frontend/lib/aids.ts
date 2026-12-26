@@ -105,6 +105,8 @@ export type Aid = {
 
 type Housing = { price: number | null; isNew: boolean };
 
+export const PTZ_NAME = "Prêt à taux zéro (PTZ)";
+
 const euros = (n: number) => `${Math.round(n).toLocaleString("fr-FR")}\u00a0€`;
 const people = (n: number) => (n === 1 ? "1\u00a0personne" : `${n}\u00a0personnes`);
 const atMost = (list: number[], count: number) => list[Math.min(count, list.length) - 1];
@@ -132,7 +134,7 @@ const BORROW_ALONE =
 
 function ptz(answers: BuyerAnswers, housing: Housing, zone: PtzZone): Aid {
   const { price, isNew } = housing;
-  const name = "Prêt à taux zéro (PTZ)";
+  const name = PTZ_NAME;
   const count = answers.people;
   const ceiling = atMost(PTZ_INCOME[zone], count);
   if (!isFirstTimeBuyer(answers)) {
@@ -173,7 +175,7 @@ function ptz(answers: BuyerAnswers, housing: Housing, zone: PtzZone): Aid {
       ? `Rien à rembourser pendant ${waiting} ans, puis ${payments} pendant ${paying} ans.`
       : `${isExact ? monthly : "Un remboursement"} pendant ${paying} ans.`,
     `Au plus ${share === 0.5 ? "1,25 fois " : ""}le montant de vos autres prêts.`,
-    cost === null && "Ajoutez le prix plus bas pour le montant exact.",
+    cost === null && "Ajoutez le prix du logement pour le montant exact.",
   ];
   return {
     name,

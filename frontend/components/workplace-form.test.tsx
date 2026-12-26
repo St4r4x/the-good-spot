@@ -15,14 +15,14 @@ const SHARED: SavedWorkplaces = {
 };
 const WALK_15 = { minutes: "15", modes: ["walk" as const], arriveAt: "09:00" };
 
-function renderForm(initialWorkplaces: SavedWorkplaces) {
-  const onSubmit = vi.fn();
+function renderForm(initialWorkplaces: SavedWorkplaces, problem: string | null = null) {
+  const onSubmit = vi.fn<(workplaces: SavedWorkplaces) => Promise<string | null>>().mockResolvedValue(problem);
   render(
     <WorkplaceForm
       onSubmit={onSubmit}
-      isLoading={false}
+      onCancel={() => {}}
+      isBusy={false}
       resolved={[null, null]}
-      error={null}
       initialWorkplaces={initialWorkplaces}
     />
   );
@@ -41,6 +41,13 @@ describe("WorkplaceForm", () => {
     expect(separateToggle().checked).toBe(false);
     fireEvent.click(submitButton());
     expect(onSubmit).toHaveBeenCalledWith(SHARED);
+  });
+
+  it("says what went wrong, next to what can be corrected", async () => {
+    renderForm(SHARED, "Adresse introuvable");
+    fireEvent.click(submitButton());
+    expect((await screen.findByRole("alert")).textContent).toBe("Adresse introuvable");
+    expect((screen.getByLabelText("Lieu de travail 1") as HTMLInputElement).value).toBe("1 rue A");
   });
 
   it("prefills the second workplace with the shared settings when separating", () => {

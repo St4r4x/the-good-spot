@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { shortAddress } from "../lib/people";
+import { shortAddress } from "../lib/address";
 import {
   ADDRESS_1,
   ADDRESS_2,

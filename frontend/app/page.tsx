@@ -26,10 +26,10 @@ const HEADING = "font-heading text-3xl leading-[1.05] font-bold text-balance md:
 const START = "/login?mode=inscription";
 
 const LIMITS: [number, number] = [30, 30];
-const HOUSINGS: { address: string; times: [number, number]; verdict: string; isLate?: boolean }[] = [
-  { address: "5 rue Daguerre, 75014", times: [18, 16], verdict: "Dans la zone" },
-  { address: "12 rue des Batignolles, 75017", times: [9, 24], verdict: "Dans la zone" },
-  { address: "48 rue de Charonne, 75011", times: [19, 34], verdict: "4 min de trop pour Karim", isLate: true },
+const HOUSINGS = [
+  { address: "5 rue Daguerre, 75014", times: [18, 16], inZone: true },
+  { address: "12 rue des Batignolles, 75017", times: [9, 24], inZone: true },
+  { address: "48 rue de Charonne, 75011", times: [19, 34], inZone: false },
 ];
 
 function Step({ drawing, title, children }: { drawing: ReactNode; title: string; children: ReactNode }) {
@@ -151,15 +151,13 @@ export default function LandingPage() {
               </p>
             </div>
             <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-              {HOUSINGS.map(({ address, times, verdict, isLate }) => (
+              {HOUSINGS.map(({ address, times, inZone }) => (
                 <li key={address} className="flex flex-col gap-1.5 px-4 py-4">
                   <p className="font-semibold">{address}</p>
                   <TripSummary
-                    times={times}
+                    housing={{ timeToWork1Minutes: times[0], timeToWork2Minutes: times[1], inZone }}
                     limits={LIMITS}
                     people={EXAMPLE_PEOPLE}
-                    verdict={verdict}
-                    isInZone={!isLate}
                   />
                 </li>
               ))}

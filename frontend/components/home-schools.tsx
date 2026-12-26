@@ -8,7 +8,7 @@ import {
   type SchoolLevel,
   type SectorAnswer,
 } from "@/lib/schools";
-import { useEffect, useId, useState } from "react";
+import { useAnswer } from "@/lib/use-answer";
 
 const LEVELS: { level: SchoolLevel; name: string; nearest: string }[] = [
   { level: "maternelle", name: "Maternelle", nearest: "Maternelle la plus proche" },
@@ -26,14 +26,14 @@ type LevelProps = {
 function Level({ level, label, answer, onShow }: LevelProps) {
   const { schools, name } = answer;
   return (
-    <li className="border-t border-border py-2">
-      <h4 className="text-muted-foreground">
+    <li className="border-t border-border py-3 first:border-t-0">
+      <h3 className="text-muted-foreground">
         {label}
         {schools.length > 1 &&
           (level === "college"
             ? `, un de ces ${schools.length} collèges`
             : `, une de ces ${schools.length} écoles`)}
-      </h4>
+      </h3>
       {name && <p>La ville ne précise pas celle du secteur « {name} ».</p>}
       {schools.length === 0 && <p>Aucun établissement public dans la commune.</p>}
       {schools.map((school) => (
@@ -43,7 +43,7 @@ function Level({ level, label, answer, onShow }: LevelProps) {
               type="button"
               onClick={() => onShow(school)}
               title="Voir sur la carte"
-              className="min-h-11 min-w-0 cursor-pointer py-1 text-left font-semibold text-primary hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-7"
+              className="min-h-11 min-w-0 cursor-pointer py-1 text-left font-semibold text-primary hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9"
             >
               {school.name}
             </button>
@@ -67,7 +67,7 @@ function Sources({ maternelle, elementaire, college }: Found) {
   const unknown = primary.find(({ kind, name }) => kind === "nearest" && !name);
   const town = unknown?.schools[0]?.town;
   return (
-    <div className="border-t border-border pt-2 text-muted-foreground">
+    <div className="border-t border-border pt-4 text-[13px] text-muted-foreground">
       {unknown ? (
         <p>
           Les secteurs de maternelle et d&apos;élémentaire ne sont pas publiés pour cette adresse : la
@@ -98,45 +98,26 @@ type HomeSchoolsProps = {
 
 // The public schools that the children living there would go to.
 export function HomeSchools({ housing, onShow }: HomeSchoolsProps) {
-  const id = useId();
-  const [found, setFound] = useState<Found | "loading" | "error" | null>("loading");
-  const { lat, lon, resolvedAddress } = housing;
-
-  useEffect(() => {
-    let isCurrent = true;
-    schoolsOf({ lat, lon, resolvedAddress }).then(
-      (schools) => isCurrent && setFound(schools),
-      () => isCurrent && setFound("error")
-    );
-    return () => {
-      isCurrent = false;
-    };
-  }, [lat, lon, resolvedAddress]);
-
-  if (!found) return null;
+  const found = useAnswer(schoolsOf, housing);
+  if (found === "loading") return <p role="status" className="pt-3 text-sm">Recherche des écoles…</p>;
+  if (found === "error") {
+    return <p role="alert" className="pt-3 text-sm">Les écoles n&apos;ont pas pu être chargées.</p>;
+  }
+  if (!found) return <p className="pt-3 text-sm">Les écoles ne sont pas connues à cette adresse.</p>;
   return (
-    <section aria-labelledby={id} className="mt-2 rounded-lg bg-card px-3 py-2 text-xs">
-      <h3 id={id} className="pb-2 text-sm font-semibold">
-        Écoles de secteur
-      </h3>
-      {found === "loading" && <p role="status">Recherche des écoles…</p>}
-      {found === "error" && <p role="alert">Les écoles n&apos;ont pas pu être chargées.</p>}
-      {typeof found === "object" && (
-        <>
-          <ul>
-            {LEVELS.map(({ level, name, nearest }) => (
-              <Level
-                key={level}
-                level={level}
-                label={found[level].kind === "nearest" ? nearest : name}
-                answer={found[level]}
-                onShow={onShow}
-              />
-            ))}
-          </ul>
-          <Sources {...found} />
-        </>
-      )}
-    </section>
+    <div className="pt-2 text-sm">
+      <ul>
+        {LEVELS.map(({ level, name, nearest }) => (
+          <Level
+            key={level}
+            level={level}
+            label={found[level].kind === "nearest" ? nearest : name}
+            answer={found[level]}
+            onShow={onShow}
+          />
+        ))}
+      </ul>
+      <Sources {...found} />
+    </div>
   );
 }

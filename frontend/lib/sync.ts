@@ -1,4 +1,4 @@
-import type { HousingMarker } from "./housing";
+import type { HousingMarker, NewHousing } from "./housing";
 import { parseListingUrl, type HousingDetails } from "./housing-details";
 import type { PoiGroup, TravelMode } from "./api";
 import type { Itinerary } from "./itinerary";
@@ -182,7 +182,7 @@ export function housingSearchRowToMarker(
   };
 }
 
-function testResultColumns(marker: HousingMarker) {
+function testResultColumns(marker: NewHousing) {
   return {
     resolved_address: marker.resolvedAddress,
     lat: marker.lat,
@@ -195,17 +195,16 @@ function testResultColumns(marker: HousingMarker) {
   };
 }
 
-export function markerToHousingSearchInsert(marker: HousingMarker, userId: string) {
+export function markerToHousingSearchInsert(marker: NewHousing, userId: string) {
   return { user_id: userId, ...testResultColumns(marker) };
 }
 
 // Moves created_at so the new times count as up to date (see
 // housingSearchRowToMarker), and leaves the housing's details alone.
-export function markerToRetestUpdate(marker: HousingMarker) {
+export function markerToRetestUpdate(marker: NewHousing) {
   return { ...testResultColumns(marker), created_at: "now" };
 }
 
-export function detailsToHousingUpdate(details: HousingDetails) {
-  const { listingUrl, ...sameNames } = details;
-  return { ...sameNames, listing_url: listingUrl };
+export function detailsToHousingUpdate({ listingUrl, ...sameNames }: Partial<HousingDetails>) {
+  return { ...sameNames, ...(listingUrl !== undefined && { listing_url: listingUrl }) };
 }

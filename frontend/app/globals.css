@@ -323,9 +323,19 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
-/* On mobile the search bar is there, and pinching zooms. */
+/* The one whose sheet is open, or its card on a phone. */
+.leaflet-marker-icon.housing-marker[aria-current] {
+  box-shadow: 0 0 0 5px var(--foreground);
+}
+/* 44 px to touch. */
+.housing-marker::after {
+  position: absolute;
+  inset: -8px;
+  content: "";
+}
+/* On mobile pinching zooms, and the credits are shorter. */
 @media (width < 48rem) {
-  .leaflet-container .leaflet-control-zoom {
+  .leaflet-container :is(.leaflet-control-zoom, .leaflet-control-attribution) {
     display: none;
   }
 }

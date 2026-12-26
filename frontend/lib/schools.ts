@@ -1,4 +1,5 @@
 import * as turf from "@turf/turf";
+import { ADDRESS_PARTS } from "./address";
 import type { Home } from "./housing";
 import { loadPlacesFile } from "./places";
 import { metersBetween } from "./pois";
@@ -66,7 +67,7 @@ type AddressParts = { number: number | null; street: string; town: string; depar
 // "3 bis Rue Cler, 75007 Paris, France". Null without a street or a postcode: the point is
 // then somewhere in the town.
 export function parseAddress(address: string): AddressParts | null {
-  const [, before, postcode, name] = address.match(/^(.*?)[\s,]*\b(\d{5})\s+([^,]+)/) ?? [];
+  const [, before, postcode, name] = address.match(ADDRESS_PARTS) ?? [];
   const last = before?.split(",").at(-1)?.replace(/\(.*?\)/g, "").trim();
   if (!last) return null;
   const [, number, street] = last.match(/^(\d+)\s*(?:bis|ter|quater|[a-z])?\s+(.+)$/i) ?? [];

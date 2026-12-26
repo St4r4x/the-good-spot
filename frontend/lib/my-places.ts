@@ -54,7 +54,7 @@ export function myPlaceLabel(place: MyPlace, housing: HousingMarker): string {
 // The server computes no more trips at once.
 const MAX_TRIPS = 20;
 
-export type TripsBatch = { homes: (HousingMarker & { id: string })[]; places: MyPlace[] };
+export type TripsBatch = { homes: HousingMarker[]; places: MyPlace[] };
 
 // The trips that are not known yet, by groups of housings that lack the same ones. They
 // are added to `asked`, so that a failure is only tried again on the next visit.
@@ -67,8 +67,6 @@ export function missingTrips(
   const groups = new Map<string, TripsBatch>();
   for (const housing of housings) {
     const { id } = housing;
-    // Without an id, it is not saved and will be gone.
-    if (!id) continue;
     const missing = distinct.filter((place) => {
       const key = placeKey(place);
       return !(key in housing.placeTrips) && !asked.has(`${id} ${key}`);
@@ -77,7 +75,7 @@ export function missingTrips(
     missing.forEach((place) => asked.add(`${id} ${placeKey(place)}`));
     const name = missing.map(placeKey).join(";");
     const group = groups.get(name) ?? { homes: [], places: missing };
-    group.homes.push({ ...housing, id });
+    group.homes.push(housing);
     groups.set(name, group);
   }
   return [...groups.values()].flatMap((group) => {

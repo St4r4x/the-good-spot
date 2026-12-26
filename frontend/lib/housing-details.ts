@@ -33,11 +33,11 @@ const MAX_URL_LENGTH = 2000;
 const MAX_PRICE = 1_000_000_000;
 const MAX_SURFACE = 100_000;
 
-export function detailsSummary({ price, surface, status }: HousingDetails): string {
+export function detailsSummary({ price, surface }: HousingDetails, isNew: boolean): string {
   return [
-    price !== null && `${price.toLocaleString("fr-FR")} €`,
-    surface !== null && `${surface.toLocaleString("fr-FR")} m²`,
-    status !== null && HOUSING_STATUS_LABELS[status],
+    price !== null && `${price.toLocaleString("fr-FR")}\u00a0€`,
+    surface !== null && `${surface.toLocaleString("fr-FR")}\u00a0m²`,
+    isNew && "Neuf",
   ]
     .filter(Boolean)
     .join(" · ");

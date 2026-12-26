@@ -35,6 +35,7 @@ function renderFor(found: Promise<Found | null>) {
   vi.mocked(schoolsOf).mockReturnValue(found);
   const onShow = vi.fn();
   const housing = {
+    id: "h1",
     lat: 48.8,
     lon: 2.25,
     inZone: true,
@@ -54,7 +55,7 @@ describe("HomeSchools", () => {
     const { onShow, container } = renderFor(Promise.resolve(FOUND));
     fireEvent.click(await screen.findByRole("button", { name: "Lac B" }));
     expect(onShow).toHaveBeenCalledWith(FOUND.elementaire.schools[1]);
-    expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
       "Maternelle",
       "Élémentaire, une de ces 2 écoles",
       "Collège",
@@ -90,12 +91,12 @@ describe("HomeSchools", () => {
     expect(container.textContent).toContain("Secteurs publiés par la ville");
   });
 
-  it("says when it does not load, and nothing where it is not known", async () => {
+  it("says when it does not load, or is not known at the address", async () => {
     renderFor(Promise.reject(new Error("offline")));
     expect((await screen.findByRole("alert")).textContent).toContain("n'ont pas pu être chargées");
     cleanup();
-    const { container } = renderFor(Promise.resolve(null));
-    await vi.waitFor(() => expect(container.innerHTML).toBe(""));
+    renderFor(Promise.resolve(null));
+    expect(await screen.findByText("Les écoles ne sont pas connues à cette adresse.")).toBeTruthy();
   });
 });
 

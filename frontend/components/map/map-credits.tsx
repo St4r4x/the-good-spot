@@ -1,9 +1,9 @@
 import { MAP_SOURCES } from "@/lib/map-sources";
 
-// On mobile, the sheet covers the mention Leaflet adds at the bottom of the map.
+// On mobile, in place of the mention Leaflet adds, which is longer.
 export function MapCredits() {
   return (
-    <p className="pointer-events-auto rounded-tl-md bg-card/80 px-2 py-0.5 text-[11px] text-foreground md:hidden">
+    <p className="pointer-events-auto self-end rounded-tl-md bg-card/80 px-2 py-0.5 text-[11px] text-foreground md:hidden">
       ©{" "}
       {Object.values(MAP_SOURCES).map(({ name, url }, i) => (
         <span key={url}>

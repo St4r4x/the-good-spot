@@ -75,7 +75,7 @@ describe("the PTZ of a new flat", () => {
 
   it("gives the most it can be before the price is known", () => {
     expect(ptz({ price: null })).toMatchObject({ value: "jusqu'à 90 000 €" });
-    expect(ptz({ price: null }).details).toContain("Ajoutez le prix plus bas pour le montant exact.");
+    expect(ptz({ price: null }).details).toContain("Ajoutez le prix du logement pour le montant exact.");
   });
 
   it("changes with the zone", () => {

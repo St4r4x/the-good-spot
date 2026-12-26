@@ -12,7 +12,7 @@ import {
   type HousingSearchRow,
   type WorkplacesRow,
 } from "./sync";
-import type { HousingMarker } from "./housing";
+import type { HousingMarker, NewHousing } from "./housing";
 import { NO_DETAILS } from "./housing-details";
 import type { SavedWorkplaces } from "./sync";
 
@@ -201,7 +201,7 @@ describe("housing updates", () => {
 
 describe("markerToHousingSearchInsert", () => {
   it("maps a HousingMarker to a Postgres insert payload", () => {
-    const marker: HousingMarker = {
+    const marker: NewHousing = {
       lat: 48.85,
       lon: 2.35,
       inZone: true,
