@@ -236,7 +236,7 @@ describe("PurchaseCheck, the aids", () => {
     click("Voir nos aides");
     expect(screen.getByRole("alert").textContent).toBe("Répondez à toutes les questions.");
     pick(/Combien serez-vous/, "2");
-    pick(/propriétaires/, "Jamais, ou il y a plus de 10 ans");
+    pick(/propriétaires/, "Depuis plus de 10 ans, ou jamais propriétaires");
     fireEvent.change(screen.getByLabelText(/revenus fiscaux/), { target: { value: "55 000" } });
     pick(/entreprise privée/, "Oui");
     pick(/logement social/, "Non");
@@ -249,9 +249,22 @@ describe("PurchaseCheck, the aids", () => {
   it("asks recent owners about the exceptions only", async () => {
     await show(420_000, 58);
     click("Trouver nos aides");
-    expect(screen.queryByRole("group", { name: /handicapé/ })).toBeNull();
-    pick(/propriétaires/, "Il y a moins de 2 ans, ou encore aujourd'hui");
-    expect(screen.getByRole("group", { name: /handicapé/ })).toBeTruthy();
+    const exceptions = () => screen.queryByRole("group", { name: /l'un de ces cas/ });
+    pick(/propriétaires/, "Depuis 2 à 10 ans");
+    expect(exceptions()).toBeNull();
+    for (const answer of ["Nous le sommes encore", "Depuis moins de 2 ans"]) {
+      pick(/propriétaires/, answer);
+      expect(exceptions()).toBeTruthy();
+    }
+  });
+
+  it("explains that the year of the purchase does not matter", async () => {
+    await show(420_000, 58);
+    click("Trouver nos aides");
+    const question = screen.getByRole("group", { name: /propriétaires/ });
+    const help = document.getElementById(question.getAttribute("aria-describedby")!)!;
+    expect(help.textContent).toContain("pas l'année de l'achat");
+    expect(help.textContent).toContain("Un logement que vous louez à d'autres ne compte pas.");
   });
 
   it("gives the amounts, then each aid", async () => {

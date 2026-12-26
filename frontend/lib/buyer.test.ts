@@ -45,7 +45,9 @@ describe("the answers", () => {
   it("ask for the exception only to recent owners", () => {
     const form = { ...answersToForm(ANSWERS), isExempt: "yes" };
     expect(parseBuyerForm(form)).toMatchObject({ answers: { isExempt: false } });
-    expect(parseBuyerForm({ ...form, lastOwned: "recently" })).toMatchObject({ answers: { isExempt: true } });
+    for (const lastOwned of ["recently", "still"]) {
+      expect(parseBuyerForm({ ...form, lastOwned })).toMatchObject({ answers: { lastOwned, isExempt: true } });
+    }
     expect(parseBuyerForm({ ...form, lastOwned: "recently", isExempt: "" })).toHaveProperty("error");
   });
 

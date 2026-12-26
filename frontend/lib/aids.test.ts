@@ -91,11 +91,13 @@ describe("the PTZ of a new flat", () => {
 
   it("is not for those who owned their home in the last two years, unless exempt", () => {
     expect(ptz({ answers: { lastOwned: "over_2_years" } }).kind).toBe("here");
-    expect(ptz({ answers: { lastOwned: "recently" } })).toMatchObject({
-      kind: "no",
-      details: "Il faut ne pas avoir été propriétaire du logement où vous habitiez pendant 2 ans.",
-    });
-    expect(ptz({ answers: { lastOwned: "recently", isExempt: true } }).kind).toBe("here");
+    for (const lastOwned of ["recently", "still"] as const) {
+      expect(ptz({ answers: { lastOwned } })).toMatchObject({
+        kind: "no",
+        details: "Il ne faut pas avoir été propriétaire de sa résidence principale ces 2 dernières années.",
+      });
+      expect(ptz({ answers: { lastOwned, isExempt: true } }).kind).toBe("here");
+    }
   });
 });
 
@@ -142,7 +144,7 @@ describe("the other aids", () => {
       aid("Prêt Action Logement", { answers, place: { zone } })!;
     expect(loan({}).details).toContain("À 1 %. Sur 25 ans, 113 € par mois sans l'assurance.");
     expect(loan({ isPrivateEmployee: false }).details).toContain("au moins 10 salariés");
-    expect(loan({ lastOwned: "over_2_years" }).details).toContain("pendant 10 ans");
+    expect(loan({ lastOwned: "over_2_years" }).details).toContain("ces 10 dernières années");
     expect(loan({ income: 66_276 }).kind).toBe("here");
     expect(loan({ income: 66_277 }).details).toBe("Vos revenus dépassent le plafond de 66 276 € pour 2 personnes.");
     // From here, Paris and its neighbours have another ceiling than the rest of the zone.
@@ -172,11 +174,37 @@ describe("the other aids", () => {
     expect(aid("Prêt d'accession sociale", { answers: { income: 73_501 } })?.kind).toBe("no");
   });
 
+  it("adds the PTZ to a shared lease only for those who can have one", () => {
+    const lease = (answers: Partial<BuyerAnswers>) => aid("Bail réel solidaire", { answers })!.details;
+    expect(lease({})).toContain("Cumulable avec le PTZ.");
+    expect(lease({ lastOwned: "still" })).not.toContain("PTZ");
+    expect(lease({ lastOwned: "still", isExempt: true })).toContain("Cumulable avec le PTZ.");
+  });
+
   it("does not promise lower fees to someone who owned their home recently", () => {
     const fees = (answers: Partial<BuyerAnswers>) => aid("Frais de notaire", { isNew: false, answers });
     expect(fees({ lastOwned: "over_2_years" })?.kind).toBe("here");
     expect(fees({ lastOwned: "recently", isExempt: true })?.kind).toBe("no");
     expect(aid("Frais de notaire", { isNew: false, price: null })?.value).toBe("0,5 % du prix");
+  });
+
+  it("lists what is left to those who still own their home", () => {
+    const still = { answers: { lastOwned: "still" } } as const;
+    const kinds = (options: Options) =>
+      Object.groupBy(aids(options), ({ kind }) => kind) as Record<string, { name: string }[]>;
+    const names = (list: { name: string }[]) => list.map(({ name }) => name);
+    expect(names(kinds({ ...still, place: { districtMeters: 100 } }).here)).toEqual([
+      "Transfert de votre PTZ",
+      "TVA à 5,5 %",
+      "Prêt d'accession sociale (PAS)",
+      "Épargne salariale",
+    ]);
+    expect(names(kinds({ ...still, isNew: false }).no)).toEqual([
+      "Frais de notaire réduits",
+      "Prêt à taux zéro (PTZ)",
+      "Prêt Action Logement",
+    ]);
+    expect(aid("Transfert", { answers: { lastOwned: "recently" } })).toBeUndefined();
   });
 
   it("tells social tenants that they can buy theirs", () => {

@@ -1,5 +1,5 @@
 import * as turf from "@turf/turf";
-import type { BuyerAnswers } from "./buyer";
+import { isRecentOwner, type BuyerAnswers } from "./buyer";
 import type { Home } from "./housing";
 import { loadPlacesFile } from "./places";
 import { distanceLabel } from "./pois";
@@ -118,9 +118,10 @@ const tooMuch = (ceiling: number, count: number) =>
   `Vos revenus dépassent le plafond de ${euros(ceiling)} pour ${people(count)}.`;
 
 const notOwnerFor = (years: number) =>
-  `Il faut ne pas avoir été propriétaire du logement où vous habitiez pendant ${years} ans.`;
+  `Il ne faut pas avoir été propriétaire de sa résidence principale ces ${years} dernières années.`;
 
-const canHavePtz = ({ lastOwned, isExempt }: BuyerAnswers) => lastOwned !== "recently" || isExempt;
+const canHavePtz = ({ lastOwned, isExempt }: BuyerAnswers) =>
+  !isRecentOwner(lastOwned) || isExempt;
 
 const ptzZone = (zone: Zone): PtzZone => (zone === "Abis" ? "A" : zone);
 
@@ -220,7 +221,7 @@ function lowerVat({ income, people: count }: BuyerAnswers, { zone, districtMeter
 
 function lowerFees({ lastOwned }: BuyerAnswers, { price }: Housing): Aid {
   const name = "Frais de notaire réduits";
-  if (lastOwned === "recently") return no(name, notOwnerFor(2));
+  if (isRecentOwner(lastOwned)) return no(name, notOwnerFor(2));
   return {
     name,
     kind: "here",
@@ -243,6 +244,14 @@ function socialLoan({ income, people: count }: BuyerAnswers, zone: PtzZone): Aid
   };
 }
 
+const TRANSFER: Aid = {
+  name: "Transfert de votre PTZ",
+  kind: "here",
+  value: "à demander",
+  details:
+    "Si vous remboursez encore un prêt à taux zéro et vendez pour racheter, votre banque peut le reporter sur ce logement.",
+};
+
 const SAVINGS: Aid = {
   name: "Épargne salariale",
   kind: "here",
@@ -250,7 +259,8 @@ const SAVINGS: Aid = {
   details: "Si vous en avez : participation et PEE, sans attendre 5 ans et sans impôt sur le revenu.",
 };
 
-function landLease({ income, people: count }: BuyerAnswers, zone: Zone): Aid {
+function landLease(answers: BuyerAnswers, zone: Zone): Aid {
+  const { income, people: count } = answers;
   const name = "Bail réel solidaire (BRS)";
   const ceiling = ceilingOf(SOCIAL_OWNERSHIP_INCOME[zone], count);
   if (income > ceiling) return no(name, tooMuch(ceiling, count));
@@ -259,7 +269,8 @@ function landLease({ income, people: count }: BuyerAnswers, zone: Zone): Aid {
     kind: "elsewhere",
     value: "ouvert à vous",
     details:
-      "Un logement souvent neuf, vendu moins cher car le terrain est loué. Le prix de revente est encadré. Cumulable avec le PTZ.",
+      "Un logement souvent neuf, vendu moins cher car le terrain est loué. Le prix de revente est encadré." +
+      (canHavePtz(answers) && income <= atMost(PTZ_INCOME[ptzZone(zone)], count) ? " Cumulable avec le PTZ." : ""),
   };
 }
 
@@ -281,6 +292,7 @@ export function aidsFor(answers: BuyerAnswers, housing: Housing, place: AidPlace
   const aids = [
     !housing.isNew && lowerFees(answers, housing),
     ptz(answers, housing, ptzZone(zone)),
+    answers.lastOwned === "still" && TRANSFER,
     actionLogement(answers, housing, zone),
     housing.isNew && lowerVat(answers, place),
     socialLoan(answers, ptzZone(zone)),

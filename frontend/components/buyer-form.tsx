@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import {
   answersToForm,
   incomeYears,
+  isRecentOwner,
   NO_ANSWERS,
   parseBuyerForm,
   type BuyerAnswers,
@@ -20,9 +21,10 @@ const PEOPLE = Array.from({ length: 8 }, (_, i) => ({
   label: i === 7 ? "8 ou +" : String(i + 1),
 }));
 const LAST_OWNED: { value: LastOwned; label: string }[] = [
-  { value: "over_10_years", label: "Jamais, ou il y a plus de 10 ans" },
-  { value: "over_2_years", label: "Il y a 2 à 10 ans" },
-  { value: "recently", label: "Il y a moins de 2 ans, ou encore aujourd'hui" },
+  { value: "still", label: "Nous le sommes encore" },
+  { value: "recently", label: "Depuis moins de 2 ans" },
+  { value: "over_2_years", label: "Depuis 2 à 10 ans" },
+  { value: "over_10_years", label: "Depuis plus de 10 ans, ou jamais propriétaires" },
 ];
 const YES_NO = [
   { value: "yes", label: "Oui" },
@@ -75,16 +77,18 @@ export function BuyerForm({ answers, onSave, onCancel }: BuyerFormProps) {
         {...field("people")}
       />
       <Choice
-        title="Quand avez-vous été propriétaires du logement où vous habitiez ?"
-        help="Si vos réponses diffèrent, choisissez la plus récente."
+        title="Depuis quand n'êtes-vous plus propriétaires de votre résidence principale ?"
+        help="Comptez depuis que vous l'avez vendue ou quittée : pas l'année de l'achat. Un logement que vous louez à d'autres ne compte pas. Si vos réponses diffèrent, choisissez la plus récente."
+        isHelpFirst
         options={LAST_OWNED}
         columns={1}
         {...field("lastOwned")}
       />
-      {form.lastOwned === "recently" && (
+      {isRecentOwner(form.lastOwned) && (
         <Choice
-          title="L'un des futurs occupants est-il handicapé, ou votre logement a-t-il été détruit par une catastrophe ?"
-          help="Carte d'invalidité, pension d'invalidité, AAH ou AEEH ; catastrophe naturelle ou technologique de moins de 2 ans."
+          title="Êtes-vous dans l'un de ces cas ?"
+          help="Vous n'avez que l'usufruit ou la nue-propriété de votre résidence principale ; un futur occupant a une carte mobilité avec la mention invalidité, une invalidité de 2e ou 3e catégorie, l'AAH ou l'AEEH ; une catastrophe l'a rendue inhabitable depuis moins de 2 ans."
+          isHelpFirst
           options={YES_NO}
           {...field("isExempt")}
         />

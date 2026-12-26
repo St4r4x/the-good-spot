@@ -1,18 +1,22 @@
 // What decides which aids to buy a home someone can have.
-export type LastOwned = "over_10_years" | "over_2_years" | "recently";
+export type LastOwned = "still" | "recently" | "over_2_years" | "over_10_years";
 
 export type BuyerAnswers = {
   // In the housing. 8 also stands for more.
   people: number;
-  // When they last owned the home they lived in. The first one is also for never.
+  // When they last owned the home they lived in, whenever they bought it. The last one is also
+  // for never.
   lastOwned: LastOwned;
-  // A disability or a disaster, for which owning a home recently does not matter.
+  // A few cases for which owning a home recently does not matter.
   isExempt: boolean;
   // Their "revenus fiscaux de référence", added up.
   income: number;
   isPrivateEmployee: boolean;
   isSocialTenant: boolean;
 };
+
+// In the last two years: most aids are for the others.
+export const isRecentOwner = (lastOwned: string) => lastOwned === "still" || lastOwned === "recently";
 
 // "none" when the questions were not answered yet.
 export type SavedAnswers = BuyerAnswers | "none" | "error";
@@ -79,7 +83,7 @@ export function answersToForm(answers: BuyerAnswers): BuyerForm {
 const MAX_INCOME = 10_000_000;
 
 export function parseBuyerForm(form: BuyerForm): { answers: BuyerAnswers } | { error: string } {
-  const isRecent = form.lastOwned === "recently";
+  const isRecent = isRecentOwner(form.lastOwned);
   const missing = Object.entries(form).some(
     ([name, value]) => !value.trim() && (name !== "isExempt" || isRecent)
   );

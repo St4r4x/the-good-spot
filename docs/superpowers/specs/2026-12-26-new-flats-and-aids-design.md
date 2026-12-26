@@ -37,8 +37,11 @@ fichiers font 7 à 32 ko par département une fois compressés.
 
 - **Des questions posées une seule fois**, dans la fiche : combien de personnes, depuis quand
   elles ne sont plus propriétaires, leurs revenus fiscaux de référence, une entreprise privée de
-  10 salariés, un logement social. L'exception de handicap ou de catastrophe n'est demandée qu'à
-  ceux qui ont été propriétaires depuis moins de 2 ans.
+  10 salariés, un logement social. Les exceptions (usufruit, invalidité, catastrophe) ne sont
+  demandées qu'à ceux qui ont été propriétaires depuis moins de 2 ans.
+- **La question porte sur la fin, pas sur l'achat.** « J'ai acheté en 2019 » ne dit pas si l'on a
+  droit au prêt à taux zéro : on y a droit si l'on a vendu ou quitté ce logement depuis 2 ans, ou
+  s'il a toujours été loué à d'autres. L'aide est donc placée avant les réponses.
 - **L'année des revenus est calculée** : l'avant-dernière avant le prêt, supposé demandé dans les
   trois mois.
 - **Un montant n'est donné que s'il se calcule** : sans le prix, c'est « jusqu'à ».
@@ -50,6 +53,7 @@ fichiers font 7 à 32 ko par département une fois compressés.
 |---|---|
 | Prêt à taux zéro | pas propriétaire depuis 2 ans, revenus, prix, zone, neuf (ou travaux en B2 et C) |
 | Prêt Action Logement | entreprise privée, pas propriétaire depuis 10 ans, revenus, neuf |
+| Transfert d'un ancien prêt à taux zéro | encore propriétaire |
 | Prêt d'accession sociale | revenus |
 | Frais de notaire réduits | ancien, pas propriétaire depuis 2 ans |
 | TVA à 5,5 % | neuf, revenus, moins de 300 m d'un quartier prioritaire (500 m pour certains) |

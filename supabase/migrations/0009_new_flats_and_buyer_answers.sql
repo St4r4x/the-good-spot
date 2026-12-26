@@ -7,9 +7,10 @@ create table if not exists public.buyer_answers (
     user_id uuid primary key references auth.users (id) on delete cascade,
     -- In the housing. 8 also stands for more.
     people smallint not null check (people between 1 and 8),
-    -- When they last owned the home they lived in.
-    last_owned text not null check (last_owned in ('over_10_years', 'over_2_years', 'recently')),
-    -- A disability or a disaster, for which owning a home recently does not matter.
+    -- When they last owned the home they lived in, whenever they bought it.
+    last_owned text not null
+        check (last_owned in ('still', 'recently', 'over_2_years', 'over_10_years')),
+    -- A few cases for which owning a home recently does not matter.
     is_exempt boolean not null,
     -- Their taxable income, added up, in euros.
     income integer not null check (income between 0 and 10000000),

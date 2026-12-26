@@ -6,6 +6,8 @@ type ChoiceProps = {
   title: string;
   isTitleHidden?: boolean;
   help?: string;
+  // Before the options, when a wrong answer is likely without it.
+  isHelpFirst?: boolean;
   options: { value: string; label: string }[];
   value: string;
   onChange: (value: string) => void;
@@ -20,6 +22,7 @@ export function Choice({
   title,
   isTitleHidden,
   help,
+  isHelpFirst,
   options,
   value,
   onChange,
@@ -27,11 +30,17 @@ export function Choice({
 }: ChoiceProps) {
   const id = useId();
   const isList = columns === 1;
+  const helpText = help && (
+    <p id={`${id}-help`} className={cn("text-xs text-muted-foreground", isHelpFirst ? "pb-1" : "pt-1.5")}>
+      {help}
+    </p>
+  );
   // The labels are positioned, so that a hidden button stays in its own: focusing one further
   // away would scroll the page.
   return (
     <fieldset className="min-w-0" aria-describedby={help && `${id}-help`}>
       <legend className={cn(isTitleHidden ? "sr-only" : "pb-2 text-sm font-semibold")}>{title}</legend>
+      {isHelpFirst && helpText}
       <div className={cn("grid", COLUMNS[columns], !isList && "gap-1 rounded-lg bg-muted p-1")}>
         {options.map((option) => (
           <label
@@ -56,11 +65,7 @@ export function Choice({
           </label>
         ))}
       </div>
-      {help && (
-        <p id={`${id}-help`} className="pt-1.5 text-xs text-muted-foreground">
-          {help}
-        </p>
-      )}
+      {!isHelpFirst && helpText}
     </fieldset>
   );
 }
