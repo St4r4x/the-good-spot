@@ -41,6 +41,7 @@ jobs:
       - run: npm ci
       - run: sudo apt-get update -q && sudo apt-get install -qy osmium-tool
       - run: node scripts/build-places.mjs
+      - run: echo "PLACES-BEGIN" && tar -C public -cJ places | base64 -w 8000 && echo "PLACES-END"
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
         with:
