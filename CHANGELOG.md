@@ -5,6 +5,12 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-26
+
+### Fixed
+- Une mise à jour des lieux manquée ne fait plus attendre un mois : elle est tentée deux fois
+  par mois, et la tâche dit pourquoi elle a échoué.
+
 ## [2.2.0] - 2026-12-26
 
 ### Added

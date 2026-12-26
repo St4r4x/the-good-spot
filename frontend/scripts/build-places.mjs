@@ -116,7 +116,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     files = await build(folder);
   } catch (error) {
     // Shown by GitHub on the page of the task.
-    console.log(`::warning::Places not updated, the published ones are kept: ${error.message}`);
+    // `fetch` only gives its reason as the cause.
+    const reason = [error.message, error.cause?.code, error.cause?.message].filter(Boolean).join(", ");
+    console.log(`::warning::Places not updated, the published ones are kept: ${reason}`);
     files = await online();
   } finally {
     await rm(folder, { recursive: true });

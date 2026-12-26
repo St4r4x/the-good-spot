@@ -18,7 +18,9 @@ garde que les types de lieux du site, et écrit un petit fichier par type dans
 `frontend/public/places/`. Ils sont publiés avec le site. Le navigateur charge celui du
 filtre choisi, une fois, et cherche dedans.
 
-- **Quand** : à chaque publication, et le 2 de chaque mois (`web.yml`).
+- **Quand** : à chaque publication, et les 2 et 16 de chaque mois (`web.yml`). Geofabrik
+  refuse parfois la connexion, en une seconde : 2 fois sur 3 lors de la première mise en
+  ligne. La seconde date rattrape la première.
 - **Si l'extrait manque**, ou si un type est vide : les fichiers déjà en ligne sont gardés,
   avec un avertissement dans la tâche. S'il n'y en a pas, rien n'est publié.
 - **Rien dans le dépôt** : les fichiers changent tous les mois.
