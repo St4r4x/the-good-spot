@@ -34,14 +34,17 @@ _TAG_TO_GROUP: dict[tuple[str, str], str] = {
 }
 
 
-def _build_query(bbox: str) -> str:
+def _build_query(bbox: str, groups: list[str]) -> str:
     lon1, lat1, lon2, lat2 = (float(p) for p in bbox.split(","))
     bbox_clause = f"{lat1},{lon1},{lat2},{lon2}"
     filters = []
-    for key, value in _TAG_TO_GROUP:
-        tag_filter = f'["{key}"="{value}"]' if value else f'["{key}"]'
-        filters.append(f"node{tag_filter}({bbox_clause});")
-        filters.append(f"way{tag_filter}({bbox_clause});")
+    for group in groups:
+        # Large parks and campuses are relations. In public transport, relations
+        # only group stops that are already in the results.
+        elements = "nw" if group == "public_transport" else "nwr"
+        for key, value in OVERPASS_GROUPS[group]:
+            tag_filter = f'["{key}"="{value}"]' if value else f'["{key}"]'
+            filters.append(f"{elements}{tag_filter}({bbox_clause});")
     return f"[out:json][timeout:25];({''.join(filters)});out center;"
 
 
@@ -55,11 +58,13 @@ def _group_for_tags(tags: dict[str, str]) -> str | None:
     return None
 
 
-async def fetch_overpass_pois(client: httpx.AsyncClient, bbox: str) -> list[dict] | None:
+async def fetch_overpass_pois(
+    client: httpx.AsyncClient, bbox: str, groups: list[str]
+) -> list[dict] | None:
     try:
         resp = await client.post(
             OVERPASS_URL,
-            data={"data": _build_query(bbox)},
+            data={"data": _build_query(bbox, groups)},
             timeout=30,
             headers={"User-Agent": "the-good-spot-dev (github.com/St4r4x/the-good-spot)"},
         )

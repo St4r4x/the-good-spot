@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -512,7 +513,7 @@ def test_pois_handles_pre_existing_cached_tiles_without_sport_field(
     # Geoapify/Overpass fetch. No respx routes are registered on purpose:
     # if the implementation regressed and tried a live call anyway, respx
     # would raise on the unmocked request instead of silently succeeding.
-    fake_pool.rows[(235, 4885)] = {
+    fake_pool.rows[(235, 4885, "sport")] = {
         "pois": [
             {"lat": 48.855, "lon": 2.355, "name": "Vieux Gymnase", "group": "sport"}
         ],
@@ -628,9 +629,116 @@ def test_pois_does_not_cache_tiles_when_overpass_fails(
     assert resp.status_code == 200
     body = resp.json()
     assert [poi["name"] for poi in body["pois"]] == ["Pharmacie du Village"]
+    assert body["partial"] is True
     # Overpass failed for this batch — nothing should have been persisted,
     # so the tiles stay misses and get retried live on the next request.
     assert fake_pool.rows == {}
+
+
+@respx.mock
+def test_pois_only_searches_the_requested_groups(client, auth_headers) -> None:
+    geoapify_route = respx.get(PLACES_URL).mock(
+        return_value=httpx.Response(200, json={"features": []})
+    )
+    overpass_route = respx.post(OVERPASS_URL).mock(
+        return_value=httpx.Response(200, json={"elements": []})
+    )
+
+    resp = client.get(
+        "/pois",
+        params={"bbox": "2.35,48.85,2.37,48.87", "groups": "parks,commerce"},
+        headers=auth_headers(),
+    )
+
+    assert resp.json() == {"pois": [], "partial": False}
+    # Geoapify's 500 results are not shared with groups nobody asked for.
+    categories = geoapify_route.calls.last.request.url.params["categories"].split(",")
+    assert set(categories) == {
+        "leisure.park",
+        "leisure.playground",
+        "commercial.supermarket",
+        "commercial.convenience",
+        "commercial.food_and_drink",
+        "commercial.marketplace",
+    }
+    query = parse_qs(overpass_route.calls.last.request.content.decode())["data"][0]
+    assert "supermarket" in query and "playground" in query
+    assert "restaurant" not in query and "public_transport" not in query
+
+
+@respx.mock
+def test_pois_only_fetches_the_group_missing_from_the_cache(
+    client, auth_headers, fake_pool
+) -> None:
+    geoapify_route = respx.get(PLACES_URL).mock(
+        return_value=httpx.Response(200, json={"features": []})
+    )
+    respx.post(OVERPASS_URL).mock(
+        return_value=httpx.Response(200, json={"elements": []})
+    )
+    fake_pool.rows[(235, 4885, "parks")] = {
+        "pois": [{"lat": 48.855, "lon": 2.355, "name": "Square", "group": "parks"}],
+        "fetched_at": datetime.now(timezone.utc),
+    }
+
+    resp = client.get(
+        "/pois",
+        params={"bbox": "2.35,48.85,2.36,48.86", "groups": "parks,health"},
+        headers=auth_headers(),
+    )
+
+    assert [poi["name"] for poi in resp.json()["pois"]] == ["Square"]
+    categories = geoapify_route.calls.last.request.url.params["categories"]
+    assert "healthcare" in categories and "leisure" not in categories
+    assert set(fake_pool.rows) == {(235, 4885, "parks"), (235, 4885, "health")}
+
+
+@respx.mock
+def test_pois_leaves_out_a_place_that_belongs_to_a_group_not_requested(
+    client, auth_headers
+) -> None:
+    # A park that is also a tourist attraction is a park (see POI_GROUPS'
+    # order). Shown under "culture" too, it would be on the map twice once both
+    # groups are loaded one after the other.
+    respx.get(PLACES_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "features": [
+                    {
+                        "properties": {
+                            "name": "Jardin",
+                            "categories": ["leisure.park", "tourism.sights"],
+                        },
+                        "geometry": {"coordinates": [2.355, 48.855]},
+                    }
+                ]
+            },
+        )
+    )
+    respx.post(OVERPASS_URL).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "elements": [
+                    {
+                        "type": "node",
+                        "id": 1,
+                        "lat": 48.855,
+                        "lon": 2.355,
+                        "tags": {"leisure": "park", "tourism": "attraction"},
+                    }
+                ]
+            },
+        )
+    )
+
+    resp = client.get(
+        "/pois",
+        params={"bbox": "2.35,48.85,2.36,48.86", "groups": "culture"},
+        headers=auth_headers(),
+    )
+    assert resp.json()["pois"] == []
 
 
 @respx.mock
@@ -644,7 +752,7 @@ def test_pois_partial_cache_hit_does_not_duplicate_pois_from_cached_tiles(
     # area too (its bounding rect spans all three). Geoapify/Overpass query
     # that rect and legitimately return the POI that physically sits in the
     # cached tile — it must not be added to the response a second time.
-    fake_pool.rows[(236, 4885)] = {
+    fake_pool.rows[(236, 4885, "catering")] = {
         "pois": [
             {"lat": 48.855, "lon": 2.365, "name": "Café Déjà Vu", "group": "catering"}
         ],

@@ -1,4 +1,5 @@
-from seed_idf_pois import split_bbox
+from overpass import OVERPASS_GROUPS
+from seed_idf_pois import by_cache_key, split_bbox
 
 
 def test_split_bbox_3x3_grid_produces_nine_cells() -> None:
@@ -23,3 +24,12 @@ def test_split_bbox_single_cell_returns_original_bbox() -> None:
 def test_split_bbox_2x1_grid_splits_on_longitude_only() -> None:
     cells = split_bbox("0,0,4,2", cols=2, rows=1)
     assert cells == ["0,0,2,2", "2,0,4,2"]
+
+
+def test_by_cache_key_records_the_groups_without_any_poi() -> None:
+    park = {"lat": 48.855, "lon": 2.355, "group": "parks"}
+    result = by_cache_key([park])
+    assert result.pop((235, 4885, "parks")) == [park]
+    assert result == {
+        (235, 4885, group): [] for group in OVERPASS_GROUPS if group != "parks"
+    }

@@ -6,6 +6,9 @@ import asyncpg
 
 TILE_TTL_DAYS = 30
 
+# Tile x, tile y, POI group.
+CacheKey = tuple[int, int, str]
+
 _logger = logging.getLogger(__name__)
 
 
@@ -19,11 +22,14 @@ async def create_pool(database_url: str | None) -> asyncpg.Pool | None:
         return None
 
 
-async def get_cached_tiles(
-    pool: asyncpg.Pool | None, tiles: list[tuple[int, int]]
-) -> dict[tuple[int, int], list[dict] | None]:
-    result: dict[tuple[int, int], list[dict] | None] = {tile: None for tile in tiles}
-    if pool is None or not tiles:
+async def get_cached_pois(
+    pool: asyncpg.Pool | None, tiles: list[tuple[int, int]], groups: list[str]
+) -> dict[CacheKey, list[dict] | None]:
+    """None for what was never searched, as opposed to an empty list."""
+    result: dict[CacheKey, list[dict] | None] = {
+        (*tile, group): None for tile in tiles for group in groups
+    }
+    if pool is None or not result:
         return result
 
     cutoff = datetime.now(timezone.utc) - timedelta(days=TILE_TTL_DAYS)
@@ -33,14 +39,16 @@ async def get_cached_tiles(
         async with pool.acquire() as conn:
             rows = await conn.fetch(
                 """
-                select tile_x, tile_y, pois, fetched_at
-                from poi_cache_tiles
+                select tile_x, tile_y, poi_group, pois, fetched_at
+                from poi_cache
                 where (tile_x, tile_y) in (
                     select * from unnest($1::int[], $2::int[])
                 )
+                and poi_group = any($3::text[])
                 """,
                 tile_xs,
                 tile_ys,
+                groups,
             )
     except (OSError, asyncpg.PostgresError):
         _logger.warning("POI cache read failed, falling back to live fetch")
@@ -53,30 +61,27 @@ async def get_cached_tiles(
         if fetched_at < cutoff:
             continue
         pois = row["pois"]
-        result[(row["tile_x"], row["tile_y"])] = (
+        result[(row["tile_x"], row["tile_y"], row["poi_group"])] = (
             json.loads(pois) if isinstance(pois, str) else pois
         )
     return result
 
 
-async def upsert_tiles(
-    pool: asyncpg.Pool | None, pois_by_tile: dict[tuple[int, int], list[dict]]
+async def upsert_pois(
+    pool: asyncpg.Pool | None, pois_by_key: dict[CacheKey, list[dict]]
 ) -> None:
-    if pool is None or not pois_by_tile:
+    if pool is None or not pois_by_key:
         return
 
     now = datetime.now(timezone.utc)
-    args = [
-        (tile_x, tile_y, json.dumps(pois), now)
-        for (tile_x, tile_y), pois in pois_by_tile.items()
-    ]
+    args = [(*key, json.dumps(pois), now) for key, pois in pois_by_key.items()]
     try:
         async with pool.acquire() as conn:
             await conn.executemany(
                 """
-                insert into poi_cache_tiles (tile_x, tile_y, pois, fetched_at)
-                values ($1, $2, $3, $4)
-                on conflict (tile_x, tile_y)
+                insert into poi_cache (tile_x, tile_y, poi_group, pois, fetched_at)
+                values ($1, $2, $3, $4, $5)
+                on conflict (tile_x, tile_y, poi_group)
                 do update set pois = excluded.pois, fetched_at = excluded.fetched_at
                 """,
                 args,

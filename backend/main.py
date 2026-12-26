@@ -15,7 +15,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.wrappers import Limit
 
 from overpass import fetch_overpass_pois
-from poi_cache import create_pool, get_cached_tiles, upsert_tiles
+from poi_cache import CacheKey, create_pool, get_cached_pois, upsert_pois
 from poi_dedup import dedupe_pois
 from poi_tiles import bbox_to_tiles, tile_for_point, tiles_bbox
 
@@ -376,26 +376,33 @@ async def pois(
     validate_groups(group_list)
 
     requested_tiles = bbox_to_tiles(validated_bbox)
-    cached = await get_cached_tiles(_db_pool, requested_tiles)
-    missing_tiles = [tile for tile, pois_ in cached.items() if pois_ is None]
+    cached = await get_cached_pois(_db_pool, requested_tiles, group_list)
+    missing = [key for key, pois_ in cached.items() if pois_ is None]
 
     all_pois: list[dict] = [poi for pois_ in cached.values() if pois_ for poi in pois_]
 
-    if missing_tiles:
-        fetch_bbox = tiles_bbox(missing_tiles)
-        all_categories = ",".join(cat for cats in POI_GROUPS.values() for cat in cats)
+    partial = False
+
+    if missing:
+        fetch_bbox = tiles_bbox([(x, y) for x, y, _ in missing])
+        # Only what is missing: Geoapify caps the number of results, whatever
+        # the number of categories.
+        missing_groups = list(dict.fromkeys(group for _, _, group in missing))
+        categories = ",".join(
+            cat for group in missing_groups for cat in POI_GROUPS[group]
+        )
 
         async with httpx.AsyncClient(timeout=30) as client:
             geoapify_task = client.get(
                 PLACES_URL,
                 params={
-                    "categories": all_categories,
+                    "categories": categories,
                     "filter": f"rect:{fetch_bbox}",
                     "limit": 500,
                     "apiKey": GEOAPIFY_API_KEY,
                 },
             )
-            overpass_task = fetch_overpass_pois(client, fetch_bbox)
+            overpass_task = fetch_overpass_pois(client, fetch_bbox, missing_groups)
             geoapify_resp, overpass_pois = await asyncio.gather(
                 geoapify_task, overpass_task
             )
@@ -426,28 +433,26 @@ async def pois(
         # whatever Geoapify found, but we must not cache the batch: caching a
         # failure as "0 POIs here" for TILE_TTL_DAYS would hide real POIs for
         # 30 days behind one transient Overpass outage.
-        overpass_ok = overpass_pois is not None
+        partial = overpass_pois is None
         fresh_pois = dedupe_pois(geoapify_pois + (overpass_pois or []))
 
-        pois_by_tile: dict[tuple[int, int], list[dict]] = {
-            tile: [] for tile in missing_tiles
-        }
+        fresh_by_key: dict[CacheKey, list[dict]] = {key: [] for key in missing}
         for poi in fresh_pois:
-            tile = tile_for_point(poi["lat"], poi["lon"])
-            if tile in pois_by_tile:
-                pois_by_tile[tile].append(poi)
-        if overpass_ok:
-            await upsert_tiles(_db_pool, pois_by_tile)
+            key = (*tile_for_point(poi["lat"], poi["lon"]), poi["group"])
+            if key in fresh_by_key:
+                fresh_by_key[key].append(poi)
+        if not partial:
+            await upsert_pois(_db_pool, fresh_by_key)
 
-        # Only the POIs actually bucketed into a missing tile belong in the
+        # Only the POIs actually bucketed into a missing key belong in the
         # response here — fresh_pois itself is drawn from fetch_bbox, which
         # is the bounding rectangle of all missing tiles and can therefore
         # re-cover already-cached tiles too (when misses are non-contiguous).
         # Extending with fresh_pois directly would double-count any POI that
         # falls inside one of those already-cached tiles (once from `cached`,
-        # once here). pois_by_tile has already filtered to just the missing
-        # tiles, so reuse it instead of recomputing anything.
-        all_pois.extend(poi for tile_pois in pois_by_tile.values() for poi in tile_pois)
+        # once here). fresh_by_key has already filtered to just what was
+        # missing, so reuse it instead of recomputing anything.
+        all_pois.extend(poi for pois_ in fresh_by_key.values() for poi in pois_)
 
     bbox_lon1, bbox_lat1, bbox_lon2, bbox_lat2 = (
         float(p) for p in validated_bbox.split(",")
@@ -468,4 +473,4 @@ async def pois(
         and min_lon <= poi["lon"] <= max_lon
         and min_lat <= poi["lat"] <= max_lat
     ]
-    return {"pois": results}
+    return {"pois": results, "partial": partial}

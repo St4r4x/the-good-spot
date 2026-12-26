@@ -1,4 +1,7 @@
-from poi_dedup import dedupe_pois, normalize_name
+import random
+import time
+
+from poi_dedup import _is_duplicate, dedupe_pois, normalize_name
 
 
 def test_normalize_name_strips_accents_and_case() -> None:
@@ -107,3 +110,60 @@ def test_dedupe_never_compares_across_groups() -> None:
     )
     result = dedupe_pois([geoapify_poi, overpass_poi])
     assert len(result) == 2
+
+
+def test_dedupe_replaces_an_overpass_place_by_its_geoapify_twin_in_place() -> None:
+    overpass = _poi(source="overpass", name="Le Petit Café")
+    other = _poi(source="overpass", name="Autre lieu", lat=48.9)
+    geoapify = _poi(source="geoapify", name="Le Petit Cafe")
+    assert dedupe_pois([overpass, other, geoapify]) == [geoapify, other]
+
+
+def test_dedupe_finds_the_same_duplicates_as_comparing_every_pair() -> None:
+    rng = random.Random(3)
+    names = ["Franprix", "Franprix Rivoli", "Monoprix", "Le Square", None]
+    pois = [
+        {
+            "lat": 48.85 + rng.random() * 0.004,
+            "lon": 2.35 + rng.random() * 0.004,
+            "name": rng.choice(names),
+            "group": rng.choice(["commerce", "parks"]),
+            "source": rng.choice(["geoapify", "overpass"]),
+            "osm_id": rng.choice([None, rng.randrange(150)]),
+            "osm_type": rng.choice(["n", "node", "w", "way", None]),
+        }
+        for _ in range(900)
+    ]
+
+    expected: list[dict] = []
+    for poi in pois:
+        twin = next(
+            (i for i, kept in enumerate(expected) if _is_duplicate(kept, poi)), None
+        )
+        if twin is None:
+            expected.append(poi)
+        elif poi["source"] == "geoapify" and expected[twin]["source"] != "geoapify":
+            expected[twin] = poi
+
+    assert len(expected) < 700  # the sample does hold duplicates
+    assert dedupe_pois(pois) == expected
+
+
+def test_dedupe_stays_fast_on_a_large_zone() -> None:
+    # About what a 60 minute zone around Paris holds for restaurants alone.
+    rng = random.Random(4)
+    pois = [
+        {
+            "lat": 48.80 + rng.random() * 0.12,
+            "lon": 2.25 + rng.random() * 0.17,
+            "name": f"Restaurant {i}",
+            "group": "catering",
+            "source": "overpass",
+            "osm_id": i,
+            "osm_type": "node",
+        }
+        for i in range(20_000)
+    ]
+    start = time.perf_counter()
+    assert len(dedupe_pois(pois)) == 20_000
+    assert time.perf_counter() - start < 3
