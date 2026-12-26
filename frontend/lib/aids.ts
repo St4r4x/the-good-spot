@@ -125,11 +125,21 @@ const canHavePtz = ({ lastOwned, isExempt }: BuyerAnswers) =>
 
 const ptzZone = (zone: Zone): PtzZone => (zone === "Abis" ? "A" : zone);
 
-function ptz(answers: BuyerAnswers, { price, isNew }: Housing, zone: PtzZone): Aid {
+// The condition is only for those who borrow, not for all those who will live there:
+// https://www.ecologie.gouv.fr/politiques-publiques/pret-taux-zero-ptz
+const BORROW_ALONE =
+  "Seuls ceux qui empruntent sont concernés : si l'un de vous peut emprunter seul, répondez pour cette personne.";
+
+function ptz(answers: BuyerAnswers, housing: Housing, zone: PtzZone): Aid {
+  const { price, isNew } = housing;
   const name = "Prêt à taux zéro (PTZ)";
   const count = answers.people;
   const ceiling = atMost(PTZ_INCOME[zone], count);
-  if (!canHavePtz(answers)) return no(name, notOwnerFor(2));
+  if (!canHavePtz(answers)) {
+    const couldBorrowAlone =
+      count > 1 && ptz({ ...answers, lastOwned: "over_10_years" }, housing, zone).kind === "here";
+    return no(name, couldBorrowAlone ? `${notOwnerFor(2)} ${BORROW_ALONE}` : notOwnerFor(2));
+  }
   if (answers.income > ceiling) return no(name, tooMuch(ceiling, count));
   if (!isNew && (zone === "A" || zone === "B1")) {
     return no(

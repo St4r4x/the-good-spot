@@ -94,7 +94,9 @@ describe("the PTZ of a new flat", () => {
     for (const lastOwned of ["recently", "still"] as const) {
       expect(ptz({ answers: { lastOwned } })).toMatchObject({
         kind: "no",
-        details: "Il ne faut pas avoir été propriétaire de sa résidence principale ces 2 dernières années.",
+        details: expect.stringContaining(
+          "Il ne faut pas avoir été propriétaire de sa résidence principale ces 2 dernières années."
+        ),
       });
       expect(ptz({ answers: { lastOwned, isExempt: true } }).kind).toBe("here");
     }
@@ -172,6 +174,16 @@ describe("the other aids", () => {
   it("tells when the income is too high for the other homes", () => {
     expect(aid("Bail réel solidaire", { answers: { income: 58_058 } })).toMatchObject({ kind: "no", value: "non" });
     expect(aid("Prêt d'accession sociale", { answers: { income: 73_501 } })?.kind).toBe("no");
+  });
+
+  it("tells a couple that only those who borrow must not be owners", () => {
+    const details = (options: Options) => aid("Prêt à taux zéro", options)!.details;
+    const alone = "si l'un de vous peut emprunter seul, répondez pour cette personne";
+    expect(details({ answers: { lastOwned: "still", people: 2 } })).toContain(alone);
+    expect(details({ answers: { lastOwned: "still", people: 1 } })).not.toContain(alone);
+    // It would not help them.
+    expect(details({ isNew: false, answers: { lastOwned: "still", people: 2 } })).not.toContain(alone);
+    expect(details({ answers: { lastOwned: "still", people: 2, income: 500_000 } })).not.toContain(alone);
   });
 
   it("adds the PTZ to a shared lease only for those who can have one", () => {

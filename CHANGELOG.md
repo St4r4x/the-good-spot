@@ -5,6 +5,13 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.9.1] - 2026-12-26
+
+### Fixed
+- « Nos aides à l'achat » : dans un couple où un seul a été propriétaire récemment, la fiche dit
+  que l'autre peut avoir le prêt à taux zéro en empruntant seul. La condition ne porte que sur
+  ceux qui empruntent.
+
 ## [2.9.0] - 2026-12-26
 
 ### Added
