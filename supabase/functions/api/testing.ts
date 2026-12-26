@@ -42,7 +42,11 @@ export type Call = {
   // deno-lint-ignore no-explicit-any
   body: any;
 };
-type Answer = Response | Error | object | ((call: Call) => Response | Error | object);
+type Answer =
+  | Response
+  | Error
+  | object
+  | ((call: Call) => Response | Error | object | Promise<object>);
 
 const GEOCODED = {
   features: [{
@@ -80,7 +84,7 @@ export async function withServices(
     calls.push(call);
     let answer = answers[call.url] ?? DEFAULTS[call.url];
     if (answer === undefined) throw new Error(`Unexpected call to ${call.url}`);
-    if (typeof answer === "function") answer = answer(call);
+    if (typeof answer === "function") answer = await answer(call);
     if (answer instanceof Error) throw answer;
     return answer instanceof Response ? answer.clone() : Response.json(answer);
   }) as typeof fetch;
