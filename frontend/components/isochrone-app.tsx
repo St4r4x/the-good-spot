@@ -11,6 +11,13 @@ import { SearchSummary } from "@/components/search-summary";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { WorkplaceForm } from "@/components/workplace-form";
+import {
+  answersToRow,
+  rowToAnswers,
+  type BuyerAnswers,
+  type BuyerAnswersRow,
+  type SavedAnswers,
+} from "@/lib/buyer";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPlace, type PoiGroup } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
 import { buildHousingMarker, refreshHousing } from "@/lib/housing";
@@ -108,6 +115,7 @@ export function IsochroneApp() {
   // Null when they could not be loaded.
   const [myPlaces, setMyPlaces] = useState<MyPlace[] | null>(NO_PLACES);
   const [placesError, setPlacesError] = useState<string | null>(null);
+  const [buyerAnswers, setBuyerAnswers] = useState<SavedAnswers>("none");
   const [isPlacesListOpen, setIsPlacesListOpen] = useState(false);
   const [editedPlace, setEditedPlace] = useState<string | null>(null);
   const [placeFocus, setPlaceFocus] = useState<{ id: string; token: number } | null>(null);
@@ -147,7 +155,7 @@ export function IsochroneApp() {
     let cancelled = false;
 
     async function hydrate(userId: string): Promise<void> {
-      const [profile, workplaces, housings, places] = await Promise.all([
+      const [profile, workplaces, housings, places, answers] = await Promise.all([
         supabase!.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
         supabase!.from("workplaces").select("*").eq("user_id", userId).maybeSingle(),
         supabase!
@@ -160,6 +168,7 @@ export function IsochroneApp() {
           .select("*")
           .eq("user_id", userId)
           .order("created_at", { ascending: true }),
+        supabase!.from("buyer_answers").select("*").eq("user_id", userId).maybeSingle(),
       ]);
       if (cancelled) return;
       const access = accountAccess(profile, workplaces);
@@ -190,6 +199,8 @@ export function IsochroneApp() {
       } else {
         setMyPlaces(((places.data ?? []) as MyPlaceRow[]).map(rowToMyPlace));
       }
+      if (answers.error) setBuyerAnswers("error");
+      else setBuyerAnswers(answers.data ? rowToAnswers(answers.data as BuyerAnswersRow) : "none");
       setAccount("ready");
       computeZone(saved, saved);
     }
@@ -386,6 +397,25 @@ export function IsochroneApp() {
       prev.map((h) => (h.id === id ? { ...h, details: saved.details } : h))
     );
     return true;
+  }
+
+  // Shown at once, and taken back when it cannot be saved.
+  async function handleSaveIsNew(id: string, isNew: boolean): Promise<boolean> {
+    const show = (value: boolean) =>
+      setHousingMarkers((prev) => prev.map((h) => (h.id === id ? { ...h, isNew: value } : h)));
+    show(isNew);
+    const isSaved = (await updateHousing(id, { is_new: isNew })) !== null;
+    if (!isSaved) show(!isNew);
+    return isSaved;
+  }
+
+  async function handleSaveAnswers(answers: BuyerAnswers | null): Promise<boolean> {
+    const table = supabase!.from("buyer_answers");
+    const { error } = await (answers
+      ? table.upsert(answersToRow(answers, user!.id))
+      : table.delete().eq("user_id", user!.id));
+    if (!error) setBuyerAnswers(answers ?? "none");
+    return !error;
   }
 
   // Resolves to what went wrong, if anything.
@@ -631,6 +661,8 @@ export function IsochroneApp() {
               testHousing(housingMarkers[index].resolvedAddress, housingMarkers[index])
             }
             onSaveDetails={handleSaveDetails}
+            onSaveIsNew={handleSaveIsNew}
+            buyer={{ answers: buyerAnswers, onSave: handleSaveAnswers }}
             hasZone={hasZone}
             isLoading={isLoadingHousing}
           />

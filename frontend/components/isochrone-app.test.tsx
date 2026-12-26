@@ -17,6 +17,10 @@ const { router, db } = vi.hoisted(() => ({
 
 vi.mock("@/lib/places", () => ({
   placesDate: async () => "2026-12-02",
+  loadPlacesFile: async (name: string) => {
+    if (name !== "zones") throw new Error(`${name}.json: HTTP 404`);
+    return { "92": { "ville sur lac": "A" } };
+  },
   searchPlaces: vi.fn(async () => ({ pois: [], within: null, partial: false })),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -710,6 +714,72 @@ describe("IsochroneApp", () => {
       await openPlaces();
       expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être chargés/);
       expect(screen.queryByRole("button", { name: "Ajouter un lieu" })).toBeNull();
+    });
+  });
+
+  describe("buying a home", () => {
+    const answersRow = {
+      user_id: "u1",
+      people: 2,
+      last_owned: "over_10_years",
+      is_exempt: false,
+      income: 55000,
+      is_private_employee: true,
+      is_social_tenant: false,
+    };
+    // Without a number, no energy label is asked for.
+    const row = { ...housingRow("h1", "Rue du Lac, 92999 Ville-sur-Lac", 2.33), price: 420000, surface: 58 };
+
+    beforeEach(() => {
+      db.responses["housing_searches.select"] = { data: [row], error: null };
+      db.responses["buyer_answers.select"] = { data: answersRow, error: null };
+    });
+
+    it("remembers that a flat is new, unless it could not be saved", async () => {
+      db.responses["housing_searches.update"] = { data: { ...row, is_new: true }, error: null };
+      render(<IsochroneApp />);
+      await openSheet(row.resolved_address);
+      const isNew = () => screen.getByRole<HTMLInputElement>("radio", { name: "Neuf" }).checked;
+      fireEvent.click(screen.getByRole("radio", { name: "Neuf" }));
+      expect(isNew()).toBe(true);
+      await waitFor(() =>
+        expect(updates()).toContainEqual({
+          table: "housing_searches",
+          op: "update",
+          payload: { is_new: true },
+          id: "h1",
+        })
+      );
+      db.responses["housing_searches.update"] = { data: null, error: null };
+      fireEvent.click(screen.getByRole("radio", { name: "Ancien" }));
+      expect((await screen.findByText(/Ce choix n'a pas pu être enregistré/))).toBeTruthy();
+      expect(isNew()).toBe(true);
+    });
+
+    it("saves the answers in the account, then erases them", async () => {
+      render(<IsochroneApp />);
+      await openSheet(row.resolved_address);
+      fireEvent.click(await screen.findByRole("button", { name: "Voir le détail de nos aides" }));
+      fireEvent.click(screen.getByRole("button", { name: "Modifier nos réponses" }));
+      fireEvent.change(screen.getByLabelText(/revenus fiscaux/), { target: { value: "90000" } });
+      fireEvent.click(screen.getByRole("button", { name: "Voir nos aides" }));
+      expect(await screen.findByText("Appartement ancien à 420 000 €, 2 personnes")).toBeTruthy();
+      expect(db.sent.find((r) => r.op === "upsert")).toEqual({
+        table: "buyer_answers",
+        op: "upsert",
+        payload: { ...answersRow, income: 90000 },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Modifier nos réponses" }));
+      fireEvent.click(screen.getByRole("button", { name: "Effacer nos réponses" }));
+      expect(await screen.findByRole("button", { name: "Trouver nos aides" })).toBeTruthy();
+      expect(deletes()).toEqual([{ table: "buyer_answers", op: "delete", id: "u1" }]);
+    });
+
+    it("says when the answers could not be loaded", async () => {
+      db.responses["buyer_answers.select"] = failure;
+      render(<IsochroneApp />);
+      await openSheet(row.resolved_address);
+      expect(await screen.findByText(/Vos réponses n'ont pas pu être chargées/)).toBeTruthy();
     });
   });
 });

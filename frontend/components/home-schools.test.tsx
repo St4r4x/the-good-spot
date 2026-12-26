@@ -43,6 +43,7 @@ function renderFor(found: Promise<Found | null>) {
     timeToWork2Minutes: 20,
     itineraries: [null, null] as [null, null],
     details: NO_DETAILS,
+    isNew: false,
     placeTrips: {},
   };
   return { onShow, ...render(<HomeSchools housing={housing} onShow={onShow} />) };

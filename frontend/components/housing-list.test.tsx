@@ -55,6 +55,7 @@ const housing = (id: string | undefined, details: Partial<HousingDetails> = {}):
   timeToWork2Minutes: 20,
   itineraries: [WALK, WALK],
   details: { ...NO_DETAILS, ...details },
+  isNew: false,
   placeTrips: {},
 });
 
@@ -79,6 +80,8 @@ function renderList(
       onShowPlace={() => {}}
       onRecompute={onRecompute}
       onSaveDetails={onSaveDetails}
+      onSaveIsNew={async () => true}
+      buyer={{ answers: "none", onSave: async () => true }}
       hasZone
       isLoading={false}
       {...others}
@@ -279,6 +282,8 @@ describe("HousingList sorting", () => {
         onShowPlace={() => {}}
         onRecompute={() => {}}
         onSaveDetails={async () => true}
+        onSaveIsNew={async () => true}
+        buyer={{ answers: "none", onSave: async () => true }}
         hasZone
         isLoading={false}
       />

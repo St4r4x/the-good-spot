@@ -1,11 +1,14 @@
 import type { Home } from "./housing";
+import type { HousingDetails } from "./housing-details";
 import { loadPlacesFile } from "./places";
 import { metersBetween } from "./pois";
 import {
+  MARKETS,
   middleOfSquare,
   SIZES,
   squareKey,
   squareOf,
+  type Market,
   type PricesFile,
   type PricesIndex,
   type SquarePrices,
@@ -19,22 +22,23 @@ export type AreaPrices = Pick<PricesIndex, "from" | "until"> & {
   offset: number;
 };
 
-// What flats were sold for around a housing. Null where it is not known: outside of
+// What old or new flats were sold for around a housing. Null where it is not known: outside of
 // Île-de-France, or without a street.
-export async function pricesAround(home: Home): Promise<AreaPrices | null> {
+export async function pricesAround(home: Home, market: Market = "old"): Promise<AreaPrices | null> {
   const department = parseAddress(home.resolvedAddress)?.department;
   if (!department || !DEPARTMENTS.includes(department)) return null;
+  const { prefix, side } = MARKETS[market];
   const [{ from, until }, { trends, squares }] = await Promise.all([
     loadPlacesFile<PricesIndex>("prices"),
-    loadPlacesFile<PricesFile>(`prices-${department}`),
+    loadPlacesFile<PricesFile>(`${prefix}-${department}`),
   ]);
-  const square = squareOf(home.lat, home.lon);
-  const [lat, lon] = middleOfSquare(square);
+  const square = squareOf(home.lat, home.lon, side);
+  const [lat, lon] = middleOfSquare(square, side);
   const [trend, ...sizes] = squares[squareKey(square)] ?? [];
   return {
     from,
     until,
-    trend: trend === undefined ? null : trends[trend],
+    trend: trends[trend] ?? null,
     sizes,
     offset: metersBetween([home.lon, home.lat], [lon, lat]),
   };
@@ -53,16 +57,30 @@ export function neighboursOf({ sizes, offset }: AreaPrices, surface: number): Ne
 
 export const priceByMeter = (price: number, surface: number) => Math.round(price / surface / 10) * 10;
 
-// Nothing is for sale at this price in Île-de-France.
-export const isRent = (byMeter: number) => byMeter < 500;
+// Nothing is for sale at this price by m² in Île-de-France.
+export const isRent = ({ price, surface }: Pick<HousingDetails, "price" | "surface">) =>
+  price !== null && surface !== null && priceByMeter(price, surface) < 500;
 
 // Closer, two flats have the same price.
 const SAME_PERCENT = 3;
 
-function label(byMeter: number, middle: number): string {
+export const SALES_LABELS: Record<Market, string> = {
+  old: "ventes voisines",
+  new: "ventes neuves voisines",
+};
+
+function label(byMeter: number, middle: number, market: Market): string {
   const percent = Math.round((byMeter / middle - 1) * 100);
-  if (Math.abs(percent) < SAME_PERCENT) return "Au prix des ventes voisines";
-  return `${Math.abs(percent)}\u00a0% ${percent > 0 ? "au-dessus" : "en dessous"} des ventes voisines`;
+  const sales = `des ${SALES_LABELS[market]}`;
+  if (Math.abs(percent) < SAME_PERCENT) return `Au prix ${sales}`;
+  return `${Math.abs(percent)}\u00a0% ${percent > 0 ? "au-dessus" : "en dessous"} ${sales}`;
+}
+
+// For what new and old flats of the same size are sold for in the same place.
+export function newPriceLabel(ofNew: number, old: number): string {
+  const percent = Math.round((ofNew / old - 1) * 100);
+  if (Math.abs(percent) < SAME_PERCENT) return "Le neuf est ici au même prix.";
+  return `Le neuf coûte ici ${Math.abs(percent)}\u00a0% de ${percent > 0 ? "plus" : "moins"}.`;
 }
 
 // Where each price is on a line from 0 to 100, with the middle of the sales at 50.
@@ -72,11 +90,16 @@ export function pricePositions({ low, middle, high }: Neighbours, byMeter = midd
   return { low: positionOf(low), middle: 50, high: positionOf(high), home: positionOf(byMeter) };
 }
 
-export function comparePrice(price: number, surface: number, neighbours: Neighbours) {
+export function comparePrice(
+  price: number,
+  surface: number,
+  neighbours: Neighbours,
+  market: Market = "old"
+) {
   const byMeter = priceByMeter(price, surface);
   return {
     byMeter,
-    label: label(byMeter, neighbours.middle),
+    label: label(byMeter, neighbours.middle, market),
     positions: pricePositions(neighbours, byMeter),
   };
 }

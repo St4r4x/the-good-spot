@@ -5,6 +5,17 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-26
+
+### Added
+- Une fiche dit si l'appartement est ancien ou neuf. Un appartement neuf est comparé à 30 ventes
+  neuves voisines, puis au prix de l'ancien à côté.
+- « Nos aides à l'achat » : quelques questions, posées une seule fois, donnent pour chaque
+  logement d'Île-de-France le prêt à taux zéro et ses mensualités, le prêt Action Logement, le
+  prêt d'accession sociale, les frais de notaire réduits, la TVA à 5,5 % et le bail réel
+  solidaire, avec la raison de chaque refus. Les réponses sont dans le compte et peuvent être
+  effacées.
+
 ## [2.8.0] - 2026-12-26
 
 ### Added

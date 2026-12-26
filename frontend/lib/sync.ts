@@ -66,6 +66,8 @@ export type HousingSearchRow = {
   trip2?: Itinerary | null;
   // Null, or absent before migration 0008: nothing computed yet.
   place_trips?: PlaceTrips | null;
+  // Absent before migration 0009.
+  is_new?: boolean;
 };
 
 export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
@@ -174,6 +176,7 @@ export function housingSearchRowToMarker(
       listingUrl: row.listing_url ? parseListingUrl(row.listing_url) : null,
       notes: row.notes ?? null,
     },
+    isNew: row.is_new ?? false,
     placeTrips: row.place_trips ?? {},
     ...(outdated && { timesOutdated: true }),
   };

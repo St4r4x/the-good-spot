@@ -36,8 +36,11 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    classe, résultats, cantine, contact.
 8. Vois si un appartement à vendre est au bon prix : avec son prix et sa surface, la fiche
    le compare aux ventes voisines (en Île-de-France), et retrouve les étiquettes énergie
-   connues à son adresse. Un repère, pas une estimation : l'étage, l'état ou une terrasse n'y
-   sont pas comptés.
+   connues à son adresse. Un appartement neuf est comparé au neuf, avec le prix de l'ancien à
+   côté. Un repère, pas une estimation : l'étage, l'état ou une terrasse n'y sont pas comptés.
+9. Trouve vos aides à l'achat : quelques questions, posées une seule fois, donnent pour chaque
+   logement le prêt à taux zéro et ses mensualités, le prêt Action Logement, les frais de
+   notaire réduits, la TVA à 5,5 % ou le bail réel solidaire, et la raison de chaque refus.
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail, l'historique des logements testés et les lieux ajoutés sont
@@ -79,7 +82,15 @@ Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
 - **Prix des appartements d'Île-de-France** :
   [demandes de valeurs foncières géolocalisées](https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees/)
   de la DGFiP et d'Etalab (Licence Ouverte), mises à jour en avril et en octobre. L'application
-  publie des prix par carré de 200 m, jamais une vente.
+  publie des prix par carré de 200 m (400 m pour le neuf), jamais une vente.
+- **Aides à l'achat** : les règles sont écrites dans `frontend/lib/aids.ts`, avec leurs sources
+  et leur date. **À vérifier chaque mois de janvier**, quand la plupart des plafonds changent.
+  La [zone de chaque commune](https://www.data.gouv.fr/datasets/liste-des-communes-selon-le-zonage-abc/)
+  (ministère du Logement) et les
+  [quartiers prioritaires](https://data.iledefrance.fr/explore/dataset/qp-politiquedelaville-shp/)
+  (Région Île-de-France), en Licence Ouverte, sont publiés avec l'application. Le calcul est
+  fait dans le navigateur ; les réponses, dont les revenus, sont dans le compte de la personne,
+  qui peut les effacer.
 - **Étiquettes énergie** : [ADEME](https://data.ademe.fr/datasets/dpe03existant) (Licence
   Ouverte). Ouvrir une fiche envoie l'adresse du logement à l'IGN, qui en donne le numéro, puis
   ce numéro à l'ADEME.
@@ -248,7 +259,8 @@ savoir si vous inspectez ce compte dans Supabase.
 Code sous [licence MIT](LICENSE). Les données ont leurs propres licences : ©
 les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL),
 [Île-de-France Mobilités](https://data.iledefrance-mobilites.fr) et
-[IGN](https://geoservices.ign.fr), DGFiP et ADEME (Licence Ouverte 2.0),
+[IGN](https://geoservices.ign.fr), DGFiP, ADEME, ministère du Logement et Région
+Île-de-France (Licence Ouverte 2.0),
 [Overture Maps Foundation](https://overturemaps.org)
 ([CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/)), et les
 [sources de Transitous](https://transitous.org/sources/), qui n'admettent pas
