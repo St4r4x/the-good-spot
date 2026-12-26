@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
 import main
+import transitous
 from main import app, limiter
 
 _PRIVATE_KEY = ec.generate_private_key(ec.SECP256R1())
@@ -30,6 +31,11 @@ class _FakeJwkClient:
 @pytest.fixture(autouse=True)
 def _fake_jwk_client(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(main, "_jwk_client", _FakeJwkClient())
+
+
+@pytest.fixture(autouse=True)
+def _fresh_transitous() -> None:
+    transitous.reset()
 
 
 @pytest.fixture
