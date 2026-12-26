@@ -60,7 +60,8 @@ Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
   - marche et voiture : [IGN, Géoplateforme](https://geoservices.ign.fr/services-geoplateforme-itineraire).
 - **Lieux d'Île-de-France** : un extrait mensuel d'OpenStreetMap, préparé par
   [Geofabrik](https://download.geofabrik.de/europe/france/ile-de-france.html), publié avec
-  l'application et lu par le navigateur.
+  l'application et lu par le navigateur. [Overture Maps](https://overturemaps.org) y ajoute
+  les padels, salles de sport et piscines qui manquent.
 - **Adresses, vélo et lieux des autres régions** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.
@@ -223,6 +224,9 @@ savoir si vous inspectez ce compte dans Supabase.
 Code sous [licence MIT](LICENSE). Les données ont leurs propres licences : ©
 les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL),
 [Île-de-France Mobilités](https://data.iledefrance-mobilites.fr) et
-[IGN](https://geoservices.ign.fr) (Licence Ouverte 2.0), et les
+[IGN](https://geoservices.ign.fr) (Licence Ouverte 2.0),
+[Overture Maps Foundation](https://overturemaps.org)
+([CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/)), et les
 [sources de Transitous](https://transitous.org/sources/), qui n'admettent pas
-d'usage commercial du service.
+d'usage commercial du service. Les fichiers de lieux publiés avec le site mélangent
+OpenStreetMap et Overture Maps : ils sont sous ODbL.

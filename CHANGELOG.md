@@ -5,6 +5,17 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-26
+
+### Added
+- Plus de padels, de salles de sport et de piscines en Île-de-France : environ 20 clubs de
+  padel, 270 salles de sport et 25 piscines qui manquaient dans OpenStreetMap viennent
+  d'Overture Maps. Seuls les lieux ouverts et sûrs sont gardés, une seule fois chacun.
+
+### Changed
+- Si une des deux sources ne répond pas le jour de la mise à jour, les lieux déjà en ligne sont
+  gardés, avec un avertissement dans la tâche.
+
 ## [2.3.0] - 2026-12-26
 
 ### Added
