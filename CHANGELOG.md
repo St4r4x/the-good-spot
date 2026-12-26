@@ -30,6 +30,8 @@ versionnage [semver](https://semver.org/lang/fr/).
 - De grands parcs (relations OpenStreetMap) pouvaient manquer sur la carte.
 - Recherche des doublons beaucoup plus rapide sur les grandes zones.
 - Mention des sources de la carte cachée par le panneau sur mobile.
+- Fiche d'un logement ou d'un lieu cachée par les filtres en haut de la carte.
+- Page plus large que l'écran sur mobile.
 
 ## [1.9.0] - 2026-12-25
 

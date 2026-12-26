@@ -96,16 +96,27 @@ function housingPopupHtml(
   );
 }
 
-function fitVisible(map: L.Map, bounds: L.LatLngBounds, maxZoom?: number): void {
-  const panel = document.querySelector("[data-map-panel]");
-  const padding = visiblePadding(
+function currentPadding(map: L.Map): ReturnType<typeof visiblePadding> {
+  return visiblePadding(
     map.getContainer().getBoundingClientRect(),
-    panel?.getBoundingClientRect() ?? null,
+    document.querySelector("[data-map-panel]")?.getBoundingClientRect() ?? null,
     document.querySelector("[data-map-top]")?.getBoundingClientRect() ?? null
   );
+}
+
+function fitVisible(map: L.Map, bounds: L.LatLngBounds, maxZoom?: number): void {
   // Leaflet ignores a new view while it animates another, and the zone can come
   // right after the saved housings.
-  map.fitBounds(bounds, { ...padding, maxZoom, animate: false });
+  map.fitBounds(bounds, { ...currentPadding(map), maxZoom, animate: false });
+}
+
+// Leaflet moves the map so that a popup fits in it, but does not know about the
+// filters and the panel on top.
+function keepPopupVisible({ target: map, popup }: L.PopupEvent): void {
+  const { paddingTopLeft, paddingBottomRight } = currentPadding(map);
+  popup.options.autoPanPaddingTopLeft = paddingTopLeft;
+  popup.options.autoPanPaddingBottomRight = paddingBottomRight;
+  popup.update();
 }
 
 export function IsochroneMap({
@@ -137,6 +148,7 @@ export function IsochroneMap({
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: attributionHtml(MAP_SOURCES.osm),
     }).addTo(map);
+    map.on("popupopen", keepPopupVisible);
     mapRef.current = map;
 
     return () => {

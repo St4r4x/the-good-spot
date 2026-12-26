@@ -46,7 +46,9 @@ function Chip({
 }
 
 // Lies over the map: a single scrolling row on mobile, wrapped on desktop.
-const ROW = "pointer-events-auto flex gap-2 overflow-x-auto px-3 md:pointer-events-none md:flex-wrap md:overflow-visible md:px-0";
+// `relative` keeps the visually hidden text of its chips inside, instead of
+// widening the page.
+const ROW = "pointer-events-auto relative flex gap-2 overflow-x-auto px-3 md:pointer-events-none md:flex-wrap md:overflow-visible md:px-0";
 
 export function PoiFilters({
   selected,
