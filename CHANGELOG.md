@@ -9,8 +9,10 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ### Fixed
 - « Nos aides à l'achat » : dans un couple où un seul a été propriétaire récemment, la fiche dit
-  que l'autre peut avoir le prêt à taux zéro en empruntant seul. La condition ne porte que sur
-  ceux qui empruntent.
+  que l'autre peut avoir le prêt à taux zéro en empruntant seul, et les frais de notaire réduits
+  pour sa part en indivision.
+- Les exceptions (usufruit, invalidité, catastrophe) valent aussi pour les frais de notaire
+  réduits.
 
 ## [2.9.0] - 2026-12-26
 

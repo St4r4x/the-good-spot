@@ -196,7 +196,11 @@ describe("the other aids", () => {
   it("does not promise lower fees to someone who owned their home recently", () => {
     const fees = (answers: Partial<BuyerAnswers>) => aid("Frais de notaire", { isNew: false, answers });
     expect(fees({ lastOwned: "over_2_years" })?.kind).toBe("here");
-    expect(fees({ lastOwned: "recently", isExempt: true })?.kind).toBe("no");
+    expect(fees({ lastOwned: "recently" })?.kind).toBe("no");
+    expect(fees({ lastOwned: "recently", isExempt: true })?.kind).toBe("here");
+    const share = "En indivision, celui qui remplit cette condition en profite pour sa part.";
+    expect(fees({ lastOwned: "still", people: 2 })?.details).toContain(share);
+    expect(fees({ lastOwned: "still", people: 1 })?.details).not.toContain(share);
     expect(aid("Frais de notaire", { isNew: false, price: null })?.value).toBe("0,5 % du prix");
   });
 
