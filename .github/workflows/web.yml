@@ -40,12 +40,30 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: sudo apt-get update -q && sudo apt-get install -qy osmium-tool
-      - run: node scripts/build-places.mjs
-      - run: echo "PLACES-BEGIN" && tar -C public -cJ places | base64 -w 8000 && echo "PLACES-END"
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: frontend/out
+      - run: |
+          curl -sfLo /tmp/a.pbf https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf
+          osmium tags-filter --no-progress -R -o /tmp/b.pbf /tmp/a.pbf 'nwr/name=*iscine*,*autique*,*quatique*,*adel*,*addle*' 'nwr/sport=*swimming*,*padel*,*paddle*' nwr/leisure=swimming_pool,water_park,swimming_area nwr/amenity=public_bath
+          cat > /tmp/s.py <<'PY'
+          import sys,re,collections
+          K=('leisure','sport','access','amenity','building','tourism','highway','public_transport','shop','natural','landuse','fee','indoor','location')
+          c={k:collections.Counter() for k in ('pool','padel')}; ex=collections.defaultdict(list); un=collections.Counter()
+          for l in sys.stdin:
+            p=l.split(' ')
+            t=next((x[1:] for x in p if x[:1]=='T'),'').strip()
+            d=dict(x.split('=',1) for x in t.split(',') if '=' in x)
+            n=re.sub('%([0-9a-fA-F]+)%',lambda m:chr(int(m.group(1),16)),d.get('name',''))
+            kind='padel' if re.search('padel|paddle',n+d.get('sport',''),re.I) else 'pool' if re.search('piscine|nautique|aquatique',n,re.I) or 'swimming' in d.get('sport','') or d.get('amenity')=='public_bath' else None
+            if kind:
+              s=' '.join(k+'='+re.sub('%([0-9a-fA-F]+)%',lambda m:chr(int(m.group(1),16)),d[k]) for k in K if k in d); s=p[0][0]+' '+s
+              c[kind][s]+=1
+              if n and len(ex[kind+s])<4: ex[kind+s].append(n)
+            elif d.get('leisure')=='swimming_pool': un[('named' if n else 'unnamed', d.get('access'))]+=1
+          for k in c:
+            print('KIND',k,sum(c[k].values()))
+            for s,m in c[k].most_common(60): print('ROW',m,s,'|',ex[k+s])
+          print('ROW other pools',un.most_common(14))
+          PY
+          osmium cat --no-progress -f opl /tmp/b.pbf | python3 /tmp/s.py
 
   deploy:
     if: github.ref == 'refs/heads/main'
