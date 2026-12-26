@@ -2,6 +2,7 @@ import type { HousingMarker } from "./housing";
 import { parseListingUrl, type HousingDetails } from "./housing-details";
 import type { PoiGroup, TravelMode } from "./api";
 import type { Itinerary } from "./itinerary";
+import { knownGroups } from "./pois";
 
 export const DEFAULT_ARRIVAL = "09:00";
 
@@ -120,7 +121,7 @@ export function savedToWorkplacesUpsert(
 }
 
 export function workplacesRowToDefaultPoiGroups(row: WorkplacesRow): PoiGroup[] {
-  return row.default_poi_groups as PoiGroup[];
+  return knownGroups(row.default_poi_groups);
 }
 
 // Travel times depend on the addresses, the modes and, for public transport, the

@@ -15,7 +15,15 @@ import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/ge
 import { buildHousingMarker, refreshHousing } from "@/lib/housing";
 import type { HousingDetails } from "@/lib/housing-details";
 import { peopleOf } from "@/lib/people";
-import { CLOSE_UP_ZOOM, nearestPoi, shownPoiGroups, sportsInZone } from "@/lib/pois";
+import {
+  CLOSE_UP_ZOOM,
+  filterBySport,
+  knownGroups,
+  nearestPlaces,
+  searchArea,
+  shownPoiGroups,
+  sportsInZone,
+} from "@/lib/pois";
 import { accountAccess } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -79,7 +87,12 @@ export function IsochroneApp() {
   const [focus, setFocus] = useState<{ index: number; token: number } | null>(null);
   const [poiGroups, setPoiGroups] = useState<PoiGroup[]>([]);
   const [isCloseUp, setIsCloseUp] = useState(false);
-  const { pois, error: poiError } = usePois(intersection, shownPoiGroups(poiGroups, isCloseUp));
+  const {
+    pois,
+    around,
+    complete,
+    error: poiError,
+  } = usePois(intersection, shownPoiGroups(poiGroups, isCloseUp));
   const [selectedSports, setSelectedSports] = useState<string[]>([]);
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [account, setAccount] = useState<"loading" | "ready" | "error">("loading");
@@ -352,13 +365,13 @@ export function IsochroneApp() {
     return true;
   }
 
-  const nearestSchools = useMemo(
-    () =>
-      housingMarkers.map((h) =>
-        poiGroups.includes("education") ? nearestPoi([h.lon, h.lat], pois, "education") : null
-      ),
-    [housingMarkers, pois, poiGroups]
-  );
+  const nearest = useMemo(() => {
+    if (!intersection) return housingMarkers.map(() => []);
+    const area = searchArea(intersection);
+    const places = filterBySport(around, selectedSports);
+    const groups = knownGroups(poiGroups.filter((group) => complete.includes(group)));
+    return housingMarkers.map((h) => nearestPlaces([h.lon, h.lat], places, groups, area));
+  }, [housingMarkers, intersection, around, selectedSports, poiGroups, complete]);
 
   const people = useMemo(() => peopleOf(search ?? {}), [search]);
   const settings = useMemo(() => search && travelSettings(search), [search]);
@@ -376,7 +389,7 @@ export function IsochroneApp() {
         focus={focus}
         pois={pois}
         selectedSports={selectedSports}
-        nearestSchools={nearestSchools}
+        nearest={nearest}
         people={people}
         limits={limits}
         onZoom={handleZoom}
@@ -495,7 +508,7 @@ export function IsochroneApp() {
           )}
           <HousingList
             items={housingMarkers}
-            nearestSchools={nearestSchools}
+            nearest={nearest}
             people={people}
             limits={limits}
             open={isListOpen}

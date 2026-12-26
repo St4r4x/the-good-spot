@@ -22,6 +22,9 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
 4. Suis tes recherches : chaque logement testé a une fiche facultative (statut,
    loyer ou prix, surface, lien de l'annonce, notes), et la liste se trie par
    trajet total, écart entre les deux trajets ou prix.
+5. Choisis les lieux qui comptent (école, parc, marché, épicerie, padel, sport…) :
+   ils s'affichent sur la carte, et chaque logement testé indique le plus proche de
+   chaque type, à vol d'oiseau.
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail et l'historique des logements testés sont synchronisés
@@ -141,10 +144,14 @@ mettre à jour si le positionnement ou le style visuel changent.
   → géocode l'adresse candidate, retourne la durée du meilleur trajet vers chacun
   des deux points (`time_to_work1_minutes`) et son détail (`trip_to_work1` :
   moyen, heures, lignes ; `null` si seule la durée est connue).
-- `GET /pois?bbox=lon1,lat1,lon2,lat2&groups=education,sport,commerce,health,parks,catering,public_transport,culture`
+- `GET /pois?bbox=lon1,lat1,lon2,lat2&groups=school,parks,market`
   → retourne les points d'intérêt dans le rectangle englobant, fusionnés
   depuis Geoapify et Overpass (OpenStreetMap) et dédupliqués, groupés par
-  catégorie (`name` peut être `null`). Seuls les groupes demandés sont cherchés.
+  catégorie (`name` peut être `null`). Seuls les groupes demandés sont cherchés, et un
+  lieu est renvoyé une fois par groupe auquel il appartient. Groupes : `school`,
+  `childcare`, `playground`, `parks`, `market`, `grocery`, `supermarket`, `bakery`,
+  `food_shop`, `padel`, `gym`, `pool`, `sport`, `health`, `catering`, `public_transport`,
+  `culture` (définis dans `supabase/functions/api/groups.ts`).
   `partial: true` quand Overpass n'a pas répondu : la liste est alors incomplète.
   Résultats gardés 30 jours dans la table `poi_cache`, par tuile (~1 km) et par
   groupe : la limite par compte ne compte que les recherches nouvelles.

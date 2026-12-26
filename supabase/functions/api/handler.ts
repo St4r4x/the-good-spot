@@ -1,9 +1,9 @@
 import { userIdOf } from "./auth.ts";
 import { countCalculation } from "./database.ts";
-import type { PoiGroup } from "./dedupe.ts";
 import { geocode } from "./geoapify.ts";
+import { GROUPS, type PoiGroup } from "./groups.ts";
 import { HttpError, type Point } from "./http.ts";
-import { POI_GROUPS, searchPlaces } from "./pois.ts";
+import { searchPlaces } from "./pois.ts";
 import { type Bbox, tilesIn } from "./tiles.ts";
 import { bestTravel, fetchZone, TRAVEL_MODES, type TravelMode } from "./travel.ts";
 
@@ -108,7 +108,7 @@ async function pois(params: URLSearchParams, userId: string): Promise<Result> {
     throw new HttpError(400, "bbox doit contenir 4 valeurs : lon1,lat1,lon2,lat2");
   }
   const groups = [...new Set(textOf(params, "groups").split(","))] as PoiGroup[];
-  const unknown = groups.filter((group) => !Object.hasOwn(POI_GROUPS, group));
+  const unknown = groups.filter((group) => !Object.hasOwn(GROUPS, group));
   if (unknown.length) throw new HttpError(400, `groups inconnu(s) : ${unknown.join(", ")}`);
   const { x1, y1, x2, y2 } = tilesIn(bbox as Bbox);
   if ((x2 - x1 + 1) * (y2 - y1 + 1) * groups.length > MAX_SEARCHES) {

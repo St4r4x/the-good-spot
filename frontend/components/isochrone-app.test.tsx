@@ -225,11 +225,59 @@ describe("IsochroneApp", () => {
 
   it("remembers the places picked on the map", async () => {
     render(<IsochroneApp />);
-    fireEvent.click(await screen.findByRole("button", { name: "Parcs & nature" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Parc" }));
     await waitFor(() =>
       expect(updates()).toEqual([
         { table: "workplaces", op: "update", id: "u1", payload: { default_poi_groups: ["parks"] } },
       ])
+    );
+  });
+
+  it("tells how far the chosen places are from each housing, even past the zone", async () => {
+    const workplaces = db.responses["workplaces.select"] as { data: object };
+    db.responses["workplaces.select"] = {
+      data: { ...workplaces.data, default_poi_groups: ["school", "padel"] },
+      error: null,
+    };
+    const answerZone = vi.mocked(fetch).getMockImplementation()!;
+    // The zone stops at 48.89.
+    const school = { lat: 48.8909, lon: 2.33, name: "Jules Ferry", group: "school", sport: null };
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      String(url).includes("/api/pois")
+        ? ({ ok: true, json: async () => ({ pois: [school], partial: false }) } as Response)
+        : answerZone(url, init)
+    );
+    db.responses["housing_searches.select"] = {
+      data: [{ ...housingRow("h1", "Logement A", 2.33), lat: 48.8891 }, housingRow("h2", "Logement B", 3)],
+      error: null,
+    };
+    render(<IsochroneApp />);
+    const near = await screen.findByText("École à 200 m");
+    const item = near.closest("li li")!.parentElement!.closest("li")!;
+    expect(item.textContent).toContain("Logement A");
+    expect(item.textContent).toContain("Padel à plus de 2 km");
+    expect(calls("/api/pois").map((c) => c.groups)).toEqual(["school,padel"]);
+    // Too far from the zone to know.
+    expect(screen.getByText("Logement B").closest("li")!.textContent).not.toContain("École");
+
+    await openSheet("Logement A");
+    expect(item.textContent).toContain("École à 200 m : Jules Ferry");
+  });
+
+  it("lists every type of place, by theme", async () => {
+    render(<IsochroneApp />);
+    const opener = await screen.findByRole("button", { name: /^Lieux/ });
+    expect(screen.queryByRole("button", { name: "Crèche" })).toBeNull();
+    fireEvent.click(opener);
+    expect(opener.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Crèche" }));
+    fireEvent.keyDown(screen.getByRole("group", { name: "Enfants" }), { key: "Escape" });
+    expect(opener.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(opener);
+    // In use, so it stays in sight.
+    expect(screen.getByRole("button", { name: "Crèche" }).getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() =>
+      expect(updates().at(-1)?.payload).toEqual({ default_poi_groups: ["childcare"] })
     );
   });
 

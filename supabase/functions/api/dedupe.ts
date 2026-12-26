@@ -1,14 +1,6 @@
-// The same place often comes from both Geoapify and OpenStreetMap.
-export type PoiGroup =
-  | "education"
-  | "sport"
-  | "commerce"
-  | "health"
-  | "parks"
-  | "catering"
-  | "public_transport"
-  | "culture";
+import type { PoiGroup } from "./groups.ts";
 
+// The same place often comes from both Geoapify and OpenStreetMap.
 export type Place = {
   lat: number;
   lon: number;
@@ -72,8 +64,7 @@ export function isDuplicate(a: Place, b: Place): boolean {
   return metresBetween(a, b) < MAX_METRES && similarity(a.name, b.name) >= MIN_SIMILARITY;
 }
 
-// Positions of the kept places that a new one could duplicate. It only narrows the
-// search, so positions left behind by a replaced place are harmless.
+// Positions of the kept places that a new one could duplicate.
 class Index {
   #positions = new Map<string, number[]>();
 
@@ -112,18 +103,14 @@ class Index {
     `${place.group}/${isWithoutId}/${x}/${y}`;
 }
 
+// Of two duplicates, the first one is kept.
 export function dedupe(places: Place[]): Place[] {
   const kept: Place[] = [];
   const index = new Index();
   for (const place of places) {
-    const twin = index.candidates(place).find((i) => isDuplicate(kept[i], place));
-    if (twin === undefined) {
-      index.add(kept.length, place);
-      kept.push(place);
-    } else if (place.source === "geoapify" && kept[twin].source !== "geoapify") {
-      index.add(twin, place);
-      kept[twin] = place;
-    }
+    if (index.candidates(place).some((i) => isDuplicate(kept[i], place))) continue;
+    index.add(kept.length, place);
+    kept.push(place);
   }
   return kept;
 }

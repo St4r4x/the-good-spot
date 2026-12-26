@@ -51,18 +51,17 @@ Deno.test("duplicates: close, with a similar name, in the same group", () => {
   assertEquals(dedupe([place(), twin]), [place()]);
   for (
     const other of [{ lat: 48.9 }, { name: "Boulangerie Martin" }, { name: null }, {
-      group: "commerce",
+      group: "grocery",
     }]
   ) {
     assertEquals(dedupe([place(), { ...twin, ...other } as Place]).length, 2);
   }
 });
 
-Deno.test("duplicates: Geoapify's place is kept, where the first one was", () => {
+Deno.test("duplicates: the first one is kept", () => {
   const overpass = place({ source: "overpass", name: "Le Petit Café" });
   const other = place({ source: "overpass", name: "Autre lieu", lat: 48.9 });
-  const geoapify = place({ name: "Le Petit Cafe" });
-  assertEquals(dedupe([overpass, other, geoapify]), [geoapify, other]);
+  assertEquals(dedupe([overpass, other, place({ name: "Le Petit Cafe" })]), [overpass, other]);
 });
 
 Deno.test("duplicates: the same ones as when comparing every pair, but fast", () => {
@@ -74,18 +73,14 @@ Deno.test("duplicates: the same ones as when comparing every pair, but fast", ()
       lat: 48.85 + random() * 0.004,
       lon: 2.35 + random() * 0.004,
       name: pick(["Franprix", "Franprix Rivoli", "Monoprix", "Le Square", null]),
-      group: pick(["commerce", "parks"]),
+      group: pick(["grocery", "parks"]),
       source: pick(["geoapify", "overpass"]),
       osm_id: pick([null, Math.floor(random() * 150)]),
       osm_type: pick(["n", "node", "w", "way", null]),
     }));
   const expected: Place[] = [];
   for (const one of places) {
-    const twin = expected.findIndex((kept) => isDuplicate(kept, one));
-    if (twin < 0) expected.push(one);
-    else if (one.source === "geoapify" && expected[twin].source !== "geoapify") {
-      expected[twin] = one;
-    }
+    if (!expected.some((kept) => isDuplicate(kept, one))) expected.push(one);
   }
   assert(expected.length < 700);
   assertEquals(dedupe(places), expected);
@@ -123,13 +118,18 @@ Deno.test("pois: both sources without duplicates, only what is asked, then kept"
     },
     [URLS.overpass]: {
       elements: [
-        { type: "way", id: 7, center: { lat: 48.851, lon: 2.351 }, tags: { leisure: "park" } },
+        {
+          type: "way",
+          id: 7,
+          center: { lat: 48.8511, lon: 2.3511 },
+          tags: { leisure: "park", name: "Square A" },
+        },
         {
           type: "node",
           id: 8,
           lat: 48.855,
           lon: 2.365,
-          tags: { leisure: "playground", name: "Jeux" },
+          tags: { leisure: "park", name: "Square B" },
         },
         { type: "relation", id: 9, tags: { leisure: "park" } },
         { type: "node", id: 10, lat: 48.855, lon: 2.365 },
@@ -140,9 +140,9 @@ Deno.test("pois: both sources without duplicates, only what is asked, then kept"
     const { body, headers } = await get("pois", { bbox: BBOX, groups: "parks,sport" });
     assertEquals(body.partial, false);
     assertEquals(body.pois, [
-      { lat: 48.851, lon: 2.351, name: "Square A", group: "parks", sport: null },
+      { lat: 48.8511, lon: 2.3511, name: "Square A", group: "parks", sport: null },
       { lat: 48.852, lon: 2.352, name: "Stade", group: "sport", sport: "tennis" },
-      { lat: 48.855, lon: 2.365, name: "Jeux", group: "parks", sport: null },
+      { lat: 48.855, lon: 2.365, name: "Square B", group: "parks", sport: null },
     ]);
     assertEquals(headers.get("cache-control"), "private, max-age=86400");
     const { categories, filter, limit } = calls(URLS.places)[0].params;
@@ -168,7 +168,7 @@ Deno.test("pois: the query to OpenStreetMap", async () => {
     const query = new URLSearchParams(calls(URLS.overpass)[0].body).get("data")!;
     assertStringIncludes(query, 'nwr["leisure"="park"](48.85,2.35,48.86,2.37);');
     // Relations only group stops that are already there.
-    assertStringIncludes(query, 'nw["public_transport"](48.85,2.35,48.86,2.37);');
+    assertStringIncludes(query, 'nw["public_transport"="platform"](48.85,2.35,48.86,2.37);');
     assertFalse(query.includes("amenity"));
   });
 });
@@ -230,6 +230,105 @@ Deno.test("pois: says when OpenStreetMap is missing, and does not keep that answ
       assertEquals(headers.get("cache-control"), "no-store");
     });
   }
+});
+
+Deno.test("pois: OpenStreetMap is enough when Geoapify fails, and both failing is an error", async () => {
+  const [square] = [{ type: "node", id: 1, lat: 48.851, lon: 2.351, tags: { leisure: "park" } }];
+  const answers = {
+    [URLS.places]: () => new Response("", { status: 400 }),
+    [URLS.overpass]: { elements: [square] },
+  };
+  await withServices(answers, async ({ calls }) => {
+    const { body } = await get("pois", { bbox: BBOX, groups: "parks" });
+    assertEquals([body.partial, body.pois.length], [false, 1]);
+    assertEquals(calls(URLS.writeCache).length, 1);
+  });
+  const outage = { ...answers, [URLS.overpass]: () => new Response("", { status: 504 }) };
+  await withServices(outage, async () => {
+    assertEquals((await get("pois", { bbox: BBOX, groups: "parks" })).status, 502);
+  });
+});
+
+// Names of what is found for `groups`, by group, when OpenStreetMap holds these tags.
+async function found(groups: string, places: object[]) {
+  const elements = places.map((tags, id) => ({ type: "node", id, lat: 48.851, lon: 2.351, tags }));
+  const names: Record<string, string[]> = {};
+  await withServices({ ...NOTHING, [URLS.overpass]: { elements } }, async () => {
+    const { body } = await get("pois", { bbox: BBOX, groups });
+    for (const { group, name } of body.pois) (names[group] ??= []).push(name);
+  });
+  return names;
+}
+
+Deno.test("groups: a crèche is not a school, whatever the tag", async () => {
+  const places = [
+    { amenity: "school", name: "Jules Ferry" },
+    { amenity: "kindergarten", name: "École maternelle Prévert" },
+    { amenity: "kindergarten", name: "Les Lilas", "school:FR": "maternelle" },
+    { amenity: "kindergarten", name: "Crèche des Petits" },
+    { amenity: "childcare", name: "Halte-garderie" },
+  ];
+  assertEquals(await found("school,childcare", places), {
+    school: ["Jules Ferry", "École maternelle Prévert", "Les Lilas"],
+    childcare: ["Crèche des Petits", "Halte-garderie"],
+  });
+});
+
+Deno.test("groups: a place in several groups is found in each", async () => {
+  const places = [
+    { leisure: "sports_centre", name: "Centre", sport: "swimming; padel" },
+    { leisure: "pitch", name: "Stade", sport: "paddle_tennis" },
+    { leisure: "fitness_centre", name: "Salle" },
+  ];
+  assertEquals(await found("sport,padel,pool,gym", places), {
+    sport: ["Centre", "Stade"],
+    padel: ["Centre"],
+    pool: ["Centre"],
+    gym: ["Salle"],
+  });
+  // Only what was asked.
+  assertEquals(await found("pool", places), { pool: ["Centre"] });
+});
+
+Deno.test("groups: what residents keep for themselves is left out", async () => {
+  const places = [
+    { leisure: "pitch", name: "Tennis de la résidence", access: "private" },
+    { leisure: "swimming_pool", name: "Piscine de la résidence", access: "private" },
+    { leisure: "swimming_pool", name: "Piscine municipale", access: "yes" },
+    { leisure: "garden", name: "Jardin des Plantes" },
+    { leisure: "garden" },
+    { leisure: "garden", name: "Résidence du Parc", "garden:type": "residential" },
+  ];
+  assertEquals(await found("sport,pool,parks", places), {
+    pool: ["Piscine municipale"],
+    parks: ["Jardin des Plantes"],
+  });
+});
+
+Deno.test("groups: the queries for padel, pools and shops", async () => {
+  await withServices(NOTHING, async ({ calls }) => {
+    await get("pois", { bbox: BBOX, groups: "padel,pool" });
+    const query = new URLSearchParams(calls(URLS.overpass)[0].body).get("data")!;
+    assertStringIncludes(query, 'nwr["leisure"]["sport"~"(^|;) *padel *(;|$)"](48.85,2.35');
+    assertStringIncludes(
+      query,
+      '["leisure"="swimming_pool"]["access"~"^(yes|public|permissive)$"]',
+    );
+    // Geoapify cannot tell them apart from other sports.
+    assertEquals(calls(URLS.places), []);
+
+    await get("pois", { bbox: BBOX, groups: "market,bakery,food_shop" });
+    const { categories } = calls(URLS.places)[0].params;
+    assertStringIncludes(categories, "commercial.marketplace,commercial.food_and_drink.bakery,");
+  });
+});
+
+Deno.test("groups: pages opened before 2.1.0 still get an answer", async () => {
+  const places = [{ amenity: "school", name: "École" }, { shop: "convenience", name: "Épicerie" }];
+  assertEquals(await found("education,commerce", places), {
+    education: ["École"],
+    commerce: ["Épicerie"],
+  });
 });
 
 Deno.test("pois: works without its cache", async () => {

@@ -67,7 +67,7 @@ function renderList(
       limits={[30, 30]}
       open
       onOpenChange={() => {}}
-      nearestSchools={items.map(() => null)}
+      nearest={items.map(() => [])}
       onRemove={() => {}}
       onFocus={() => {}}
       onRecompute={onRecompute}
@@ -215,7 +215,7 @@ describe("HousingList sorting", () => {
         limits={[30, 30]}
         open
         onOpenChange={() => {}}
-        nearestSchools={[null, null, null]}
+        nearest={[[], [], []]}
         onRemove={onRemove}
         onFocus={onFocus}
         onRecompute={() => {}}

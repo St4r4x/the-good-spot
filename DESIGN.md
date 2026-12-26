@@ -117,10 +117,12 @@ de fausses ombres décoratives.
 - **Sources :** toujours visibles sur la carte ; sur mobile, juste au-dessus du panneau.
 
 ### POI Markers
+- **Filtres :** « Lieux » ouvre la liste complète par thème ; à côté, les six types principaux et ceux qui sont choisis.
+- **Le plus proche :** sous chaque logement, icône, type et distance à vol d'oiseau. Les noms n'apparaissent que dans la fiche ouverte. Une distance incertaine n'est pas affichée.
 - **Échelle:** sans filtre choisi, commerces et parcs seulement, à partir du zoom 15.
 - **Neutral Style:** fond carte inchangé, bordure légère (Border Mist), icône `muted-foreground` — jamais de couleur fonctionnelle spécifique par groupe.
 - **Clustering:** cercle encre, texte blanc ; remplace les couleurs par défaut de leaflet.markercluster.
-- **Visual Hierarchy:** distinction entre groupes POI (éducation, sport, santé, etc.) par icône uniquement, pas par couleur — la carte porte ses couleurs fonctionnelles de personnes et de zone.
+- **Visual Hierarchy:** distinction entre groupes POI (école, sport, santé, etc.) par icône uniquement, pas par couleur — la carte porte ses couleurs fonctionnelles de personnes et de zone.
 
 ### Logo
 - **Style:** marque "pins + maison + itinéraire pointillé" en trait
