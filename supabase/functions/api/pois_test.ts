@@ -181,6 +181,8 @@ Deno.test("groups: padel and pools, however they are described", () => {
     "sport",
   ]);
   assertEquals(groupsOf({ sport: "padel", building: "yes" }), ["padel"]);
+  // In one word, as a chain of clubs writes it.
+  assertEquals(groupsOf({ leisure: "sports_centre", name: "4PADEL" }), ["padel", "sport"]);
   assertEquals(groupsOf({ leisure: "water_park", name: "Espace nautique" }), ["pool"]);
   assertEquals(groupsOf({ sport: "swimming", building: "yes" }), ["pool"]);
   assertEquals(groupsOf({ leisure: "sports_centre", name: "Piscine municipale" }), [
