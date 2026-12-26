@@ -1,6 +1,7 @@
 "use client";
 
 import type { Poi, PoiGroup } from "@/lib/api";
+import { placesDate } from "@/lib/places";
 import {
   POI_GROUP_ICONS,
   POI_GROUP_LABELS,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/pois";
 import { cn } from "@/lib/utils";
 import { SlidersHorizontal, X } from "lucide-react";
-import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 type PoiFiltersProps = {
   selected: PoiGroup[];
@@ -60,10 +61,15 @@ export function PoiFilters({
 }: PoiFiltersProps) {
   const listId = useId();
   const [isListOpen, setIsListOpen] = useState(false);
+  const [date, setDate] = useState<string | null>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const toggled = <T,>(list: T[], item: T) =>
     list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
   const sportChips = selected.includes("sport") ? sportsInZone(pois) : [];
+
+  useEffect(() => {
+    if (isListOpen) placesDate().then(setDate);
+  }, [isListOpen]);
 
   function closeList() {
     setIsListOpen(false);
@@ -134,6 +140,12 @@ export function PoiFilters({
               <div className="flex flex-wrap gap-2">{groups.map(groupChip)}</div>
             </div>
           ))}
+          {date && (
+            <p className="text-xs text-muted-foreground">
+              Lieux d&apos;Île-de-France relevés sur OpenStreetMap le{" "}
+              {new Date(date).toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "UTC" })}.
+            </p>
+          )}
         </div>
       )}
       {sportChips.length > 0 && (

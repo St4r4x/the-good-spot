@@ -2,8 +2,8 @@
 type Tags = Record<string, string | undefined>;
 
 type Group = {
-  // In OpenStreetMap: a key, its value (any, when left out) and more filters for the query.
-  tags: [key: string, value?: string, filters?: string][];
+  // In OpenStreetMap: a key and its value (any, when left out).
+  tags: [key: string, value?: string][];
   // In Geoapify. None when its categories cannot tell this group apart.
   categories: string[];
   // Places that match the above, but are something else.
@@ -11,7 +11,22 @@ type Group = {
 };
 
 const sportsOf = ({ sport = "" }: Tags) => sport.split(";").map((name) => name.trim());
-const forSport = (name: string) => `["sport"~"(^|;) *${name} *(;|$)"]`;
+
+// Paddle tennis is another sport, which is not played here: contributors mean padel.
+const isPadel = (tags: Tags) =>
+  !tags.shop &&
+  (sportsOf(tags).some((sport) => ["padel", "paddle_tennis"].includes(sport)) ||
+    /\bpadel/i.test(tags.name ?? ""));
+
+function isPool(tags: Tags): boolean {
+  // One basin. Most of those that do not say who can enter are in someone's garden.
+  if (tags.leisure === "swimming_pool") {
+    return ["yes", "public", "permissive"].includes(tags.access ?? "");
+  }
+  return !tags.shop &&
+    (tags.leisure === "water_park" || sportsOf(tags).includes("swimming") ||
+      tags.leisure === "sports_centre" && /piscine/i.test(tags.name ?? ""));
+}
 
 // Contributors use amenity=kindergarten for a crèche as well as for an école maternelle.
 const isMaternelle = (tags: Tags) =>
@@ -48,12 +63,16 @@ const TABLE = {
   },
   playground: { tags: [["leisure", "playground"]], categories: ["leisure.playground"] },
   parks: {
-    tags: [["leisure", "park"], ["leisure", "garden", '["name"]']],
+    tags: [["leisure", "park"], ["leisure", "garden"]],
     categories: ["leisure.park"],
     unless: isPrivateGarden,
   },
   market: { tags: [["amenity", "marketplace"]], categories: ["commercial.marketplace"] },
-  grocery: { tags: [["shop", "convenience"]], categories: ["commercial.convenience"] },
+  grocery: {
+    tags: [["shop", "convenience"]],
+    categories: ["commercial.convenience"],
+    unless: (tags) => tags.amenity === "fuel",
+  },
   supermarket: { tags: [["shop", "supermarket"]], categories: ["commercial.supermarket"] },
   bakery: { tags: [["shop", "bakery"]], categories: ["commercial.food_and_drink.bakery"] },
   food_shop: {
@@ -67,9 +86,9 @@ const TABLE = {
     categories: FOOD_SHOP_CATEGORIES,
   },
   padel: {
-    tags: [["leisure", undefined, forSport("padel")]],
+    tags: [["leisure"], ["sport"]],
     categories: [],
-    unless: (tags) => !sportsOf(tags).includes("padel"),
+    unless: (tags) => !isPadel(tags),
   },
   gym: {
     tags: [["leisure", "fitness_centre"]],
@@ -78,17 +97,13 @@ const TABLE = {
     unless: (tags) => tags.leisure === "fitness_station",
   },
   pool: {
-    tags: [
-      ["leisure", "sports_centre", forSport("swimming")],
-      // Most of these are in someone's garden.
-      ["leisure", "swimming_pool", '["access"~"^(yes|public|permissive)$"]'],
-    ],
+    tags: [["leisure"], ["sport"]],
     categories: [],
-    unless: (tags) => tags.leisure === "sports_centre" && !sportsOf(tags).includes("swimming"),
+    unless: (tags) => !isPool(tags),
   },
   // Every sport, padel and swimming included.
   sport: {
-    tags: [["leisure", "pitch"], ["leisure", "sports_centre"]],
+    tags: [["leisure", "pitch"], ["leisure", "sports_centre"], ["leisure", "sports_hall"]],
     categories: SPORT_CATEGORIES,
   },
   health: {
@@ -126,6 +141,7 @@ const TABLE = {
 
 export type PoiGroup = keyof typeof TABLE;
 export const GROUPS: Record<PoiGroup, Group> = TABLE;
+export const OLD_GROUPS: PoiGroup[] = ["education", "commerce"];
 
 const isOf = (group: PoiGroup, tags: Tags) =>
   !["private", "no"].includes(tags.access ?? "") && !GROUPS[group].unless?.(tags);

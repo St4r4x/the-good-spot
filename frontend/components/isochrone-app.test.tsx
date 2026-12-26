@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IsochroneApp } from "./isochrone-app";
+import { searchPlaces } from "@/lib/places";
+import type { Outline } from "@/lib/pois";
 
 type Result = { data?: unknown; error: { message: string } | null };
 
@@ -13,6 +15,10 @@ const { router, db } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@/lib/places", () => ({
+  placesDate: async () => "2026-12-02",
+  searchPlaces: vi.fn(async () => ({ pois: [], within: null, partial: false })),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 
@@ -239,14 +245,11 @@ describe("IsochroneApp", () => {
       data: { ...workplaces.data, default_poi_groups: ["school", "padel"] },
       error: null,
     };
-    const answerZone = vi.mocked(fetch).getMockImplementation()!;
     // The zone stops at 48.89.
-    const school = { lat: 48.8909, lon: 2.33, name: "Jules Ferry", group: "school", sport: null };
-    vi.mocked(fetch).mockImplementation(async (url, init) =>
-      String(url).includes("/api/pois")
-        ? ({ ok: true, json: async () => ({ pois: [school], partial: false }) } as Response)
-        : answerZone(url, init)
-    );
+    // The first housing is 4 km from there, the second one is outside.
+    const within: Outline = [[2.27, 48.8], [2.5, 48.8], [2.5, 49], [2.27, 49], [2.27, 48.8]];
+    const school = { lat: 48.8909, lon: 2.33, name: "Jules Ferry", group: "school", sport: null } as const;
+    vi.mocked(searchPlaces).mockClear().mockResolvedValueOnce({ pois: [school], within, partial: false });
     db.responses["housing_searches.select"] = {
       data: [{ ...housingRow("h1", "Logement A", 2.33), lat: 48.8891 }, housingRow("h2", "Logement B", 3)],
       error: null,
@@ -255,9 +258,8 @@ describe("IsochroneApp", () => {
     const near = await screen.findByText("École à 200 m");
     const item = near.closest("li li")!.parentElement!.closest("li")!;
     expect(item.textContent).toContain("Logement A");
-    expect(item.textContent).toContain("Padel à plus de 2 km");
-    expect(calls("/api/pois").map((c) => c.groups)).toEqual(["school,padel"]);
-    // Too far from the zone to know.
+    expect(item.textContent).toContain("Padel à plus de 4 km");
+    expect(vi.mocked(searchPlaces).mock.calls.map(([, groups]) => groups)).toEqual([["school", "padel"]]);
     expect(screen.getByText("Logement B").closest("li")!.textContent).not.toContain("École");
 
     await openSheet("Logement A");
@@ -270,6 +272,7 @@ describe("IsochroneApp", () => {
     expect(screen.queryByRole("button", { name: "Crèche" })).toBeNull();
     fireEvent.click(opener);
     expect(opener.getAttribute("aria-expanded")).toBe("true");
+    expect(await screen.findByText(/relevés sur OpenStreetMap le 2 décembre 2026/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Crèche" }));
     fireEvent.keyDown(screen.getByRole("group", { name: "Enfants" }), { key: "Escape" });
     expect(opener.getAttribute("aria-expanded")).toBe("false");

@@ -55,7 +55,10 @@ Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
     aux projets open source et non commerciaux, 720 requêtes par jour au plus sans
     leur accord (l'app s'arrête à 700) ;
   - marche et voiture : [IGN, Géoplateforme](https://geoservices.ign.fr/services-geoplateforme-itineraire).
-- **Adresses, lieux et vélo** : [Geoapify](https://www.geoapify.com/) — plan gratuit
+- **Lieux d'Île-de-France** : un extrait mensuel d'OpenStreetMap, préparé par
+  [Geofabrik](https://download.geofabrik.de/europe/france/ile-de-france.html), publié avec
+  l'application et lu par le navigateur.
+- **Adresses, vélo et lieux des autres régions** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.
 
@@ -96,9 +99,20 @@ d'Île-de-France Mobilités (sans clé). À relancer à l'ouverture d'une ligne 
 cd frontend && node scripts/build-transit.mjs
 ```
 
+Les lieux d'Île-de-France sont dans `frontend/public/places/`, hors du dépôt. Sans eux, l'app
+demande les lieux à Geoapify, qui n'en donne qu'une partie. Pour les avoir en développement,
+avec [osmium-tool](https://osmcode.org/osmium-tool/) installé :
+
+```bash
+cd frontend && node scripts/build-places.mjs
+```
+
 ## Mettre en ligne
 
-- **L'application** : `.github/workflows/web.yml` la publie à chaque fusion dans `main`.
+- **L'application** : `.github/workflows/web.yml` la publie à chaque fusion dans `main`, et
+  le 2 de chaque mois pour mettre à jour les lieux. Si leur source ne répond pas, ceux qui
+  sont en ligne sont gardés, et la tâche affiche un avertissement. GitHub suspend cette tâche
+  mensuelle après 60 jours sans activité dans le dépôt.
 - **La base et la fonction** : à la main, avant de fusionner ce qui en dépend. Passer
   la nouvelle migration dans l'éditeur SQL de Supabase, puis
   `supabase functions deploy api`.
@@ -113,7 +127,8 @@ Réglages à faire une seule fois :
    `https://st4r4x.github.io/the-good-spot/**` et `http://localhost:3000/**`. Sans cela,
    Google et les emails ne ramènent pas à l'app.
 4. Pour la connexion Google : des identifiants OAuth (Google Cloud Console), à mettre
-   dans Authentication → Providers → Google.
+   dans Authentication → Providers → Google. Côté Google, l'adresse à ajouter aux « URI de
+   redirection autorisés » est `https://wgfcywjykimvxkwpgdob.supabase.co/auth/v1/callback`.
 
 ## Structure
 
@@ -121,7 +136,7 @@ Réglages à faire une seule fois :
 .
 ├── frontend/           l'application (Next.js) : formulaires, carte, comptes
 ├── supabase/
-│   ├── functions/api/  les calculs : /zone et /housing (Transitous, IGN, Geoapify), /pois (Geoapify et Overpass)
+│   ├── functions/api/  les calculs : /zone et /housing (Transitous, IGN, Geoapify), /pois (Geoapify)
 │   └── migrations/     le schéma de la base, dans l'ordre
 ├── PRODUCT.md          contexte produit (register, users, brand personality)
 ├── DESIGN.md           système de design (couleurs, typo, composants)
@@ -145,15 +160,15 @@ mettre à jour si le positionnement ou le style visuel changent.
   des deux points (`time_to_work1_minutes`) et son détail (`trip_to_work1` :
   moyen, heures, lignes ; `null` si seule la durée est connue).
 - `GET /pois?bbox=lon1,lat1,lon2,lat2&groups=school,parks,market`
-  → retourne les points d'intérêt dans le rectangle englobant, fusionnés
-  depuis Geoapify et Overpass (OpenStreetMap) et dédupliqués, groupés par
-  catégorie (`name` peut être `null`). Seuls les groupes demandés sont cherchés, et un
+  → retourne les points d'intérêt de Geoapify dans le rectangle englobant (`name` peut
+  être `null`). L'app ne s'en sert que hors d'Île-de-France. Seuls les groupes demandés sont cherchés, et un
   lieu est renvoyé une fois par groupe auquel il appartient. Groupes : `school`,
   `childcare`, `playground`, `parks`, `market`, `grocery`, `supermarket`, `bakery`,
   `food_shop`, `padel`, `gym`, `pool`, `sport`, `health`, `catering`, `public_transport`,
   `culture` (définis dans `supabase/functions/api/groups.ts`).
-  `partial: true` quand Overpass n'a pas répondu : la liste est alors incomplète.
-  Résultats gardés 30 jours dans la table `poi_cache`, par tuile (~1 km) et par
+  `partial: true` quand la liste est incomplète : plus de 500 lieux, ou un groupe que
+  Geoapify ne connaît pas (`padel`, `pool`).
+  Résultats complets gardés 30 jours dans la table `poi_cache`, par tuile (~1 km) et par
   groupe : la limite par compte ne compte que les recherches nouvelles.
 - `/zone`, `/housing`, `/pois` exigent un JWT Supabase valide en en-tête
   `Authorization: Bearer <token>` (401 sinon), et sont limités à 200 requêtes

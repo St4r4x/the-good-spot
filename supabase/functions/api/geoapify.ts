@@ -79,11 +79,13 @@ export async function fetchSeconds(home: Point, work: Point, mode: string): Prom
   return features.length ? features[0].properties.time : null;
 }
 
+export const MAX_PLACES = 500;
+
 export async function fetchPlaces(
   categories: string[],
   bbox: number[],
   // deno-lint-ignore no-explicit-any
 ): Promise<any[]> {
-  const params = { categories: categories.join(), filter: `rect:${bbox}`, limit: 500 };
+  const params = { categories: categories.join(), filter: `rect:${bbox}`, limit: MAX_PLACES };
   return (await getJson("/v2/places", params)).features;
 }

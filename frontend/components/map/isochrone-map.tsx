@@ -54,6 +54,8 @@ const DEFAULT_CENTER: [number, number] = [48.8566, 2.3522];
 // One icon per group, shared by its markers: a zone can hold thousands of them.
 const poiIcons = new Map<PoiGroup, L.DivIcon>();
 
+const POIS_AT_ONCE = 1000;
+
 function poiDivIcon(group: PoiGroup): L.DivIcon {
   const existing = poiIcons.get(group);
   if (existing) return existing;
@@ -292,15 +294,26 @@ export function IsochroneMap({
     const filtered = distinctPlaces(filterBySport(pois, selectedSports));
     if (filtered.length === 0) return;
 
-    const cluster = L.markerClusterGroup();
-    filtered.forEach((poi) => {
-      const type = poi.name ? `<br>${escapeHtml(sportLabel(poi))}` : "";
-      L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) })
-        .bindPopup(`<strong>${escapeHtml(poiLabel(poi))}</strong>${type}`)
-        .addTo(cluster);
-    });
-    cluster.addTo(map);
+    const cluster = L.markerClusterGroup().addTo(map);
     poiClusterRef.current = cluster;
+    // A large zone has tens of thousands of restaurants or stops: all at once, the page
+    // would stop answering.
+    let next = 0;
+    let timer: number;
+    function addSome() {
+      const some = filtered.slice(next, (next += POIS_AT_ONCE));
+      cluster.addLayers(
+        some.map((poi) => {
+          const type = poi.name ? `<br>${escapeHtml(sportLabel(poi))}` : "";
+          return L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) }).bindPopup(
+            `<strong>${escapeHtml(poiLabel(poi))}</strong>${type}`
+          );
+        })
+      );
+      if (next < filtered.length) timer = window.setTimeout(addSome);
+    }
+    addSome();
+    return () => window.clearTimeout(timer);
   }, [pois, selectedSports]);
 
   return <div ref={containerRef} className="absolute inset-0 isolate" />;

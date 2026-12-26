@@ -1,10 +1,15 @@
 import { countCalculation, readPlaces, writePlaces } from "./database.ts";
-import { dedupe, type Place } from "./dedupe.ts";
-import * as geoapify from "./geoapify.ts";
+import { fetchPlaces, MAX_PLACES } from "./geoapify.ts";
 import { GROUPS, groupsOfCategories, type PoiGroup } from "./groups.ts";
-import { HttpError } from "./http.ts";
-import * as overpass from "./overpass.ts";
 import { type Bbox, bboxOf, type Tile, tileOf, tilesIn } from "./tiles.ts";
+
+export type Place = {
+  lat: number;
+  lon: number;
+  name: string | null;
+  group: PoiGroup;
+  sport: string | null;
+};
 
 // deno-lint-ignore no-explicit-any
 function placesOf({ geometry, properties }: any, groups: PoiGroup[]): Place[] {
@@ -12,35 +17,15 @@ function placesOf({ geometry, properties }: any, groups: PoiGroup[]): Place[] {
   const raw = properties.datasource?.raw ?? {};
   const name = properties.name ?? null;
   const tags = { ...raw, name: name ?? undefined };
-  return groupsOfCategories(properties.categories ?? [], tags, groups).map((group) => ({
-    lat,
-    lon,
-    name,
-    group,
-    source: "geoapify",
-    osm_id: raw.osm_id ?? null,
-    osm_type: raw.osm_type ?? null,
-    sport: raw.sport ?? null,
-  }));
-}
-
-// A complement to OpenStreetMap, limited to 500 results: its failure only matters when
-// OpenStreetMap does not answer either.
-async function searchGeoapify(groups: PoiGroup[], bbox: Bbox): Promise<Place[] | HttpError> {
-  const categories = [...new Set(groups.flatMap((group) => GROUPS[group].categories))];
-  if (!categories.length) return [];
-  try {
-    const features = await geoapify.fetchPlaces(categories, bbox);
-    return features.flatMap((feature) => placesOf(feature, groups));
-  } catch (error) {
-    if (error instanceof HttpError) return error;
-    throw error;
-  }
+  return groupsOfCategories(properties.categories ?? [], tags, groups)
+    .map((group) => ({ lat, lon, name, group, sport: raw.sport ?? null }));
 }
 
 const keyOf = ([x, y]: Tile, group: PoiGroup) => `${x},${y},${group}`;
 
-// `partial`: OpenStreetMap did not answer, so many places are missing.
+// The site comes with the places of Île-de-France: this is for elsewhere.
+// `partial`: some places are missing, because there are too many or because Geoapify does
+// not know this type.
 export async function searchPlaces(
   userId: string,
   bbox: Bbox,
@@ -69,23 +54,16 @@ export async function searchPlaces(
     // categories.
     const missingBbox = bboxOf(missing.map(({ tile }) => tile));
     const missingGroups = [...new Set(missing.map(({ group }) => group))];
-    const [fromGeoapify, openStreetMap] = await Promise.all([
-      searchGeoapify(missingGroups, missingBbox),
-      overpass.fetchPlaces(missingBbox, missingGroups),
-    ]);
-    partial = openStreetMap === null;
-    if (partial && fromGeoapify instanceof HttpError) throw fromGeoapify;
-    // OpenStreetMap first: a place in several groups must be at the same point in each.
-    const places = [
-      ...(openStreetMap ?? []),
-      ...(fromGeoapify instanceof HttpError ? [] : fromGeoapify),
-    ];
+    const categories = [...new Set(missingGroups.flatMap((group) => GROUPS[group].categories))];
+    const features = categories.length ? await fetchPlaces(categories, missingBbox) : [];
+    partial = features.length >= MAX_PLACES ||
+      missingGroups.some((group) => !GROUPS[group].categories.length);
     // That area can cover tiles that are already known: their places are left out.
     const byKey = new Map(missing.map((entry) => [keyOf(entry.tile, entry.group), entry.pois]));
-    for (const place of dedupe(places)) {
+    for (const place of features.flatMap((feature) => placesOf(feature, missingGroups))) {
       byKey.get(keyOf(tileOf(place.lat, place.lon), place.group))?.push(place);
     }
-    // An outage must not pass for an empty neighbourhood during 30 days.
+    // What is missing must not pass for an empty neighbourhood during 30 days.
     if (!partial) await writePlaces(missing);
     for (const { pois } of missing) found.push(...pois);
   }
