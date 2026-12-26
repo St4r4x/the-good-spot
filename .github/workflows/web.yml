@@ -42,7 +42,7 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -qy osmium-tool
       - run: |
           curl -sfLo /tmp/a.pbf https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf
-          osmium tags-filter --no-progress -R -o /tmp/b.pbf /tmp/a.pbf 'nwr/name=*iscine*,*autique*,*quatique*,*adel*,*addle*' 'nwr/sport=*swimming*,*padel*,*paddle*' nwr/leisure=swimming_pool,water_park,swimming_area nwr/amenity=public_bath
+          osmium tags-filter --no-progress -R -o /tmp/b.pbf /tmp/a.pbf 'nwr/name=*iscine*' 'nwr/name=*autique*' 'nwr/name=*quatique*' 'nwr/name=*adel*' 'nwr/sport=*swimming*' 'nwr/sport=*padel*' 'nwr/sport=*paddle*' nwr/leisure=swimming_pool,water_park,swimming_area nwr/amenity=public_bath
           cat > /tmp/s.py <<'PY'
           import sys,re,collections
           K=('leisure','sport','access','amenity','building','tourism','highway','public_transport','shop','natural','landuse','fee','indoor','location')
@@ -60,7 +60,7 @@ jobs:
             elif d.get('leisure')=='swimming_pool': un[('named' if n else 'unnamed', d.get('access'))]+=1
           for k in c:
             print('KIND',k,sum(c[k].values()))
-            for s,m in c[k].most_common(60): print('ROW',m,s,'|',ex[k+s])
+            for s,m in c[k].most_common(75): print('ROW',m,s,'|',ex[k+s])
           print('ROW other pools',un.most_common(14))
           PY
           osmium cat --no-progress -f opl /tmp/b.pbf | python3 /tmp/s.py
