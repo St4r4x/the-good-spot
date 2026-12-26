@@ -5,6 +5,32 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
+### Added
+- Lignes de métro, RER, train, tram et câble d'Île-de-France sur la carte, aux
+  couleurs officielles, et gares de la zone commune. Toucher une gare donne ses
+  lignes ; les noms apparaissent en zoomant. Données Île-de-France Mobilités
+  (Licence Ouverte 2.0), livrées avec le site : aucune clé, aucun quota.
+- Commerces et parcs affichés en zoomant sur un quartier, même sans filtre.
+- Message quand OpenStreetMap ne répond pas et que la liste des lieux est donc
+  incomplète.
+- Migration `0005_poi_cache.sql`, seulement utile si `DATABASE_URL` est
+  configuré : cache des lieux par tuile et par type, à la place de
+  `poi_cache_tiles`. Sans elle, `/pois` fonctionne sans cache.
+
+### Changed
+- `/pois` ne cherche que les types de lieux demandés, au lieu de partager
+  500 résultats entre les huit types. La réponse contient aussi `partial`.
+- Un type de lieux n'est demandé qu'une fois par zone : changer de filtre ne
+  recharge plus les autres.
+- Zones plus claires, pour voir les rues et les lignes.
+
+### Fixed
+- De grands parcs (relations OpenStreetMap) pouvaient manquer sur la carte.
+- Recherche des doublons beaucoup plus rapide sur les grandes zones.
+- Mention des sources de la carte cachée par le panneau sur mobile.
+
 ## [1.9.0] - 2026-12-25
 
 ### Added

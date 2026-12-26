@@ -16,13 +16,15 @@ très lourde, échoue sans que rien ne le dise.
   au-dessus des zones, dès l'ouverture. Alternative écartée : des lignes grises,
   plus discrètes mais illisibles dans Paris.
 - Gares : points blancs cerclés d'encre, **dans la zone commune seulement**. Un
-  appui donne le nom de la gare et ses lignes, par mode (« Métro 3 12 13 »).
+  appui donne le nom de la gare la plus proche du doigt et ses lignes, par mode
+  (« Métro 3 12 13 »). Avant le zoom 12, seules les grandes correspondances.
 - Le nom des gares apparaît en zoomant (grandes correspondances au zoom 13,
   toutes au zoom 14). Un nom qui en recouvrirait un autre n'est pas affiché.
 - Les zones s'éclaircissent pour laisser voir les rues. Le bleu et le jaune
   restent des aplats réservés aux deux personnes ; les lignes, des traits.
 
-Source : Île-de-France Mobilités, Licence Ouverte 2.0, mention sur la carte.
+Source : Île-de-France Mobilités, Licence Ouverte 2.0, mention sur la carte. Sur
+mobile, le panneau cachait la mention des sources : elle passe au-dessus.
 Le fichier `frontend/public/transit-idf.json` est généré par
 `frontend/scripts/build-transit.mjs` et versionné : aucun appel d'API, aucune
 clé, aucun quota. Les lignes changent une ou deux fois par an.

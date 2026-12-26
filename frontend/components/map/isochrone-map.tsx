@@ -7,9 +7,12 @@ import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import "leaflet.markercluster";
 import { useEffect, useRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { PolygonFeature } from "@/lib/geo";
+import { useTransitLayer } from "@/components/map/use-transit-layer";
+import { computeDifference, type PolygonFeature } from "@/lib/geo";
+import { escapeHtml } from "@/lib/html";
 import { MAP_COLORS } from "@/lib/map-colors";
 import { visiblePadding } from "@/lib/map-padding";
+import { attributionHtml, MAP_SOURCES } from "@/lib/map-sources";
 import type { Poi, PoiGroup } from "@/lib/api";
 import { filterBySport, POI_GROUP_ICONS, POI_GROUP_LABELS, poiLabel, sportLabel } from "@/lib/pois";
 import type { NearestPoi } from "@/lib/pois";
@@ -36,23 +39,25 @@ type IsochroneMapProps = {
   nearestSchools: (NearestPoi | null)[];
   people: [Person, Person];
   limits: [number, number];
+  onZoom: (zoom: number) => void;
 };
 
 const DEFAULT_CENTER: [number, number] = [48.8566, 2.3522];
 
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => (
-    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!
-  ));
-}
+// One icon per group, shared by its markers: a zone can hold thousands of them.
+const poiIcons = new Map<PoiGroup, L.DivIcon>();
 
 function poiDivIcon(group: PoiGroup): L.DivIcon {
+  const existing = poiIcons.get(group);
+  if (existing) return existing;
   const Icon = POI_GROUP_ICONS[group];
-  return L.divIcon({
+  const icon = L.divIcon({
     className: "poi-marker",
     html: renderToStaticMarkup(<Icon size={14} />),
     iconSize: [26, 26],
   });
+  poiIcons.set(group, icon);
+  return icon;
 }
 
 function workplaceIcon(person: Person, color: string): L.DivIcon {
@@ -114,6 +119,7 @@ export function IsochroneMap({
   nearestSchools,
   people,
   limits,
+  onZoom,
 }: IsochroneMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -129,7 +135,7 @@ export function IsochroneMap({
       .zoom({ position: "topright", zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer" })
       .addTo(map);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      attribution: attributionHtml(MAP_SOURCES.osm),
     }).addTo(map);
     mapRef.current = map;
 
@@ -149,31 +155,41 @@ export function IsochroneMap({
 
     if (!work1 || !work2) return;
 
-    const zone1 = L.geoJSON(work1.polygon, {
-      style: { stroke: false, fillColor: MAP_COLORS.zone1, fillOpacity: 0.5 },
-    }).addTo(map);
-    const zone2 = L.geoJSON(work2.polygon, {
-      style: { stroke: false, fillColor: MAP_COLORS.zone2, fillOpacity: 0.55 },
-    }).addTo(map);
-    layersRef.current.push(zone1, zone2);
+    // Each colour is drawn apart, not stacked, so that the streets stay visible
+    // in the shared zone.
+    const draw = (polygon: PolygonFeature | null, style: L.PathOptions) => {
+      if (polygon) layersRef.current.push(L.geoJSON(polygon, { style }).addTo(map));
+    };
+    const only = (polygon: PolygonFeature) =>
+      intersection ? computeDifference(polygon, intersection) : polygon;
+    draw(only(work1.polygon), { stroke: false, fillColor: MAP_COLORS.zone1, fillOpacity: 0.42 });
+    draw(only(work2.polygon), { stroke: false, fillColor: MAP_COLORS.zone2, fillOpacity: 0.45 });
+    draw(intersection, {
+      color: MAP_COLORS.intersectionOutline,
+      weight: 2.5,
+      fillColor: MAP_COLORS.intersection,
+      fillOpacity: 0.42,
+    });
 
-    const bounds = zone1.getBounds().extend(zone2.getBounds());
-
-    if (intersection) {
-      const intersectionLayer = L.geoJSON(intersection, {
-        style: {
-          color: MAP_COLORS.intersectionOutline,
-          weight: 2,
-          fillColor: MAP_COLORS.intersection,
-          fillOpacity: 0.45,
-        },
-      }).addTo(map);
-      layersRef.current.push(intersectionLayer);
-    }
+    const bounds = L.geoJSON(work1.polygon)
+      .getBounds()
+      .extend(L.geoJSON(work2.polygon).getBounds());
 
     zoneBoundsRef.current = bounds;
     fitVisible(map, bounds);
   }, [work1, work2, intersection]);
+
+  useTransitLayer(mapRef, intersection);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const report = () => onZoom(map.getZoom());
+    map.on("zoomend", report);
+    return () => {
+      map.off("zoomend", report);
+    };
+  }, [onZoom]);
 
   // Apart from the zone, so that a new first name does not move the map.
   useEffect(() => {

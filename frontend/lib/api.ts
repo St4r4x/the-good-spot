@@ -92,16 +92,18 @@ export async function fetchHousing(
   return resp.json();
 }
 
+// `partial`: OpenStreetMap did not answer, so many places are missing.
+export type PoiSearch = { pois: Poi[]; partial: boolean };
+
 export async function fetchPois(
   bbox: [number, number, number, number],
   groups: PoiGroup[]
-): Promise<Poi[]> {
+): Promise<PoiSearch> {
   const params = new URLSearchParams({
     bbox: bbox.join(","),
     groups: groups.join(","),
   });
   const resp = await fetch(`/api/pois?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);
-  const data = await resp.json();
-  return data.pois;
+  return resp.json();
 }

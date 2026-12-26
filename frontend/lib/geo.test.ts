@@ -1,6 +1,6 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
-import { computeIntersection, computeUnion, isPointInPolygon } from "./geo";
+import { computeDifference, computeIntersection, computeUnion, isPointInPolygon } from "./geo";
 
 const square = (cx: number, cy: number, half: number) =>
   turf.polygon([
@@ -25,6 +25,18 @@ describe("computeIntersection", () => {
     const a = square(0, 0, 1);
     const b = square(10, 10, 1);
     expect(computeIntersection(a, b)).toBeNull();
+  });
+});
+
+describe("computeDifference", () => {
+  it("keeps what is only in the first polygon", () => {
+    const rest = computeDifference(square(0, 0, 1), square(1, 0, 1))!;
+    expect(isPointInPolygon([-0.5, 0], rest)).toBe(true);
+    expect(isPointInPolygon([0.5, 0], rest)).toBe(false);
+  });
+
+  it("returns null when nothing is left", () => {
+    expect(computeDifference(square(0, 0, 1), square(0, 0, 2))).toBeNull();
   });
 });
 

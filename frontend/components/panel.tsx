@@ -1,5 +1,6 @@
 import { AccountMenu } from "@/components/account-menu";
 import { Logo } from "@/components/logo";
+import { MapCredits } from "@/components/map/map-credits";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
@@ -42,11 +43,14 @@ export function Panel({ accountEmail, summary, onEdit, isEditDisabled, children 
           </>
         )}
       </div>
-      <div
-        data-map-panel
-        className="absolute inset-x-0 bottom-0 z-10 max-h-[62dvh] overflow-y-auto rounded-t-2xl bg-card shadow-floating md:relative md:max-h-none md:min-h-0 md:rounded-none md:shadow-none"
-      >
-        {children}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-end md:contents">
+        <MapCredits />
+        <div
+          data-map-panel
+          className="pointer-events-auto max-h-[62dvh] w-full overflow-y-auto rounded-t-2xl bg-card shadow-floating md:relative md:max-h-none md:min-h-0 md:rounded-none md:shadow-none"
+        >
+          {children}
+        </div>
       </div>
     </section>
   );

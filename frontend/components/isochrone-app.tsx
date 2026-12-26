@@ -10,12 +10,12 @@ import { SearchSummary } from "@/components/search-summary";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { WorkplaceForm } from "@/components/workplace-form";
-import { ApiError, fetchHousing, fetchIsochrone, fetchPois, type Poi, type PoiGroup } from "@/lib/api";
+import { ApiError, fetchHousing, fetchIsochrone, type PoiGroup } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
 import { buildHousingMarker, refreshHousing } from "@/lib/housing";
 import type { HousingDetails } from "@/lib/housing-details";
 import { peopleOf } from "@/lib/people";
-import { nearestPoi, poiBbox, poisInZone, sportsInZone } from "@/lib/pois";
+import { CLOSE_UP_ZOOM, nearestPoi, shownPoiGroups, sportsInZone } from "@/lib/pois";
 import { accountAccess } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -33,10 +33,11 @@ import {
   type SavedWorkplaces,
   type TravelSettings,
 } from "@/lib/sync";
+import { usePois } from "@/lib/use-pois";
 import type { HousingMarker, WorkResult } from "@/components/map/isochrone-map";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const IsochroneMap = dynamic(
   () => import("@/components/map/isochrone-map").then((m) => m.IsochroneMap),
@@ -71,8 +72,8 @@ export function IsochroneApp() {
   const [isLoadingHousing, setIsLoadingHousing] = useState(false);
   const [focus, setFocus] = useState<{ index: number; token: number } | null>(null);
   const [poiGroups, setPoiGroups] = useState<PoiGroup[]>([]);
-  const [pois, setPois] = useState<Poi[]>([]);
-  const [poiError, setPoiError] = useState<string | null>(null);
+  const [isCloseUp, setIsCloseUp] = useState(false);
+  const { pois, error: poiError } = usePois(intersection, shownPoiGroups(poiGroups, isCloseUp));
   const [selectedSports, setSelectedSports] = useState<string[]>([]);
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [account, setAccount] = useState<"loading" | "ready" | "error">("loading");
@@ -99,6 +100,8 @@ export function IsochroneApp() {
     setFocus(null);
     setHousingMarkers((prev) => prev.filter((h) => !isSameHousing(h, removed)));
   }
+
+  const handleZoom = useCallback((zoom: number) => setIsCloseUp(zoom >= CLOSE_UP_ZOOM), []);
 
   function handleFocusHousing(index: number) {
     foldPanelOverMap();
@@ -172,30 +175,6 @@ export function IsochroneApp() {
     // computeZone only calls setters and reads its arguments.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router, loadAttempt]);
-
-  useEffect(() => {
-    if (poiGroups.length === 0 || !intersection) {
-      // Reset POI list when filters cleared or zone unavailable; eslint-plugin-react-hooks v6 flags all state-setters in effect regardless of context.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPois([]);
-      return;
-    }
-    let cancelled = false;
-    // Clear prior errors before starting new fetch.
-    setPoiError(null);
-    fetchPois(poiBbox(intersection), poiGroups)
-      .then((results) => {
-        if (!cancelled) setPois(poisInZone(results, intersection));
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setPoiError(err instanceof ApiError ? err.message : "Une erreur est survenue.");
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [poiGroups, intersection]);
 
   useEffect(() => {
     if (poiGroups.includes("sport")) return;
@@ -397,6 +376,7 @@ export function IsochroneApp() {
         nearestSchools={nearestSchools}
         people={people}
         limits={limits}
+        onZoom={handleZoom}
       />
 
       {intersection && (
