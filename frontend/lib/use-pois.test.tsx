@@ -1,14 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, fetchPois, type Poi, type PoiGroup, type PoiSearch } from "./api";
+import { ApiError, type Poi, type PoiGroup, type PoiSearch } from "./api";
 import type { PolygonFeature } from "./geo";
+import { searchPlaces } from "./places";
 import { usePois } from "./use-pois";
 
-vi.mock("./api", async (original) => ({
-  ...(await original<typeof import("./api")>()),
-  fetchPois: vi.fn(),
-}));
+vi.mock("./places", () => ({ searchPlaces: vi.fn() }));
 
 const zoneAt = (lon: number): PolygonFeature => ({
   type: "Feature",
@@ -20,7 +18,7 @@ const zoneAt = (lon: number): PolygonFeature => ({
 });
 const paris = zoneAt(2);
 const poi = (group: PoiGroup, lon = 2.5): Poi => ({ lat: 48.5, lon, name: group, group });
-const fetchMock = vi.mocked(fetchPois);
+const fetchMock = vi.mocked(searchPlaces);
 
 const renderPois = (zone: PolygonFeature | null, groups: PoiGroup[]) =>
   renderHook((props) => usePois(props.zone, props.groups), { initialProps: { zone, groups } });
@@ -28,7 +26,7 @@ const names = (hook: ReturnType<typeof renderPois>) => hook.result.current.pois.
 
 beforeEach(() => {
   fetchMock.mockReset();
-  fetchMock.mockImplementation(async (_bbox, groups) => ({
+  fetchMock.mockImplementation(async (_zone, groups) => ({
     pois: groups.map((g) => poi(g)),
     partial: false,
   }));
@@ -47,8 +45,6 @@ describe("usePois", () => {
     const hook = renderPois(paris, ["parks"]);
     await waitFor(() => expect(names(hook)).toEqual(["parks"]));
     expect(hook.result.current.around.map((p) => p.lon)).toEqual([2.5, 3.01]);
-    const [[west, south, east, north]] = fetchMock.mock.calls[0];
-    expect([west < 2, south < 48, east > 3, north > 49]).toEqual([true, true, true, true]);
   });
 
   it("says which groups are complete", async () => {
@@ -91,7 +87,7 @@ describe("usePois", () => {
     expect(hook.result.current.pois.map((p) => p.lon)).toEqual([5.5]);
   });
 
-  it("shows an incomplete list, says so, and asks again next time", async () => {
+  it("shows an incomplete list and says so, without asking for the same again", async () => {
     fetchMock.mockResolvedValueOnce({ pois: [poi("parks")], partial: true });
     const hook = renderPois(paris, ["parks"]);
     await waitFor(() => expect(hook.result.current.error).toMatch(/incomplète/));
@@ -100,9 +96,9 @@ describe("usePois", () => {
     hook.rerender({ zone: paris, groups: [] });
     expect(hook.result.current.error).toBeNull();
     hook.rerender({ zone: paris, groups: ["parks"] });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(hook.result.current.error).toBeNull());
+    expect(hook.result.current.error).toMatch(/incomplète/);
     expect(names(hook)).toEqual(["parks"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("explains a failure and asks again next time", async () => {

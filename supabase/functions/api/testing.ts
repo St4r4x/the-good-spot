@@ -18,7 +18,6 @@ export const URLS = {
   plan: "https://api.transitous.org/api/v1/plan",
   ignZone: "https://data.geopf.fr/navigation/isochrone",
   ignRoute: "https://data.geopf.fr/navigation/itineraire",
-  overpass: "https://overpass-api.de/api/interpreter",
   quota: `${SUPABASE}/rest/v1/rpc/use_quota`,
   readCache: `${SUPABASE}/rest/v1/rpc/read_poi_cache`,
   writeCache: `${SUPABASE}/rest/v1/poi_cache`,

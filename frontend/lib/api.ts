@@ -121,9 +121,10 @@ export async function fetchHousing(
   return resp.json();
 }
 
-// `partial`: OpenStreetMap did not answer, so many places are missing.
+// `partial`: some places are missing.
 export type PoiSearch = { pois: Poi[]; partial: boolean };
 
+// For what is outside the files of lib/places.ts.
 export async function fetchPois(
   bbox: [number, number, number, number],
   groups: PoiGroup[]

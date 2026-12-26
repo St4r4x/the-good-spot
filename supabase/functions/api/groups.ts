@@ -12,6 +12,22 @@ type Group = {
 
 const sportsOf = ({ sport = "" }: Tags) => sport.split(";").map((name) => name.trim());
 
+// Paddle tennis is another sport, which is not played here: contributors mean padel.
+const isPadel = (tags: Tags) =>
+  !tags.shop &&
+  (sportsOf(tags).some((sport) => ["padel", "paddle_tennis"].includes(sport)) ||
+    /\bpadel/i.test(tags.name ?? ""));
+
+function isPool(tags: Tags): boolean {
+  // One basin. Most of those that do not say who can enter are in someone's garden.
+  if (tags.leisure === "swimming_pool") {
+    return ["yes", "public", "permissive"].includes(tags.access ?? "");
+  }
+  return !tags.shop &&
+    (tags.leisure === "water_park" || sportsOf(tags).includes("swimming") ||
+      tags.leisure === "sports_centre" && /piscine/i.test(tags.name ?? ""));
+}
+
 // Contributors use amenity=kindergarten for a crèche as well as for an école maternelle.
 const isMaternelle = (tags: Tags) =>
   tags["school:FR"] !== undefined || /maternelle/i.test(tags.name ?? "");
@@ -52,7 +68,11 @@ const TABLE = {
     unless: isPrivateGarden,
   },
   market: { tags: [["amenity", "marketplace"]], categories: ["commercial.marketplace"] },
-  grocery: { tags: [["shop", "convenience"]], categories: ["commercial.convenience"] },
+  grocery: {
+    tags: [["shop", "convenience"]],
+    categories: ["commercial.convenience"],
+    unless: (tags) => tags.amenity === "fuel",
+  },
   supermarket: { tags: [["shop", "supermarket"]], categories: ["commercial.supermarket"] },
   bakery: { tags: [["shop", "bakery"]], categories: ["commercial.food_and_drink.bakery"] },
   food_shop: {
@@ -66,9 +86,9 @@ const TABLE = {
     categories: FOOD_SHOP_CATEGORIES,
   },
   padel: {
-    tags: [["leisure"]],
+    tags: [["leisure"], ["sport"]],
     categories: [],
-    unless: (tags) => !sportsOf(tags).includes("padel"),
+    unless: (tags) => !isPadel(tags),
   },
   gym: {
     tags: [["leisure", "fitness_centre"]],
@@ -77,17 +97,13 @@ const TABLE = {
     unless: (tags) => tags.leisure === "fitness_station",
   },
   pool: {
-    tags: [["leisure", "sports_centre"], ["leisure", "swimming_pool"]],
+    tags: [["leisure"], ["sport"]],
     categories: [],
-    // Most of those that do not say who can enter are in someone's garden.
-    unless: (tags) =>
-      tags.leisure === "sports_centre"
-        ? !sportsOf(tags).includes("swimming")
-        : !["yes", "public", "permissive"].includes(tags.access ?? ""),
+    unless: (tags) => !isPool(tags),
   },
   // Every sport, padel and swimming included.
   sport: {
-    tags: [["leisure", "pitch"], ["leisure", "sports_centre"]],
+    tags: [["leisure", "pitch"], ["leisure", "sports_centre"], ["leisure", "sports_hall"]],
     categories: SPORT_CATEGORIES,
   },
   health: {

@@ -101,6 +101,7 @@ export const SPORT_LABELS: Record<string, string> = {
   tennis: "Tennis",
   soccer: "Foot",
   padel: "Padel",
+  paddle_tennis: "Padel",
   basketball: "Basket",
   multi: "Terrain multisports",
   swimming: "Natation",

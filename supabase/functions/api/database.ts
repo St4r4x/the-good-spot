@@ -1,6 +1,6 @@
 // The two tables only this function can reach (migrations 0005 and 0007).
 import { HttpError, jsonOf, request, UpstreamError } from "./http.ts";
-import type { Place } from "./dedupe.ts";
+import type { Place } from "./pois.ts";
 import type { PoiGroup } from "./groups.ts";
 import type { Tile, Tiles } from "./tiles.ts";
 

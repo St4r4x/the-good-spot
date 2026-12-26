@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, fetchPois, type Poi, type PoiGroup } from "./api";
+import { ApiError, type Poi, type PoiGroup } from "./api";
 import type { PolygonFeature } from "./geo";
-import { poisInZone, searchArea } from "./pois";
+import { searchPlaces } from "./places";
+import { poisInZone } from "./pois";
 
 const PARTIAL_MESSAGE =
-  "OpenStreetMap ne répond pas : la liste des lieux est incomplète. Réessayez dans quelques minutes.";
+  "La liste des lieux est incomplète : seule l'Île-de-France est entièrement couverte.";
 
 type Loaded = {
   zone: PolygonFeature | null;
@@ -27,7 +28,7 @@ type Places = {
 };
 
 // The places of `groups` in `zone`. Each group is asked for once per zone, or
-// again the next time it is shown when the first answer failed or was partial.
+// again the next time it is shown when the first answer failed.
 export function usePois(
   zone: PolygonFeature | null,
   groups: PoiGroup[]
@@ -49,7 +50,6 @@ export function usePois(
     function settle(around: Poi[], issue?: string) {
       if (asked.current !== current) return;
       const pois = poisInZone(around, zone!);
-      if (issue) missing.forEach((g) => current.groups.delete(g));
       setLoaded((prev) => {
         const known = prev.zone === zone ? prev : NOTHING;
         const others = (list: Poi[]) => list.filter((p) => !missing.includes(p.group));
@@ -62,11 +62,12 @@ export function usePois(
       });
     }
 
-    fetchPois(searchArea(zone), missing)
+    searchPlaces(zone, missing)
       .then(({ pois, partial }) => settle(pois, partial ? PARTIAL_MESSAGE : undefined))
-      .catch((err) =>
-        settle([], err instanceof ApiError ? err.message : "Une erreur est survenue.")
-      );
+      .catch((err) => {
+        missing.forEach((g) => current.groups.delete(g));
+        settle([], err instanceof ApiError ? err.message : "Une erreur est survenue.");
+      });
   }, [zone, groups]);
 
   return useMemo(() => {
