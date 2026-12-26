@@ -21,7 +21,7 @@ const PANES = { "transit-lines": 410, "transit-stations": 420, "transit-names": 
 // How far from its centre a station can be touched, on top of its radius.
 const TOUCH_TOLERANCE = 12;
 // Below this zoom, only the hubs are drawn: the others would touch each other.
-const ALL_STATIONS_ZOOM = 12;
+const ALL_STATIONS_ZOOM = 14;
 
 function isHub(station: Station): boolean {
   return station.lines.length >= 3;
@@ -29,8 +29,14 @@ function isHub(station: Station): boolean {
 
 function lineWeight(zoom: number): number {
   if (zoom < 12) return 1.2;
-  if (zoom < 13) return 1.8;
-  return zoom < 14 ? 2.5 : 3.5;
+  if (zoom < 13) return 1.6;
+  return zoom < 14 ? 2.2 : 3.5;
+}
+
+// From far they are all there at once: quieter, for the zone to be seen first.
+function lineOpacity(zoom: number): number {
+  if (zoom < 13) return 0.6;
+  return zoom < 14 ? 0.8 : 1;
 }
 
 function stationRadius(station: Station, zoom: number): number {
@@ -93,8 +99,8 @@ export function useTransitLayer(
     );
     const resize = () => {
       const weight = lineWeight(map.getZoom());
-      casing.setStyle({ weight: weight + 2.5 });
-      lines.setStyle({ weight });
+      casing.setStyle({ weight: weight + 2 });
+      lines.setStyle({ weight, opacity: lineOpacity(map.getZoom()) });
     };
     resize();
     casing.addTo(map);
@@ -120,7 +126,11 @@ export function useTransitLayer(
         color: MAP_COLORS.ink,
         fillColor: "#ffffff",
         fillOpacity: 1,
-      }).on("click", (e) => openNearest(e.originalEvent))
+      }).on("click", (e) => {
+        // The map under it was not touched.
+        L.DomEvent.stopPropagation(e);
+        openNearest(e.originalEvent);
+      })
     );
     const dotLayer = L.layerGroup();
     const nameLayer = L.layerGroup();

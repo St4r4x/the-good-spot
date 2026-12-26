@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  detailsSummary,
+  homeSummary,
+  priceText,
   detailsToForm,
   NO_DETAILS,
   parseDetailsForm,
@@ -18,14 +19,21 @@ const FULL: HousingDetails = {
   notes: "3e sans ascenseur",
 };
 
-describe("detailsSummary", () => {
+describe("priceText", () => {
+  it("is in French format, when it is known", () => {
+    expect(plain(priceText(FULL)!)).toBe("1 250 €");
+    expect(priceText(NO_DETAILS)).toBeNull();
+  });
+});
+
+describe("homeSummary", () => {
   it("lists what is known, in French format", () => {
-    expect(plain(detailsSummary(FULL, false))).toBe("1 250 € · 48,5 m²");
-    expect(plain(detailsSummary({ ...NO_DETAILS, surface: 35 }, true))).toBe("35 m² · Neuf");
+    expect(plain(homeSummary(FULL, false, "Paris 9e"))).toBe("Paris 9e · 48,5 m²");
+    expect(plain(homeSummary({ ...NO_DETAILS, surface: 35 }, true))).toBe("35 m² · Neuf");
   });
 
   it("is empty when nothing was filled in", () => {
-    expect(detailsSummary(NO_DETAILS, false)).toBe("");
+    expect(homeSummary(NO_DETAILS, false, null)).toBe("");
   });
 });
 

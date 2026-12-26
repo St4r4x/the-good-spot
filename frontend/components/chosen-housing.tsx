@@ -1,9 +1,9 @@
 import { TripLine, Verdict } from "@/components/trip-diagram";
 import { buttonVariants } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
-import { homeTitle } from "@/lib/address";
+import { splitAddress } from "@/lib/address";
 import type { HousingMarker } from "@/lib/housing";
-import { detailsSummary } from "@/lib/housing-details";
+import { homeSummary, priceText } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
 import { useId } from "react";
 
@@ -17,13 +17,17 @@ type ChosenHousingProps = {
 // The one touched on the map of a phone, where its sheet would hide the map.
 export function ChosenHousing({ housing, people, limits, className }: ChosenHousingProps) {
   const id = useId();
-  const summary = detailsSummary(housing.details, housing.isNew);
+  const { street, town } = splitAddress(housing.resolvedAddress);
+  const summary = homeSummary(housing.details, housing.isNew, town);
   return (
     <section aria-labelledby={id} className={className}>
       <div>
-        <h2 id={id} className="font-bold">
-          {homeTitle(housing.resolvedAddress)}
-        </h2>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id={id} className="font-bold">
+            {street}
+          </h2>
+          <b className="shrink-0 empty:hidden">{priceText(housing.details)}</b>
+        </div>
         {summary && <p className="text-sm text-muted-foreground">{summary}</p>}
       </div>
       {housing.timesOutdated ? (

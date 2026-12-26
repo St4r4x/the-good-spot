@@ -36,10 +36,26 @@ Avec les écoles, les prix et les aides, tout s'est ajouté au même endroit :
 - Les états de la zone (calcul, zones qui ne se touchent pas, zone estimée, échec) prennent cette
   même place.
 
+### Ce qu'elle montre
+
+Relue en même temps : les groupes de lieux, de gros ronds noirs avec
+un nombre (« 1506 »), cachaient la zone sans rien dire d'utile.
+
+- **Plus de groupes ni de nombres.** Un lieu a son icône quand il y a la place, sinon un petit
+  point, que l'on peut toucher aussi. Les types rares passent en premier : un padel se voit de loin,
+  les écoles deviennent des points. Au plus près, tous ont leur icône, côte à côte à la même
+  adresse. Ce calcul ne dépend pas de ce qui est à l'écran : rien ne saute quand on se déplace.
+- **Un voile sur ce qui est hors de la zone commune.** C'est elle que l'on voit en premier. Son vert
+  s'éclaircit en zoomant, pour laisser lire les rues.
+- **Les lignes gardent leurs couleurs officielles**, plus légères de loin. Les petites gares
+  n'apparaissent que de plus près.
+- **Les filtres choisis sont entourés d'encre** au lieu d'être noirs, et ceux déjà choisis en
+  arrivant sont en premier. Sur ordinateur, ils tiennent sur une ligne ; « Lieux » donne le reste.
+
 ## La liste
 
-Une ligne par logement, à toucher en entier : adresse, statut, ville et surface, trajets, puis
-l'écart de prix et le prêt à taux zéro. Le détail des itinéraires et les lieux sont dans la fiche.
+Une ligne par logement, à toucher en entier : adresse et prix, ville, surface et statut, trajets,
+puis l'écart de prix et le prêt à taux zéro. Les prix sont alignés à droite, pour les comparer. Le détail des itinéraires et les lieux sont dans la fiche.
 
 ## La fiche
 
@@ -49,16 +65,19 @@ ligne ouvre le détail.
 | Sujet | Réponse sur la ligne | Absent |
 |---|---|---|
 | Trajets | les moyens de transport de chacun | jamais |
-| Prix et énergie | l'écart avec les ventes voisines | ni prix ni étiquette connus à cet endroit |
+| Prix et énergie | l'écart avec les ventes voisines | jamais |
 | Aides | les montants | loyer, ou hors d'Île-de-France |
 | Écoles | la distance de chacune | hors d'Île-de-France |
 | Autour | le plus proche de chaque type choisi | jamais |
-| Vos lieux | le temps pour y aller | jamais |
+| Nos lieux | le temps pour y aller | jamais |
 | Annonce et notes | le début des notes | jamais |
 
 - **Le prix est demandé en premier.** Tant que ni le prix ni la surface ne sont connus, la fiche
   s'ouvre sur ces deux champs et « Ancien ou neuf ».
 - **Le statut se change d'un geste**, sans bouton « Enregistrer ».
+- **Ce qui compte se choisit sur place** : les types de lieux dans « Autour », ses propres lieux dans
+  « Nos lieux ». C'est la même chose que dans « Notre projet ».
+- **Supprimer un logement est dans « Annonce et notes »**, loin de ce que l'on touche souvent.
 - **Une saisie non enregistrée est gardée** quand on quitte le sujet, et la ligne le dit.
 
 ## Notre projet

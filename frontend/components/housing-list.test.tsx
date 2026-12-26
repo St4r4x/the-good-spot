@@ -73,7 +73,8 @@ describe("a housing in the list", () => {
     const home = housing("a", { price: 420_000, surface: 58 }, { isNew: true });
     const { rerender } = render(listOf([home]));
     await screen.findByText(/en dessous des ventes neuves voisines/);
-    expect(textOf(rows()[0])).toContain("420 000 € · 58 m² · Neuf");
+    expect(within(rows()[0]).getByText(/^420.000.€$/)).toBeTruthy();
+    expect(textOf(rows()[0])).toContain("Ville-sur-Lac · 58 m² · Neuf");
     expect(rows()[0].textContent).not.toMatch(/taux zéro/);
     rerender(listOf([home], { answers: COUPLE }));
     await waitFor(() => expect(textOf(rows()[0])).toContain("Prêt à taux zéro : 90 000 €"));

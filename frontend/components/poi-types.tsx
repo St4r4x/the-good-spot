@@ -15,8 +15,9 @@ export function Chip({ className, ...props }: ComponentProps<"button">) {
       className={cn(
         "flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none",
         props["aria-pressed"]
-          ? "border-foreground bg-foreground text-card"
-          : "border-border bg-card text-foreground hover:bg-muted",
+          ? "border-foreground bg-muted ring-1 ring-foreground"
+          : "border-border bg-card hover:bg-muted",
+        props["aria-pressed"] === false && "text-muted-foreground hover:text-foreground",
         className
       )}
     />

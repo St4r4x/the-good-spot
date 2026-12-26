@@ -149,7 +149,7 @@ describe("what is around a housing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Épicerie à 110 m : Primeur" }));
     expect(onShowPlace).toHaveBeenCalledWith({ poi: shop, housing: home });
     // There is none to show.
-    expect(screen.getByText("Padel à plus de 5 km").tagName).toBe("LI");
+    expect(screen.getByText("Padel à plus de 5 km").closest("button")).toBeNull();
     expect(screen.getByRole("button", { name: "Padel", pressed: true })).toBeTruthy();
   });
 

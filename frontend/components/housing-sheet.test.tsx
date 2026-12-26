@@ -71,7 +71,7 @@ describe("the sheet of a housing", () => {
   it("tells the main fact on each subject, one tap from the rest", async () => {
     show(housing("a", { price: 720_000, surface: 58, notes: "Lumineux" }));
     await loaded();
-    expect(screen.getByRole("heading", { name: "7 Rue du Lac a, Ville-sur-Lac" })).toBe(
+    expect(screen.getByRole("heading", { name: "7 Rue du Lac a" })).toBe(
       document.activeElement
     );
     expect(lines()).toEqual([

@@ -33,9 +33,14 @@ const MAX_URL_LENGTH = 2000;
 const MAX_PRICE = 1_000_000_000;
 const MAX_SURFACE = 100_000;
 
-export function detailsSummary({ price, surface }: HousingDetails, isNew: boolean): string {
+// Apart from the rest, to be compared from one housing to the next.
+export function priceText({ price }: HousingDetails): string | null {
+  return price === null ? null : `${price.toLocaleString("fr-FR")}\u00a0€`;
+}
+
+export function homeSummary({ surface }: HousingDetails, isNew: boolean, town?: string | null): string {
   return [
-    price !== null && `${price.toLocaleString("fr-FR")}\u00a0€`,
+    town,
     surface !== null && `${surface.toLocaleString("fr-FR")}\u00a0m²`,
     isNew && "Neuf",
   ]

@@ -14,7 +14,7 @@ import {
   type HousingMarker,
   type HousingSort,
 } from "@/lib/housing";
-import { detailsSummary, HOUSING_STATUS_LABELS } from "@/lib/housing-details";
+import { homeSummary, HOUSING_STATUS_LABELS, priceText } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
 import { isRent, priceLabel } from "@/lib/prices";
 import { useFocus } from "@/lib/use-focus";
@@ -87,7 +87,8 @@ function HousingRow({
   const { street, town } = splitAddress(resolvedAddress);
   const linkRef = useFocus<HTMLAnchorElement>(isJustClosed);
   const rowRef = useRef<HTMLLIElement>(null);
-  const summary = [town, detailsSummary(details, isNew)].filter(Boolean).join(" · ");
+  const price = priceText(details);
+  const summary = homeSummary(details, isNew, town);
   const isKnown = details.price !== null && details.surface !== null;
 
   // It can have been opened from the map, or moved by a new price.
@@ -103,7 +104,7 @@ function HousingRow({
         isOpened && "bg-muted"
       )}
     >
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-3">
         {/* Its link covers the whole row. */}
         <ViewLink
           ref={linkRef}
@@ -117,13 +118,16 @@ function HousingRow({
         >
           {street}
         </ViewLink>
-        {details.status && (
-          <span className="shrink-0 text-[13px] text-muted-foreground">
-            {HOUSING_STATUS_LABELS[details.status]}
-          </span>
-        )}
+        {price && <b className="shrink-0 tabular-nums">{price}</b>}
       </div>
-      {summary && <p className="text-sm">{summary}</p>}
+      {(summary || details.status) && (
+        <p className="-mt-1 flex justify-between gap-3 text-sm text-muted-foreground">
+          {summary}
+          {details.status && (
+            <span className="ml-auto shrink-0">{HOUSING_STATUS_LABELS[details.status]}</span>
+          )}
+        </p>
+      )}
       {timesOutdated ? (
         <div className="flex flex-col text-sm text-muted-foreground">
           {/* Until a zone is computed, the saved status is about the previous workplaces. */}

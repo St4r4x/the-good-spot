@@ -49,6 +49,12 @@ describe("visibleGroups", () => {
     expect(visibleGroups([])).toEqual(main);
     expect(visibleGroups(["culture", "parks", "bakery"])).toEqual([...main, "bakery", "culture"]);
   });
+
+  it("starts with those that were already in use, which do not move once touched", () => {
+    const first = visibleGroups(["supermarket", "parks"], ["parks", "supermarket"]);
+    expect(first.slice(0, 3)).toEqual(["supermarket", "parks", "school"]);
+    expect(visibleGroups([], ["parks", "supermarket"])).toEqual(first);
+  });
 });
 
 describe("knownGroups", () => {

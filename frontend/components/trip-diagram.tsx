@@ -12,10 +12,10 @@ type TripDiagramProps = {
 
 // The house in the middle, each person's trip on their side and a mark where
 // their maximum is.
-function TripDiagram({ times, limits, people }: TripDiagramProps) {
+function TripDiagram({ times, limits, people, className }: TripDiagramProps & { className: string }) {
   const positions = tripPositions(times, limits);
   return (
-    <div aria-hidden className="flex h-6 min-w-0 flex-1 px-4">
+    <div aria-hidden className={cn("flex h-6 min-w-0 flex-1", className)}>
       {([0, 1] as const).map((i) => {
         // Both sides are drawn from the house outwards.
         const from = i === 0 ? "right" : "left";
@@ -81,7 +81,8 @@ export function TripLine({ housing, limits, people }: TripsProps) {
   return (
     <div className="relative flex items-center text-sm">
       <Time minutes={times[0]} person={people[0]} />
-      <TripDiagram times={times} limits={limits} people={people} />
+      {/* The badges are half outside. */}
+      <TripDiagram times={times} limits={limits} people={people} className="px-5" />
       <Time minutes={times[1]} person={people[1]} />
     </div>
   );
@@ -93,7 +94,7 @@ export function TripSummary({ housing, limits, people }: TripsProps) {
   return (
     <div className="relative flex flex-col gap-1">
       <div className="flex">
-        <TripDiagram times={times} limits={limits} people={people} />
+        <TripDiagram times={times} limits={limits} people={people} className="px-3" />
       </div>
       <p className="flex items-baseline justify-between gap-2">
         <Time minutes={times[0]} person={people[0]} />

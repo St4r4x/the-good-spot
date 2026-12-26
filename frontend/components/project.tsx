@@ -22,7 +22,7 @@ type SectionProps = {
 
 function Section({ title, page, action = "Modifier", children }: SectionProps) {
   return (
-    <section className="border-t border-border px-5 pt-2 pb-4">
+    <section className="border-t border-border px-5 pt-2 pb-4 md:first-of-type:border-t-0">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <h3 className="font-bold">{title}</h3>
         {page && (
@@ -59,7 +59,7 @@ export function Project({
 }: ProjectProps) {
   return (
     <>
-      <PageTitle className="px-5 pt-5 pb-3">Notre projet</PageTitle>
+      <PageTitle className="px-5 pt-5 pb-3 md:sr-only">Notre projet</PageTitle>
       <Section title="Nos trajets" page="trajets">
         <SearchSummary people={people} addresses={addresses} settings={settings} />
       </Section>

@@ -1,5 +1,5 @@
+import { PlaceRow } from "@/components/place-row";
 import type { HousingMarker } from "@/lib/housing";
-import { distanceLabel } from "@/lib/pois";
 import {
   schoolFacts,
   schoolsOf,
@@ -25,31 +25,27 @@ type LevelProps = {
 
 function Level({ level, label, answer, onShow }: LevelProps) {
   const { schools, name } = answer;
+  const isCollege = level === "college";
+  const title =
+    schools.length > 1
+      ? `${label}, ${isCollege ? "un de ces" : "une de ces"} ${schools.length} ${isCollege ? "collèges" : "écoles"}`
+      : label;
+  // A single school has its level on its own line.
+  const isAlone = schools.length === 1 && !name;
   return (
-    <li className="border-t border-border py-3 first:border-t-0">
-      <h3 className="text-muted-foreground">
-        {label}
-        {schools.length > 1 &&
-          (level === "college"
-            ? `, un de ces ${schools.length} collèges`
-            : `, une de ces ${schools.length} écoles`)}
-      </h3>
+    <li className="border-t border-border py-2.5 first:border-t-0">
+      {!isAlone && <h3 className="text-[13px] text-muted-foreground">{title}</h3>}
       {name && <p>La ville ne précise pas celle du secteur « {name} ».</p>}
       {schools.length === 0 && <p>Aucun établissement public dans la commune.</p>}
       {schools.map((school) => (
         <div key={school.id}>
-          <div className="-my-1 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => onShow(school)}
-              title="Voir sur la carte"
-              className="min-h-11 min-w-0 cursor-pointer py-1 text-left font-semibold text-primary hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9"
-            >
-              {school.name}
-            </button>
-            <span className="shrink-0">{distanceLabel(school.meters)}</span>
-          </div>
-          {schoolFacts(school, level === "college" ? undefined : level).map((fact) => (
+          <PlaceRow
+            type={isAlone ? label : undefined}
+            name={school.name}
+            meters={school.meters}
+            onShow={() => onShow(school)}
+          />
+          {schoolFacts(school, isCollege ? undefined : level).map((fact) => (
             <p key={fact} className="text-muted-foreground">
               {fact}
             </p>

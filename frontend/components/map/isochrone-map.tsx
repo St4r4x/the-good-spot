@@ -2,13 +2,11 @@
 
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import "leaflet.markercluster/dist/MarkerCluster.css";
-import "leaflet.markercluster/dist/MarkerCluster.Default.css";
-import "leaflet.markercluster";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlaceCard } from "@/components/place-card";
 import { SchoolCard } from "@/components/school-card";
+import { usePlacesLayer } from "@/components/map/use-places-layer";
 import { useTransitLayer } from "@/components/map/use-transit-layer";
 import { useTripsLayer } from "@/components/map/use-trips-layer";
 import { computeDifference, type PolygonFeature } from "@/lib/geo";
@@ -16,9 +14,9 @@ import { escapeHtml } from "@/lib/html";
 import { MAP_COLORS } from "@/lib/map-colors";
 import { visiblePadding } from "@/lib/map-padding";
 import { attributionHtml, MAP_SOURCES } from "@/lib/map-sources";
-import type { Poi, PoiGroup } from "@/lib/api";
+import type { Poi } from "@/lib/api";
 import type { MyPlace } from "@/lib/my-places";
-import { distinctPlaces, filterBySport, POI_GROUP_ICONS } from "@/lib/pois";
+import { distinctPlaces, filterBySport } from "@/lib/pois";
 import type { Person } from "@/lib/people";
 import { placeDetails } from "@/lib/place-details";
 import { schoolSheet, type KnownSchool } from "@/lib/schools";
@@ -62,24 +60,6 @@ const NO_TRIPS: HousingMarker["itineraries"] = [null, null];
 const tripsOf = (h?: HousingMarker) => (h && !h.timesOutdated ? h.itineraries : NO_TRIPS);
 
 const DEFAULT_CENTER: [number, number] = [48.8566, 2.3522];
-
-// One icon per group, shared by its markers: a zone can hold thousands of them.
-const poiIcons = new Map<PoiGroup, L.DivIcon>();
-
-const POIS_AT_ONCE = 1000;
-
-function poiDivIcon(group: PoiGroup): L.DivIcon {
-  const existing = poiIcons.get(group);
-  if (existing) return existing;
-  const Icon = POI_GROUP_ICONS[group];
-  const icon = L.divIcon({
-    className: "poi-marker",
-    html: renderToStaticMarkup(<Icon size={14} />),
-    iconSize: [26, 26],
-  });
-  poiIcons.set(group, icon);
-  return icon;
-}
 
 function workplaceIcon(person: Person, color: string): L.DivIcon {
   return L.divIcon({
@@ -132,12 +112,13 @@ async function cardHtml(poi: Poi): Promise<string> {
   return renderToStaticMarkup(<PlaceCard poi={poi} details={await placeDetails(poi)} />);
 }
 
-function poiMarker(poi: Poi): L.Marker {
-  const marker = L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) });
-  // Written when it opens: there are thousands of them.
-  marker.bindPopup(() => renderToStaticMarkup(<PlaceCard poi={poi} />), CARD_POPUP);
-  marker.on("popupopen", async () => marker.setPopupContent(await cardHtml(poi)));
-  return marker;
+// What is known at once, then the rest.
+function placePopup(poi: Poi, options?: L.PopupOptions): L.Popup {
+  const popup = L.popup({ ...CARD_POPUP, ...options })
+    .setLatLng([poi.lat, poi.lon])
+    .setContent(renderToStaticMarkup(<PlaceCard poi={poi} />));
+  cardHtml(poi).then((html) => popup.setContent(html));
+  return popup;
 }
 
 function currentPadding(map: L.Map): ReturnType<typeof visiblePadding> {
@@ -163,6 +144,29 @@ function keepPopupVisible({ target: map, popup }: L.PopupEvent): void {
   popup.update();
 }
 
+// Above the lines (410), below the stations (420).
+const VEIL_PANE = "veil";
+const EVERYWHERE: L.LatLngTuple[] = [
+  [-85, -180],
+  [-85, 180],
+  [85, 180],
+  [85, -180],
+];
+
+// Fades all that is outside: the shared zone is what the map is about.
+function veilAround(zone: PolygonFeature): L.Polygon {
+  const { type, coordinates } = zone.geometry;
+  const rings = type === "Polygon" ? coordinates : coordinates.flat();
+  const holes = rings.map((ring) => ring.map(([lon, lat]): L.LatLngTuple => [lat, lon]));
+  return L.polygon([EVERYWHERE, ...holes], {
+    pane: VEIL_PANE,
+    stroke: false,
+    fillColor: MAP_COLORS.veil,
+    fillOpacity: 0.55,
+    interactive: false,
+  });
+}
+
 export function IsochroneMap({
   work1,
   work2,
@@ -185,11 +189,18 @@ export function IsochroneMap({
   const layersRef = useRef<L.Layer[]>([]);
   const zoneBoundsRef = useRef<L.LatLngBounds | null>(null);
   const housingLayersRef = useRef(new Map<string, L.Marker>());
-  const poiClusterRef = useRef<L.MarkerClusterGroup | null>(null);
   const myPlaceLayersRef = useRef(new Map<string, L.Marker>());
   const actionsRef = useRef({ onChoose, onEditPlace, onRemovePlace });
   // A place around the chosen housing, which its trips would hide.
   const [isPlaceShown, setIsPlaceShown] = useState(false);
+
+  const places = useMemo(
+    () => distinctPlaces(filterBySport(pois, selectedSports)),
+    [pois, selectedSports]
+  );
+  const openPlace = useCallback((poi: Poi, [dx, dy]: [number, number]) => {
+    if (mapRef.current) placePopup(poi, { offset: [dx, dy - 8] }).openOn(mapRef.current);
+  }, []);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -202,16 +213,8 @@ export function IsochroneMap({
         .map(attributionHtml)
         .join(", "),
     }).addTo(map);
+    map.createPane(VEIL_PANE).style.zIndex = "412";
     map.on("popupopen", keepPopupVisible);
-    // Leaflet closes an open popup right before: this touch was for that.
-    let hasPopup = false;
-    let hadPopup = false;
-    map.on("popupopen", () => (hasPopup = true));
-    map.on("popupclose", () => (hasPopup = false));
-    map.on("preclick", () => (hadPopup = hasPopup));
-    map.on("click", () => {
-      if (!hadPopup) actionsRef.current.onChoose(null);
-    });
     mapRef.current = map;
 
     return () => {
@@ -237,14 +240,19 @@ export function IsochroneMap({
     };
     const only = (polygon: PolygonFeature) =>
       intersection ? computeDifference(polygon, intersection) : polygon;
-    draw(only(work1.polygon), { stroke: false, fillColor: MAP_COLORS.zone1, fillOpacity: 0.42 });
-    draw(only(work2.polygon), { stroke: false, fillColor: MAP_COLORS.zone2, fillOpacity: 0.45 });
-    draw(intersection, {
-      color: MAP_COLORS.intersectionOutline,
-      weight: 2.5,
-      fillColor: MAP_COLORS.intersection,
-      fillOpacity: 0.42,
-    });
+    draw(only(work1.polygon), { stroke: false, fillColor: MAP_COLORS.zone1, fillOpacity: 0.62 });
+    draw(only(work2.polygon), { stroke: false, fillColor: MAP_COLORS.zone2, fillOpacity: 0.62 });
+    draw(intersection, { stroke: false, fillColor: MAP_COLORS.intersection, className: "shared-zone" });
+    if (intersection) {
+      layersRef.current.push(veilAround(intersection).addTo(map));
+      draw(intersection, {
+        pane: VEIL_PANE,
+        color: MAP_COLORS.intersectionOutline,
+        weight: 2.5,
+        fill: false,
+        interactive: false,
+      });
+    }
 
     // What each person can reach stretches far along the train lines: with a shared
     // zone, that is what the map shows.
@@ -260,13 +268,42 @@ export function IsochroneMap({
   }, [work1, work2, intersection]);
 
   useTransitLayer(mapRef, intersection);
+  const openDotRef = usePlacesLayer(mapRef, places, openPlace);
+
+  // Where there is no marker.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    // Leaflet closes an open popup right before: this touch was for that.
+    let hasPopup = false;
+    let hadPopup = false;
+    const listeners: L.LeafletEventHandlerFnMap = {
+      popupopen: () => (hasPopup = true),
+      popupclose: () => (hasPopup = false),
+      preclick: () => (hadPopup = hasPopup),
+      click: ({ latlng }) => {
+        if (openDotRef.current(latlng) || hadPopup) return;
+        actionsRef.current.onChoose(null);
+      },
+    };
+    map.on(listeners);
+    return () => {
+      map.off(listeners);
+    };
+  }, [openDotRef]);
+
   const chosenHousing = housingMarkers.find((h) => h.id === chosen);
   useTripsLayer(mapRef, isPlaceShown ? NO_TRIPS : tripsOf(chosenHousing));
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    const report = () => onZoom(map.getZoom());
+    const report = () => {
+      const zoom = map.getZoom();
+      map.getContainer().dataset.zoom = zoom < 13 ? "far" : zoom < 15 ? "middle" : "close";
+      onZoom(zoom);
+    };
+    report();
     map.on("zoomend", report);
     return () => {
       map.off("zoomend", report);
@@ -282,6 +319,8 @@ export function IsochroneMap({
         icon: workplaceIcon(people[i], i === 0 ? MAP_COLORS.zone1 : MAP_COLORS.zone2),
         interactive: false,
         keyboard: false,
+        // Above the places.
+        zIndexOffset: 800,
       }).addTo(map)
     );
     return () => markers.forEach((marker) => marker.remove());
@@ -361,17 +400,16 @@ export function IsochroneMap({
     const place = "school" in shownPlace ? shownPlace.school : shownPlace.poi;
     // With the housing, to see where it is from there.
     fitVisible(map, L.latLngBounds([place, housing].map(({ lat, lon }) => [lat, lon])), 16);
-    const popup = L.popup(CARD_POPUP)
-      .setLatLng([place.lat, place.lon])
+    const popup =
+      "school" in shownPlace
+        ? L.popup(CARD_POPUP)
+            .setLatLng([place.lat, place.lon])
+            .setContent(schoolHtml(shownPlace.school))
+        : placePopup(shownPlace.poi);
+    popup
       .on("add", () => setIsPlaceShown(true))
-      .on("remove", () => setIsPlaceShown(false));
-    if ("school" in shownPlace) {
-      popup.setContent(schoolHtml(shownPlace.school)).openOn(map);
-    } else {
-      const { poi } = shownPlace;
-      popup.setContent(renderToStaticMarkup(<PlaceCard poi={poi} />)).openOn(map);
-      cardHtml(poi).then((html) => popup.setContent(html));
-    }
+      .on("remove", () => setIsPlaceShown(false))
+      .openOn(map);
   }, [shownPlace]);
 
   useEffect(() => {
@@ -416,33 +454,6 @@ export function IsochroneMap({
     // The form that had the focus is gone.
     marker.getElement()?.focus({ preventScroll: true });
   }, [placeFocus]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (poiClusterRef.current) {
-      map.removeLayer(poiClusterRef.current);
-      poiClusterRef.current = null;
-    }
-    const filtered = distinctPlaces(filterBySport(pois, selectedSports));
-    if (filtered.length === 0) return;
-
-    // The outline shown on hover is blue, the colour of the first person.
-    const cluster = L.markerClusterGroup({ showCoverageOnHover: false }).addTo(map);
-    poiClusterRef.current = cluster;
-    // A large zone has tens of thousands of restaurants or stops: all at once, the page
-    // would stop answering.
-    let next = 0;
-    let timer: number;
-    function addSome() {
-      const some = filtered.slice(next, (next += POIS_AT_ONCE));
-      cluster.addLayers(some.map(poiMarker));
-      if (next < filtered.length) timer = window.setTimeout(addSome);
-    }
-    addSome();
-    return () => window.clearTimeout(timer);
-  }, [pois, selectedSports]);
 
   return <div ref={containerRef} className="absolute inset-0 isolate" />;
 }

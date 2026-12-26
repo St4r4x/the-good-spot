@@ -53,13 +53,13 @@ function renderFor(found: Promise<Found | null>) {
 describe("HomeSchools", () => {
   it("lists the school of each level, and shows one on the map", async () => {
     const { onShow, container } = renderFor(Promise.resolve(FOUND));
-    fireEvent.click(await screen.findByRole("button", { name: "Lac B" }));
+    fireEvent.click(await screen.findByRole("button", { name: /: Lac B$/ }));
     expect(onShow).toHaveBeenCalledWith(FOUND.elementaire.schools[1]);
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-      "Maternelle",
-      "Élémentaire, une de ces 2 écoles",
-      "Collège",
-    ]);
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
+      "Élémentaire, une de ces 2 écoles"
+    );
+    expect(screen.getByRole("button", { name: /^Maternelle à/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Collège à/ })).toBeTruthy();
     expect(container.textContent).toContain("280 m");
     expect(container.textContent).toContain("Secteurs publiés par la ville (2026-2027). À confirmer");
   });
@@ -115,9 +115,9 @@ describe("SchoolCard", () => {
     for (const text of [
       "École élémentaire publique · 1 rue du Lac",
       "23,5 élèves par classe",
-      "Moyenne du département : 22,8",
+      "Moyenne du département\u00a0: 22,8",
       "Milieu social : 93 (indice IPS)",
-      "Moyenne des établissements de ce type : 106. Décrit les familles, pas la qualité",
+      "Moyenne des établissements de ce type\u00a0: 106. Décrit les familles, pas la qualité",
       "Cantine · Hors éducation prioritaire",
     ]) {
       expect(container.textContent).toContain(text);

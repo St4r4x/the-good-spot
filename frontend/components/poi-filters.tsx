@@ -13,11 +13,12 @@ type PoiFiltersProps = ChosenTypes & {
   onSportsChange: (sports: string[]) => void;
 };
 
-// Lies over the map: a single scrolling row on mobile, wrapped on desktop.
+// Lies over the map, on one line: it scrolls on mobile. On desktop those that do not fit
+// are left to the full list, and come into view if they are given the focus.
 // `relative` keeps the visually hidden text of its chips inside, instead of
 // widening the page.
 const ROW =
-  "pointer-events-auto relative flex gap-2 overflow-x-auto px-3 md:pointer-events-none md:flex-wrap md:overflow-visible md:px-0";
+  "pointer-events-auto relative flex gap-2 overflow-x-auto px-3 py-1 md:pointer-events-none md:max-h-13 md:flex-wrap md:gap-y-4 md:overflow-hidden md:px-1 md:-mx-1";
 const ON_MAP = "pointer-events-auto";
 
 export function PoiFilters({
@@ -31,6 +32,8 @@ export function PoiFilters({
   const listId = useId();
   const openerRef = useRef<HTMLButtonElement>(null);
   const [isListOpen, setIsListOpen] = useState(false);
+  // A phone only shows a few of them.
+  const [first] = useState(selected);
   const sports = selected.includes("sport") ? sportsInZone(pois) : [];
 
   function closeList() {
@@ -59,7 +62,7 @@ export function PoiFilters({
           <SlidersHorizontal aria-hidden className="size-4" />
           Lieux<span className="sr-only"> : choisir les types</span>
         </Chip>
-        {visibleGroups(selected).map((group) => (
+        {visibleGroups(selected, first).map((group) => (
           <TypeChip
             key={group}
             group={group}

@@ -31,7 +31,7 @@ export function SchoolCard({ school }: { school: School }) {
           <CardFact
             key={level}
             icon={Users}
-            detail={`Moyenne du département : ${classSizes[level]![1].toLocaleString("fr-FR")}`}
+            detail={`Moyenne du département\u00a0: ${classSizes[level]![1].toLocaleString("fr-FR")}`}
           >
             {classSizeLabel(school, level)}
             {levels.length > 1 && (level === "maternelle" ? " en maternelle" : " en élémentaire")}
@@ -45,7 +45,7 @@ export function SchoolCard({ school }: { school: School }) {
         {social && (
           <CardFact
             icon={House}
-            detail={`Moyenne des établissements de ce type : ${social[1]}. Décrit les familles, pas la qualité de l'enseignement.`}
+            detail={`Moyenne des établissements de ce type\u00a0: ${social[1]}. Décrit les familles, pas la qualité de l'enseignement.`}
           >
             Milieu social : {social[0]} (indice IPS)
           </CardFact>

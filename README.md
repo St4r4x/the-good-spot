@@ -15,14 +15,15 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    (union — atteignable par au moins un des moyens choisis), et affiche
    l'intersection des deux lieux sur la carte : c'est la zone où habiter satisfait
    les deux trajets.
-3. Teste une adresse de logement candidate : l'app géocode l'adresse, calcule le
+3. Teste une adresse de logement candidate (« Tester ») : l'app géocode l'adresse, calcule le
    meilleur trajet réel (parmi les moyens de transport choisis) vers chacun des
    deux lieux de travail, avec les lignes à prendre et les correspondances, et dit
-   si les deux durées conviennent. Touche un logement pour voir ses deux trajets
-   dessinés sur la carte.
-4. Suis tes recherches : chaque logement testé a une fiche facultative (statut,
-   loyer ou prix, surface, lien de l'annonce, notes), et la liste se trie par
-   trajet total, écart entre les deux trajets ou prix.
+   si les deux durées conviennent. Touche un logement sur la carte pour y voir ses
+   deux trajets.
+4. Suis tes recherches dans « Logements » : la liste se trie par trajet total, écart
+   entre les deux trajets ou prix, et la fiche de chacun donne l'essentiel sur chaque
+   sujet (trajets, prix, aides, écoles, lieux autour, annonce et notes), le détail à un
+   geste. Ce qui vaut pour tous est dans « Notre projet ».
 5. Choisis les lieux qui comptent (école, parc, marché, épicerie, padel, sport…) :
    ils s'affichent sur la carte, avec leurs horaires, leur téléphone et leur site quand ils
    sont connus, et chaque logement testé indique le plus proche de chaque type, à vol

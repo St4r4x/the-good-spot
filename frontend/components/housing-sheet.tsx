@@ -5,7 +5,7 @@ import { Recompute, type OnRecompute } from "@/components/recompute";
 import { PageTitle } from "@/components/sub-page";
 import { TripSummary, Verdict } from "@/components/trip-diagram";
 import { CloseLink, LINK_CLASS, UpLink, ViewLink } from "@/components/view-link";
-import { homeTitle } from "@/lib/address";
+import { splitAddress } from "@/lib/address";
 import type { SavedAnswers } from "@/lib/buyer";
 import type { PoiGroup } from "@/lib/api";
 import {
@@ -19,8 +19,9 @@ import {
   type Fact,
 } from "@/lib/home-facts";
 import {
-  detailsSummary,
+  homeSummary,
   HOUSING_STATUS_LABELS,
+  priceText,
   type HousingStatus,
 } from "@/lib/housing-details";
 import type { MyPlace } from "@/lib/my-places";
@@ -169,6 +170,9 @@ export function HousingSheet({ closedTopic, ...sheet }: Props) {
   const schools = useAnswer(schoolsOf, housing);
   const [isPriceGiven, setIsPriceGiven] = useState(false);
 
+  const { street, town } = splitAddress(housing.resolvedAddress);
+  const price = priceText(details);
+  const size = homeSummary(details, isNew);
   const isPriceUnknown = details.price === null && details.surface === null;
   const isCompared = details.price !== null && details.surface !== null;
   const facts: Record<Topic, Fact | null> = {
@@ -223,9 +227,16 @@ export function HousingSheet({ closedTopic, ...sheet }: Props) {
         />
       </div>
       <div className="flex flex-col px-5 pb-4">
-        <PageTitle takesFocus={!closedTopic}>{homeTitle(housing.resolvedAddress)}</PageTitle>
+        <PageTitle takesFocus={!closedTopic}>{street}</PageTitle>
+        {town && <p className="text-[15px] text-muted-foreground">{town}</p>}
         <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <span className="text-[15px] empty:hidden">{detailsSummary(details, isNew)}</span>
+          {(price || size) && (
+            <span className="text-[15px]">
+              {price && <b className="text-lg">{price}</b>}
+              {price && size && " · "}
+              {size}
+            </span>
+          )}
           <StatusSelect {...sheet} />
         </div>
         {timesOutdated ? (

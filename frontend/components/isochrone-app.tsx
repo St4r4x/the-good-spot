@@ -637,7 +637,7 @@ export function IsochroneApp() {
             <div
               data-map-top
               className={cn(
-                "pointer-events-none absolute inset-x-0 top-3 flex flex-col gap-2.5 md:top-4 md:right-16 md:left-100",
+                "pointer-events-none absolute inset-x-0 top-3 flex flex-col gap-1.5 md:right-16 md:left-100",
                 isSheetOpen && "xl:left-196"
               )}
             >
@@ -664,7 +664,7 @@ export function IsochroneApp() {
               className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-stretch gap-2 md:contents"
             >
               {intersection && (
-                <div className="pointer-events-auto ml-3 self-start md:absolute md:right-4 md:bottom-8 md:ml-0">
+                <div className="pointer-events-auto mx-3 self-start md:absolute md:right-4 md:bottom-8 md:mx-0">
                   <MapLegend people={people} limits={limits} />
                 </div>
               )}
