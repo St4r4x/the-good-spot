@@ -7,6 +7,7 @@ import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import "leaflet.markercluster";
 import { useEffect, useRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { SchoolCard } from "@/components/school-card";
 import { useTransitLayer } from "@/components/map/use-transit-layer";
 import { computeDifference, type PolygonFeature } from "@/lib/geo";
 import { escapeHtml } from "@/lib/html";
@@ -25,6 +26,7 @@ import {
   type NearestPlace,
 } from "@/lib/pois";
 import type { Person } from "@/lib/people";
+import { schoolSheet, type KnownSchool } from "@/lib/schools";
 import { tripTimes, tripVerdict } from "@/lib/trip";
 import { House, Star } from "lucide-react";
 export type { HousingMarker } from "@/lib/housing";
@@ -42,6 +44,7 @@ type IsochroneMapProps = {
   intersection: PolygonFeature | null;
   housingMarkers: HousingMarker[];
   focus: { index: number; token: number } | null;
+  shownSchool: { school: KnownSchool } | null;
   myPlaces: MyPlace[];
   placeFocus: { id: string; token: number } | null;
   onEditPlace: (place: MyPlace) => void;
@@ -114,6 +117,27 @@ function myPlacePopup(place: MyPlace, onEdit: () => void, onRemove: () => void):
   return popup;
 }
 
+const SCHOOL_POPUP: L.PopupOptions = { minWidth: 240 };
+
+const schoolHtml = (school: KnownSchool) => renderToStaticMarkup(<SchoolCard school={school} />);
+
+function poiMarker(poi: Poi): L.Marker {
+  const type = poi.name ? `<br>${escapeHtml(sportLabel(poi))}` : "";
+  const { schoolId } = poi;
+  const marker = L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) }).bindPopup(
+    `<strong>${escapeHtml(poiLabel(poi))}</strong>${type}`,
+    schoolId ? SCHOOL_POPUP : undefined
+  );
+  if (schoolId) {
+    marker.on("popupopen", async () => {
+      // Its name is enough when the rest does not load.
+      const school = await schoolSheet(schoolId).catch(() => null);
+      if (school) marker.setPopupContent(schoolHtml(school));
+    });
+  }
+  return marker;
+}
+
 function housingPopupHtml(
   h: HousingMarker,
   myPlaces: MyPlace[],
@@ -165,6 +189,7 @@ export function IsochroneMap({
   intersection,
   housingMarkers,
   focus,
+  shownSchool,
   myPlaces,
   placeFocus,
   onEditPlace,
@@ -324,6 +349,15 @@ export function IsochroneMap({
     layer.openPopup();
   }, [focus]);
 
+  // From a housing: the schools may not be among the places shown.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !shownSchool) return;
+    const { school } = shownSchool;
+    map.setView([school.lat, school.lon], Math.max(map.getZoom(), 15), { animate: false });
+    L.popup(SCHOOL_POPUP).setLatLng([school.lat, school.lon]).setContent(schoolHtml(school)).openOn(map);
+  }, [shownSchool]);
+
   useEffect(() => {
     placeActionsRef.current = { onEditPlace, onRemovePlace };
   });
@@ -387,14 +421,7 @@ export function IsochroneMap({
     let timer: number;
     function addSome() {
       const some = filtered.slice(next, (next += POIS_AT_ONCE));
-      cluster.addLayers(
-        some.map((poi) => {
-          const type = poi.name ? `<br>${escapeHtml(sportLabel(poi))}` : "";
-          return L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) }).bindPopup(
-            `<strong>${escapeHtml(poiLabel(poi))}</strong>${type}`
-          );
-        })
-      );
+      cluster.addLayers(some.map(poiMarker));
       if (next < filtered.length) timer = window.setTimeout(addSome);
     }
     addSome();

@@ -8,12 +8,12 @@ const SQUARE = [[2.3, 48.8], [2.3, 48.81], [2.32, 48.81], [2.32, 48.8], [2.3, 48
 describe("placesOf", () => {
   it("sorts places by type, the same one in several when needed", async () => {
     const places = await placesOf([
-      at("n1", { amenity: "school", name: "Jules Ferry" }),
+      at("n1", { amenity: "school", name: "Jules Ferry", "ref:UAI": "0920001A" }),
       at("n2", { shop: "bakery" }),
       at("n3", { leisure: "sports_centre", sport: "swimming;padel", name: "Centre" }),
       at("n4", { amenity: "bench" }),
     ]);
-    expect(places.school).toEqual([[48.85, 2.35, "Jules Ferry"]]);
+    expect(places.school).toEqual([[48.85, 2.35, "Jules Ferry", "0920001A"]]);
     expect(places.bakery).toEqual([[48.85, 2.35, null]]);
     expect(places.padel).toEqual([[48.85, 2.35, "Centre"]]);
     expect(places.pool).toEqual(places.padel);

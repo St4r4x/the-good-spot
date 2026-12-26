@@ -1,5 +1,6 @@
 "use client";
 
+import { HomeSchools } from "@/components/home-schools";
 import { HousingDetails } from "@/components/housing-details";
 import { ItineraryLines, ItinerarySteps } from "@/components/itineraries";
 import { MyPlaceTimes } from "@/components/my-place-times";
@@ -17,6 +18,7 @@ import type { HousingDetails as Details } from "@/lib/housing-details";
 import type { MyPlace } from "@/lib/my-places";
 import type { Person } from "@/lib/people";
 import type { NearestPlace } from "@/lib/pois";
+import type { KnownSchool } from "@/lib/schools";
 import { tripTimes, tripVerdict } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 import { ChevronDown, RefreshCw, X } from "lucide-react";
@@ -33,6 +35,7 @@ type HousingListProps = {
   onOpenChange: (open: boolean) => void;
   onRemove: (index: number) => void;
   onFocus: (index: number) => void;
+  onShowSchool: (school: KnownSchool) => void;
   onRecompute: (index: number) => void;
   onSaveDetails: (id: string, details: Details) => Promise<boolean>;
   hasZone: boolean;
@@ -74,6 +77,7 @@ export function HousingList({
   onOpenChange,
   onRemove,
   onFocus,
+  onShowSchool,
   onRecompute,
   onSaveDetails,
   hasZone,
@@ -258,6 +262,7 @@ export function HousingList({
                 )}
                 <MyPlaceTimes places={myPlaces} housing={h} detailed={isOpen} />
                 <NearestPlaces places={nearest[i]} detailed={isOpen} />
+                {isOpen && <HomeSchools housing={h} onShow={onShowSchool} />}
                 {h.id && (
                   <HousingDetails
                     id={`${id}-${h.id}`}

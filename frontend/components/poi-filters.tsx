@@ -162,7 +162,18 @@ export function PoiFilters({
               <a href="https://overturemaps.org" className="underline underline-offset-2">
                 Overture Maps
               </a>
-              .
+              . Écoles :{" "}
+              <a href="https://data.education.gouv.fr" className="underline underline-offset-2">
+                ministère de l&apos;Éducation nationale
+              </a>
+              ; secteurs : villes de Paris (
+              <a
+                href="https://opendatacommons.org/licenses/odbl/"
+                className="underline underline-offset-2"
+              >
+                ODbL
+              </a>
+              ), Argenteuil, Clichy, Meudon et Sèvres.
             </p>
           )}
         </div>

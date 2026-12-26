@@ -4,7 +4,8 @@
 //   node scripts/build-places.mjs
 //
 // Sources: OpenStreetMap contributors, ODbL, from the extracts of Geofabrik, and Overture
-// Maps for what they do not have (see overture.mjs).
+// Maps for what they do not have (see overture.mjs). For schools, the Ministry of Education
+// and some towns (see schools.mjs).
 import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -16,6 +17,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { GROUPS, groupsOfTags, OLD_GROUPS } from "../../supabase/functions/api/groups.ts";
 import { addPlaces, overturePlaces } from "./overture.mjs";
+import { addSchools, SCHOOL_FILES, schoolFiles } from "./schools.mjs";
 
 const SOURCE = process.env.PLACES_SOURCE ?? "https://download.geofabrik.de/europe/france";
 const OUTPUT = fileURLToPath(new URL("../public/places/", import.meta.url));
@@ -43,7 +45,8 @@ function objectOf(id) {
   return id[0] === "a" && number % 2 === 0 ? `w${number / 2}` : id;
 }
 
-// `lines` holds one GeoJSON feature each. Gives [lat, lon, name, sport] by type.
+// `lines` holds one GeoJSON feature each. Gives [lat, lon, name] by type, then the
+// sport, or the codes of a school.
 export async function placesOf(lines) {
   const places = Object.fromEntries(TYPES.map((type) => [type, []]));
   const seen = new Set();
@@ -53,9 +56,8 @@ export async function placesOf(lines) {
     if (!groups.length || seen.has(objectOf(id))) continue;
     seen.add(objectOf(id));
     const place = [...centreOf(geometry), tags.name ?? null];
-    for (const group of groups) {
-      places[group].push(group === "sport" && tags.sport ? [...place, tags.sport] : place);
-    }
+    const more = { sport: tags.sport, school: tags["ref:UAI"] };
+    for (const group of groups) places[group].push(more[group] ? [...place, more[group]] : place);
   }
   return places;
 }
@@ -103,16 +105,31 @@ async function build(folder) {
   return { index: { date: date.slice(0, 10), area }, ...places };
 }
 
-// The files that are already published, when a source does not answer.
-async function online(error) {
-  // Shown by GitHub on the page of the task.
+// Shown by GitHub on the page of the task.
+function warn(message, error) {
   // `fetch` only gives its reason as the cause.
   const reason = [error.message, error.cause?.code, error.cause?.message].filter(Boolean).join(", ");
-  console.log(`::warning::Places not updated, the published ones are kept: ${reason}`);
-  const names = ["index", ...TYPES];
-  const url = (name) => `${process.env.NEXT_PUBLIC_SITE_URL}/places/${name}.json`;
-  const files = await Promise.all(names.map(async (name) => (await download(url(name))).json()));
-  return Object.fromEntries(names.map((name, i) => [name, files[i]]));
+  console.log(`::warning::${message}: ${reason}`);
+}
+
+const published = async (name) =>
+  (await download(`${process.env.NEXT_PUBLIC_SITE_URL}/places/${name}.json`)).json();
+
+const allPublished = async (names) =>
+  Object.fromEntries(await Promise.all(names.map(async (name) => [name, await published(name)])));
+
+// The files that are already published, when a source does not answer.
+function online(error) {
+  warn("Places not updated, the published ones are kept", error);
+  return allPublished(["index", ...TYPES]);
+}
+
+function schoolsOnline(error) {
+  warn("Schools not updated, the published ones are kept", error);
+  return allPublished(SCHOOL_FILES).catch((reason) => {
+    warn("No information about schools", reason);
+    return {};
+  });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -121,10 +138,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await rm(folder, { recursive: true });
   // Those already published may have some of them: they are not added twice.
   files = await overturePlaces(files.index.area).then((places) => addPlaces(files, places), online);
+  files = addSchools(files, await schoolFiles(published, warn).catch(schoolsOnline));
   await mkdir(OUTPUT, { recursive: true });
   for (const [name, content] of Object.entries(files)) {
     const text = JSON.stringify(content);
     await writeFile(join(OUTPUT, `${name}.json`), text);
-    console.log(`${name}: ${name === "index" ? content.date : content.length}, ${text.length} characters`);
+    const count = name === "index" ? content.date : Object.keys(content).length;
+    console.log(`${name}: ${count}, ${text.length} characters`);
   }
 }

@@ -128,6 +128,14 @@ de fausses ombres décoratives.
 - **Clustering:** cercle encre, texte blanc ; remplace les couleurs par défaut de leaflet.markercluster.
 - **Visual Hierarchy:** distinction entre groupes POI (école, sport, santé, etc.) par icône uniquement, pas par couleur — la carte porte ses couleurs fonctionnelles de personnes et de zone.
 
+### Écoles
+- **Bulle d'une école :** nom, type et adresse, puis une ligne par fait avec son icône ; la
+  comparaison est en gris dessous. Les liens sont en bas, en vert, hauts de 44px.
+- **« Écoles de secteur » :** un bloc blanc dans la fiche ouverte, une ligne par niveau. « La
+  plus proche » remplace le niveau quand le secteur n'est pas connu : jamais l'un pour l'autre.
+- **Pas de note, d'étoile ni de couleur de jugement** sur une école. L'indice social est
+  toujours accompagné de ce qu'il décrit.
+
 ### Logo
 - **Style:** marque "pins + maison + itinéraire pointillé" en trait
   sur fond transparent : une épingle bleue, une jaune, la maison verte —

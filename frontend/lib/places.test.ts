@@ -18,7 +18,7 @@ const zone = (west: number, east: number): PolygonFeature => ({
 const REGION = [[2, 48], [3, 48], [3, 49], [2, 49], [2, 48]];
 const FILES: Record<string, unknown> = {
   index: { date: "2026-12-01", area: REGION },
-  school: [[48.85, 2.35, "Jules Ferry"], [48.89, 2.41, "En face"], [48.2, 2.35, "Loin"]],
+  school: [[48.85, 2.35, "Jules Ferry", "0750001A"], [48.89, 2.41, "En face"], [48.2, 2.35, "Loin"]],
   sport: [[48.85, 2.35, null, "tennis"]],
 };
 const other = (lon: number, name: string): Poi => ({ lat: 48.85, lon, name, group: "school" });
@@ -50,6 +50,7 @@ describe("searchPlaces", () => {
     const found = await places.searchPlaces(zone(2.3, 2.4), ["school", "sport"]);
     expect(names(found)).toEqual(["Jules Ferry", "En face", "Loin", null]);
     expect([found.within, found.partial]).toEqual([REGION, false]);
+    expect(found.pois[0]).toMatchObject({ schoolId: "0750001A" });
     expect(found.pois[3]).toEqual({
       lat: 48.85,
       lon: 2.35,
