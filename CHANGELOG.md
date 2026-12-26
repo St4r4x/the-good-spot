@@ -5,6 +5,19 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-26
+
+### Added
+- How to get to work from each tested housing: the lines to take and the connections in the list, and each step with its times in the open sheet.
+- Arrival time at work, 9:00 by default, for each person if needed. Trips and zones by public transport are those of an ordinary Tuesday.
+- MIT licence.
+
+### Changed
+- Public transport zones and trips now follow the official timetables (Transitous). Walking and driving come from IGN. Geoapify keeps bicycles, addresses and places, and takes over when another service fails: the page then says that the zone is estimated.
+- "In the zone" now depends on the housing's two trips rather than on the outline of the zone, which is a few minutes off.
+- `/zone` and `/housing` accept an arrival time. New fields: `estimated`, `trip_to_work1` and `trip_to_work2`.
+- Migration `0006_travel_times.sql` must be applied before this version goes online.
+
 ## [1.10.0] - 2026-12-26
 
 ### Added

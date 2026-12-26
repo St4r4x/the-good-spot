@@ -1,5 +1,6 @@
 import { PersonBadge } from "@/components/person-badge";
 import type { TravelMode } from "@/lib/api";
+import { formatHour } from "@/lib/itinerary";
 import { shortAddress, type Person } from "@/lib/people";
 import type { TravelSettings } from "@/lib/sync";
 
@@ -30,6 +31,8 @@ export function SearchSummary({ people, addresses, settings }: SearchSummaryProp
             <span className="hidden truncate text-xs text-muted-foreground md:block">
               {settings[i].minutes} min max,{" "}
               {settings[i].modes.map((mode) => MODE_NAMES[mode]).join(" ou ")}
+              {settings[i].modes.includes("transit") &&
+                `, arrivée à ${formatHour(settings[i].arriveAt)}`}
             </span>
           </span>
         </li>

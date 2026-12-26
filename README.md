@@ -6,15 +6,16 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
 
 1. Renseigne les deux adresses de travail + un temps de trajet max (jusqu'à 60 min)
    + un ou plusieurs moyens de transport (transports en commun, marche, vélo,
-   voiture). Ces réglages sont communs aux deux lieux, ou propres à chacun en
-   cochant « Réglages différents pour chacun ».
-2. L'app calcule l'isochrone de chaque lieu pour chaque moyen de transport coché
-   (via l'Isoline API de Geoapify), les combine (union — atteignable par au moins
+   voiture) et, en transports, une heure d'arrivée. Ces réglages sont communs aux
+   deux lieux, ou propres à chacun en cochant « Réglages différents pour chacun ».
+2. L'app calcule la zone atteignable autour de chaque lieu pour chaque moyen de
+   transport coché (d'après les horaires officiels en transports), les combine (union — atteignable par au moins
    un des moyens choisis), et affiche l'intersection des deux lieux sur la carte :
    c'est la zone où habiter satisfait les deux trajets.
-3. Teste une adresse de logement candidate : l'app géocode l'adresse, vérifie si
-   elle tombe dans la zone, et calcule le meilleur temps de trajet réel (parmi les
-   moyens de transport choisis) vers chacun des deux lieux de travail.
+3. Teste une adresse de logement candidate : l'app géocode l'adresse, calcule le
+   meilleur trajet réel (parmi les moyens de transport choisis) vers chacun des
+   deux lieux de travail, avec les lignes à prendre et les correspondances, et dit
+   si les deux durées conviennent.
 4. Suis tes recherches : chaque logement testé a une fiche facultative (statut,
    loyer ou prix, surface, lien de l'annonce, notes), et la liste se trie par
    trajet total, écart entre les deux trajets ou prix.
@@ -25,15 +26,20 @@ entre appareils via Supabase.
 
 ## Stack
 
-- **Backend** : FastAPI (`backend/`), un seul rôle : appeler l'API Geoapify
-  (géocodage, isoline, routing) avec la clé API côté serveur, jamais exposée au
+- **Backend** : FastAPI (`backend/`), un seul rôle : interroger les services
+  cartographiques, dont Geoapify avec la clé API côté serveur, jamais exposée au
   navigateur.
 - **Frontend** : Next.js 16 / React 19 / TypeScript / Tailwind v4 / shadcn/ui
   (`frontend/`), carte Leaflet + calculs géométriques Turf.js (intersection de
   polygones, test point-dans-polygone) faits côté client.
-- **Fournisseur cartographique** : [Geoapify](https://www.geoapify.com/) — plan
-  gratuit (3000 crédits/jour, sans CB). Limite connue : isochrones plafonnées à
-  60 min par l'API elle-même (pas une limite qu'on a mise nous-mêmes).
+- **Temps de trajet**, sans clé :
+  - transports : [Transitous](https://transitous.org/), horaires officiels. Réservé
+    aux projets open source et non commerciaux, 720 requêtes par jour au plus sans
+    leur accord (le backend s'arrête à 700) ;
+  - marche et voiture : [IGN, Géoplateforme](https://geoservices.ign.fr/services-geoplateforme-itineraire).
+- **Adresses, lieux et vélo** : [Geoapify](https://www.geoapify.com/) — plan gratuit
+  (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
+  répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.
 
 ## Lancer le projet
 
@@ -102,7 +108,7 @@ Console).
 
 ```
 .
-├── backend/           FastAPI : /zone, /housing, /pois (Geoapify + Overpass, cache Postgres)
+├── backend/           FastAPI : /zone, /housing (Transitous, IGN, Geoapify), /pois (Geoapify + Overpass, cache Postgres)
 ├── frontend/           Next.js : formulaire + carte
 ├── supabase/
 │   └── migrations/     migrations SQL versionnées (appliquées à la main via le SQL editor Supabase)
@@ -118,12 +124,14 @@ mettre à jour si le positionnement ou le style visuel changent.
 
 ## API backend
 
-- `GET /zone?address=...&minutes=1-60&mode=transit|walk|bicycle|drive` →
-  géocode l'adresse, retourne l'isochrone du mode choisi en GeoJSON (`mode`
-  optionnel, défaut `transit`).
-- `GET /housing?address=...&work1_lat=...&work1_lon=...&work2_lat=...&work2_lon=...&mode=transit|walk|bicycle|drive`
-  → géocode l'adresse candidate, retourne le temps de trajet réel (API
-  Routing, même mode) vers chacun des deux points.
+- `GET /zone?address=...&minutes=1-60&mode=transit|walk|bicycle|drive&arrive_at=09:00` →
+  géocode l'adresse, retourne la zone d'où on l'atteint en GeoJSON (`mode`
+  optionnel, défaut `transit` ; `arrive_at` ne sert qu'aux transports, défaut
+  09:00). `estimated: true` quand les horaires n'ont pas répondu.
+- `GET /housing?address=...&work1_lat=...&work1_lon=...&work2_lat=...&work2_lon=...&modes1=transit,walk&modes2=drive&arrive_at1=09:00&arrive_at2=10:00`
+  → géocode l'adresse candidate, retourne la durée du meilleur trajet vers chacun
+  des deux points (`time_to_work1_minutes`) et son détail (`trip_to_work1` :
+  moyen, heures, lignes ; `null` si seule la durée est connue).
 - `GET /pois?bbox=lon1,lat1,lon2,lat2&groups=education,sport,commerce,health,parks,catering,public_transport,culture`
   → retourne les points d'intérêt dans le rectangle englobant, fusionnés
   depuis Geoapify et Overpass (OpenStreetMap) et dédupliqués, groupés par
@@ -171,3 +179,12 @@ Chaque exécution écrit une nouvelle ligne dans `housing_searches` pour ce
 compte (le formulaire de test de logement insère à chaque soumission,
 comme en usage normal) — sans conséquence sur le test lui-même, mais à
 savoir si vous inspectez ce compte dans Supabase.
+
+## Licence
+
+Code sous [licence MIT](LICENSE). Les données ont leurs propres licences : ©
+les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL),
+[Île-de-France Mobilités](https://data.iledefrance-mobilites.fr) et
+[IGN](https://geoservices.ign.fr) (Licence Ouverte 2.0), et les
+[sources de Transitous](https://transitous.org/sources/), qui n'admettent pas
+d'usage commercial du service.

@@ -11,7 +11,9 @@ const SHARED: SavedWorkplaces = {
   address2: "2 rue B",
   minutes: "40",
   modes: ["bicycle"],
+  arriveAt: "09:00",
 };
+const WALK_15 = { minutes: "15", modes: ["walk" as const], arriveAt: "09:00" };
 
 function renderForm(initialWorkplaces: SavedWorkplaces) {
   const onSubmit = vi.fn();
@@ -49,12 +51,12 @@ describe("WorkplaceForm", () => {
     fireEvent.click(submitButton());
     expect(onSubmit).toHaveBeenCalledWith({
       ...SHARED,
-      settings2: { minutes: "15", modes: ["bicycle"] },
+      settings2: { minutes: "15", modes: ["bicycle"], arriveAt: "09:00" },
     });
   });
 
   it("opens separated when the saved settings are, and can go back to shared", () => {
-    const onSubmit = renderForm({ ...SHARED, settings2: { minutes: "15", modes: ["walk"] } });
+    const onSubmit = renderForm({ ...SHARED, settings2: WALK_15 });
     expect(separateToggle().checked).toBe(true);
     fireEvent.click(separateToggle());
     fireEvent.click(submitButton());
@@ -62,9 +64,31 @@ describe("WorkplaceForm", () => {
   });
 
   it("cannot be submitted when either workplace has no mode", () => {
-    renderForm({ ...SHARED, settings2: { minutes: "15", modes: ["walk"] } });
+    renderForm({ ...SHARED, settings2: WALK_15 });
     fireEvent.click(trip(2).getByRole("button", { name: "Marche" }));
     expect(submitButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  it("asks when to arrive only for public transport, the only one with a timetable", () => {
+    const onSubmit = renderForm(SHARED);
+    expect(screen.queryByLabelText("Arriver au travail à")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Transports" }));
+    fireEvent.change(screen.getByLabelText("Arriver au travail à"), { target: { value: "08:30" } });
+    fireEvent.click(submitButton());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ arriveAt: "08:30" });
+  });
+
+  it("lets each person arrive at their own time", () => {
+    const onSubmit = renderForm({ ...SHARED, modes: ["transit"] });
+    fireEvent.click(separateToggle());
+    fireEvent.change(trip(2).getByLabelText(/^Arriver au travail à/), {
+      target: { value: "10:00" },
+    });
+    fireEvent.click(submitButton());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      arriveAt: "09:00",
+      settings2: { arriveAt: "10:00" },
+    });
   });
 
   it("names the trips after the people once their first names are given", () => {

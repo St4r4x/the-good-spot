@@ -1,6 +1,7 @@
 "use client";
 
 import { HousingDetails } from "@/components/housing-details";
+import { ItineraryLines, ItinerarySteps } from "@/components/itineraries";
 import { TripSummary } from "@/components/trip-diagram";
 import {
   gapMinutes,
@@ -37,6 +38,28 @@ type HousingListProps = {
 
 const ICON_BUTTON =
   "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none";
+
+type RecomputeProps = {
+  text: string;
+  label: string;
+  onClick: () => void;
+  disabled: boolean;
+};
+
+function Recompute({ text, label, onClick, disabled }: RecomputeProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className="flex min-h-11 cursor-pointer items-center gap-1 text-xs font-semibold text-primary hover:underline disabled:cursor-default disabled:opacity-50 md:min-h-7"
+    >
+      <RefreshCw aria-hidden className="size-3.5" />
+      {text}
+    </button>
+  );
+}
 
 export function HousingList({
   items,
@@ -194,16 +217,12 @@ export function HousingList({
                     )}
                     <span>Trajets calculés avec vos anciens réglages.</span>
                     {hasZone && (
-                      <button
-                        type="button"
+                      <Recompute
+                        text="Recalculer"
+                        label={`Recalculer les trajets de ${h.resolvedAddress}`}
                         onClick={() => onRecompute(i)}
                         disabled={isLoading}
-                        aria-label={`Recalculer les trajets de ${h.resolvedAddress}`}
-                        className="flex min-h-11 cursor-pointer items-center gap-1 font-semibold text-primary hover:underline disabled:cursor-default disabled:opacity-50 md:min-h-7"
-                      >
-                        <RefreshCw aria-hidden className="size-3.5" />
-                        Recalculer
-                      </button>
+                      />
                     )}
                   </div>
                 ) : (
@@ -215,6 +234,19 @@ export function HousingList({
                       verdict={tripVerdict(h, limits, people)}
                       isInZone={h.inZone}
                     />
+                    {isOpen ? (
+                      <ItinerarySteps itineraries={h.itineraries} times={tripTimes(h)} people={people} />
+                    ) : (
+                      <ItineraryLines itineraries={h.itineraries} />
+                    )}
+                    {hasZone && h.itineraries.includes(null) && (
+                      <Recompute
+                        text="Chercher l'itinéraire"
+                        label={`Chercher l'itinéraire de ${h.resolvedAddress}`}
+                        onClick={() => onRecompute(i)}
+                        disabled={isLoading}
+                      />
+                    )}
                     <p className="text-center text-xs text-muted-foreground">
                       Total : {totalMinutes(h)} min · Écart : {gapMinutes(h)} min
                     </p>

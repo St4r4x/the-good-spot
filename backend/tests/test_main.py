@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import datetime, timezone
 from urllib.parse import parse_qs
 
@@ -5,6 +6,7 @@ import httpx
 import pytest
 import respx
 
+from ign import ROUTE_URL
 from main import (
     GEOAPIFY_API_KEY,
     GEOCODE_URL,
@@ -15,6 +17,7 @@ from main import (
     validate_mode,
 )
 from overpass import OVERPASS_URL
+from transitous import PLAN_URL
 
 GEOCODE_MATCH = {
     "features": [
@@ -117,7 +120,7 @@ def test_zone_happy_path(client, auth_headers) -> None:
 
     resp = client.get(
         "/zone",
-        params={"address": "Paris", "minutes": 15, "mode": "walk"},
+        params={"address": "Paris", "minutes": 15, "mode": "bicycle"},
         headers=auth_headers(),
     )
     assert resp.status_code == 200
@@ -128,7 +131,7 @@ def test_zone_happy_path(client, auth_headers) -> None:
     assert body["isochrone"]["features"][0]["type"] == "Feature"
 
     isoline_request = respx.calls.last.request
-    assert isoline_request.url.params["mode"] == "walk"
+    assert isoline_request.url.params["mode"] == "bicycle"
     assert isoline_request.url.params["range"] == "900"
 
 
@@ -199,17 +202,48 @@ HOUSING_PARAMS = {
 }
 
 
-def _mock_routing(times: dict[tuple[str, str], httpx.Response | int]) -> respx.Route:
-    """Routes answer by (workplace latitude, mode); anything else fails the test."""
+class _Routes:
+    def __init__(self, *routes: respx.Route) -> None:
+        self._routes = routes
 
-    def answer(request: httpx.Request) -> httpx.Response:
-        to_lat = request.url.params["waypoints"].split("|")[1].split(",")[0]
-        value = times[(to_lat, request.url.params["mode"])]
-        if isinstance(value, httpx.Response):
-            return value
-        return httpx.Response(200, json={"features": [{"properties": {"time": value}}]})
+    @property
+    def call_count(self) -> int:
+        return sum(route.call_count for route in self._routes)
 
-    return respx.get(ROUTING_URL).mock(side_effect=answer)
+
+def _mock_routing(times: dict[tuple[str, str], httpx.Response | int]) -> _Routes:
+    """Seconds, or a response, by (workplace latitude, mode), from whichever
+    service answers for this mode. Anything else fails the test."""
+
+    def answer(to_lat: str, mode: str, body: Callable[[int], dict]) -> httpx.Response:
+        value = times[(to_lat, mode)]
+        return value if isinstance(value, httpx.Response) else httpx.Response(200, json=body(value))
+
+    def geoapify(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        to_lat = params["waypoints"].split("|")[1].split(",")[0]
+        return answer(
+            to_lat, params["mode"], lambda s: {"features": [{"properties": {"time": s}}]}
+        )
+
+    def ign(request: httpx.Request) -> httpx.Response:
+        params = request.url.params
+        mode = {"pedestrian": "walk", "car": "drive"}[params["profile"]]
+        return answer(params["end"].split(",")[1], mode, lambda s: {"duration": s / 60})
+
+    def timetable(request: httpx.Request) -> httpx.Response:
+        to_lat = request.url.params["toPlace"].split(",")[0]
+        start, end = "2027-01-05T07:30:00Z", "2027-01-05T07:55:00Z"
+        ride = {"mode": "BUS", "startTime": start, "endTime": end, "duration": 60}
+        ride |= {"from": {"name": "A"}, "to": {"name": "B"}}
+        trip = {"startTime": start, "endTime": end, "transfers": 0, "legs": [ride]}
+        return answer(to_lat, "transit", lambda s: {"itineraries": [{**trip, "duration": s}]})
+
+    return _Routes(
+        respx.get(ROUTING_URL).mock(side_effect=geoapify),
+        respx.get(ROUTE_URL).mock(side_effect=ign),
+        respx.get(PLAN_URL).mock(side_effect=timetable),
+    )
 
 
 NO_ROUTE = httpx.Response(200, json={"features": []})
@@ -338,9 +372,7 @@ def test_housing_counts_a_repeated_mode_once(client, auth_headers) -> None:
 @respx.mock
 def test_housing_returns_404_when_no_route_exists(client, auth_headers) -> None:
     respx.get(GEOCODE_URL).mock(return_value=httpx.Response(200, json=GEOCODE_MATCH))
-    respx.get(ROUTING_URL).mock(
-        return_value=httpx.Response(200, json={"features": []})
-    )
+    respx.get(PLAN_URL).mock(return_value=httpx.Response(200, json={"itineraries": []}))
     resp = client.get(
         "/housing",
         params={
@@ -951,7 +983,7 @@ def test_zone_authenticated_requests_succeed(client, auth_headers) -> None:
     for _ in range(30):
         resp = client.get(
             "/zone",
-            params={"address": "Paris", "minutes": 15, "mode": "walk"},
+            params={"address": "Paris", "minutes": 15, "mode": "bicycle"},
             headers=headers,
         )
         assert resp.status_code == 200
@@ -972,7 +1004,7 @@ def test_rate_limit_is_shared_across_endpoints(client, auth_headers) -> None:
     for _ in range(150):
         resp = client.get(
             "/zone",
-            params={"address": "Paris", "minutes": 15, "mode": "walk"},
+            params={"address": "Paris", "minutes": 15, "mode": "bicycle"},
             headers=headers,
         )
         assert resp.status_code == 200
@@ -990,7 +1022,7 @@ def test_rate_limit_is_shared_across_endpoints(client, auth_headers) -> None:
 
     resp = client.get(
         "/zone",
-        params={"address": "Paris", "minutes": 15, "mode": "walk"},
+        params={"address": "Paris", "minutes": 15, "mode": "bicycle"},
         headers=headers,
     )
     assert resp.status_code == 429

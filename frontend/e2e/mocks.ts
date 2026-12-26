@@ -19,6 +19,7 @@ function squareZone(
     resolved_address: resolvedAddress,
     lat,
     lon,
+    estimated: false,
     isochrone: {
       type: "FeatureCollection",
       features: [
@@ -54,6 +55,8 @@ const HOUSING_RESULT: HousingResult = {
   lon: 2.33,
   time_to_work1_minutes: 12,
   time_to_work2_minutes: 18,
+  trip_to_work1: { mode: "walk", legs: [] },
+  trip_to_work2: null,
 };
 
 export async function installApiMocks(page: Page): Promise<void> {

@@ -1,6 +1,7 @@
 import type { HousingResult } from "./api";
 import { isPointInPolygon, type PolygonFeature } from "./geo";
 import { NO_DETAILS, type HousingDetails } from "./housing-details";
+import type { Itinerary } from "./itinerary";
 
 export type HousingMarker = {
   id?: string;
@@ -10,25 +11,41 @@ export type HousingMarker = {
   resolvedAddress: string;
   timeToWork1Minutes: number;
   timeToWork2Minutes: number;
-  // Set when the workplaces or travel modes changed after this housing was
+  // How to get to each workplace. Null when only the duration is known.
+  itineraries: [Itinerary | null, Itinerary | null];
+  // Set when the workplaces, travel modes or hours changed after this housing was
   // tested: its travel times no longer describe the current situation.
   timesOutdated?: boolean;
   details: HousingDetails;
 };
 
+// The outline of the zone is a few minutes off, a trip is not: the outline only
+// decides when the trips are outdated.
+function isInZone(
+  h: Omit<HousingMarker, "inZone">,
+  intersection: PolygonFeature | null,
+  limits: [number, number]
+): boolean {
+  if (!intersection) return false;
+  if (h.timesOutdated) return isPointInPolygon([h.lon, h.lat], intersection);
+  return h.timeToWork1Minutes <= limits[0] && h.timeToWork2Minutes <= limits[1];
+}
+
 export function buildHousingMarker(
   result: HousingResult,
-  intersection: PolygonFeature | null
+  intersection: PolygonFeature | null,
+  limits: [number, number]
 ): HousingMarker {
-  return {
+  const marker = {
     lat: result.lat,
     lon: result.lon,
     resolvedAddress: result.resolved_address,
-    inZone: intersection ? isPointInPolygon([result.lon, result.lat], intersection) : false,
     timeToWork1Minutes: result.time_to_work1_minutes,
     timeToWork2Minutes: result.time_to_work2_minutes,
+    itineraries: [result.trip_to_work1, result.trip_to_work2] as HousingMarker["itineraries"],
     details: NO_DETAILS,
   };
+  return { ...marker, inZone: isInZone(marker, intersection, limits) };
 }
 
 // Applies a newly computed zone to already tested housings. `outdated` means
@@ -36,13 +53,13 @@ export function buildHousingMarker(
 export function refreshHousing(
   list: HousingMarker[],
   intersection: PolygonFeature | null,
+  limits: [number, number],
   outdated: boolean
 ): HousingMarker[] {
-  return list.map((h) => ({
-    ...h,
-    inZone: intersection ? isPointInPolygon([h.lon, h.lat], intersection) : false,
-    timesOutdated: h.timesOutdated || outdated,
-  }));
+  return list.map((h) => {
+    const refreshed = { ...h, timesOutdated: h.timesOutdated || outdated };
+    return { ...refreshed, inZone: isInZone(refreshed, intersection, limits) };
+  });
 }
 
 export function totalMinutes(h: HousingMarker): number {

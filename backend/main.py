@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -14,6 +15,8 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.wrappers import Limit
 
+import ign
+import transitous
 from overpass import fetch_overpass_pois
 from poi_cache import CacheKey, create_pool, get_cached_pois, upsert_pois
 from poi_dedup import dedupe_pois
@@ -30,6 +33,7 @@ ROUTING_URL = "https://api.geoapify.com/v1/routing"
 PLACES_URL = "https://api.geoapify.com/v2/places"
 MAX_MINUTES = 60
 TRAVEL_MODES = {"transit", "walk", "bicycle", "drive"}
+DEFAULT_ARRIVAL = "09:00"
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
 RATE_LIMIT = "200/day"
@@ -187,19 +191,65 @@ async def geocode(client: httpx.AsyncClient, address: str) -> dict:
     return features[0]
 
 
-async def travel_time_seconds(
+# An outage, or an answer that is not what was expected.
+_SOURCE_ERRORS = (httpx.HTTPError, transitous.DailyLimitReached, ValueError, KeyError)
+
+
+def _log_fallback(mode: str, exc: Exception) -> None:
+    # Not the exception itself: its message can hold the address of a workplace.
+    status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+    _logger.warning(
+        "Geoapify takes over for %s: %s status=%s", mode, type(exc).__name__, status
+    )
+
+
+async def _geoapify_zone(
+    client: httpx.AsyncClient, lat: float, lon: float, minutes: int, mode: str
+) -> dict:
+    resp = await client.get(
+        ISOLINE_URL,
+        params={
+            "lat": lat,
+            "lon": lon,
+            "type": "time",
+            "mode": mode,
+            "range": minutes * 60,
+            "apiKey": GEOAPIFY_API_KEY,
+        },
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+async def travel_zone(
+    client: httpx.AsyncClient, lat: float, lon: float, minutes: int, mode: str, arrive_at: str
+) -> tuple[dict, bool]:
+    """The zone, and whether it had to be estimated without the timetable."""
+    if mode == "bicycle":
+        return await _geoapify_zone(client, lat, lon, minutes, mode), False
+    try:
+        if mode == "transit":
+            geometry = await transitous.fetch_zone(client, lat, lon, minutes, arrive_at)
+        else:
+            geometry = await ign.fetch_zone(client, lat, lon, minutes, mode)
+    except _SOURCE_ERRORS as exc:
+        _log_fallback(mode, exc)
+        return await _geoapify_zone(client, lat, lon, minutes, mode), mode == "transit"
+    feature = {"type": "Feature", "properties": {}, "geometry": geometry}
+    return {"type": "FeatureCollection", "features": [feature]}, False
+
+
+async def _geoapify_seconds(
     client: httpx.AsyncClient,
-    from_lat: float,
-    from_lon: float,
-    to_lat: float,
-    to_lon: float,
+    home: tuple[float, float],
+    work: tuple[float, float],
     mode: str,
 ) -> float | None:
     """None when this mode has no route between the two points."""
     resp = await client.get(
         ROUTING_URL,
         params={
-            "waypoints": f"{from_lat},{from_lon}|{to_lat},{to_lon}",
+            "waypoints": f"{home[0]},{home[1]}|{work[0]},{work[1]}",
             "mode": mode,
             "apiKey": GEOAPIFY_API_KEY,
         },
@@ -214,29 +264,60 @@ async def travel_time_seconds(
     return features[0]["properties"]["time"] if features else None
 
 
-async def best_travel_time_minutes(
+async def travel(
+    client: httpx.AsyncClient,
+    home: tuple[float, float],
+    work: tuple[float, float],
+    mode: str,
+    arrive_at: str,
+) -> tuple[float, dict | None] | None:
+    """Seconds and steps of the trip. The steps are None when only its duration is
+    known, the whole when this mode has no route."""
+    if mode == "bicycle":
+        seconds = await _geoapify_seconds(client, home, work, mode)
+    else:
+        try:
+            if mode == "transit":
+                return await transitous.fetch_trip(client, home, work, arrive_at)
+            seconds = await ign.fetch_seconds(client, home, work, mode)
+        except _SOURCE_ERRORS as exc:
+            _log_fallback(mode, exc)
+            seconds = await _geoapify_seconds(client, home, work, mode)
+    if seconds is None:
+        return None
+    return seconds, None if mode == "transit" else {"mode": mode, "legs": []}
+
+
+async def best_travel(
     client: httpx.AsyncClient,
     home: tuple[float, float],
     work: tuple[float, float],
     modes: list[str],
+    arrive_at: str,
     work_label: str,
-) -> int:
-    times = await asyncio.gather(
-        *(travel_time_seconds(client, *home, *work, mode) for mode in modes)
+) -> tuple[int, dict | None]:
+    trips = await asyncio.gather(
+        *(travel(client, home, work, mode, arrive_at) for mode in modes)
     )
-    reachable = [t for t in times if t is not None]
-    if not reachable:
+    possible = [trip for trip in trips if trip is not None]
+    if not possible:
         raise HTTPException(
             404,
             f"Aucun itinéraire trouvé vers le {work_label} avec les moyens de "
             "transport choisis.",
         )
-    return round(min(reachable) / 60)
+    seconds, steps = min(possible, key=lambda trip: trip[0])
+    return round(seconds / 60), steps
 
 
 def validate_mode(mode: str) -> None:
     if mode not in TRAVEL_MODES:
         raise HTTPException(400, f"mode doit être l'un de {sorted(TRAVEL_MODES)}")
+
+
+def validate_arrival(arrive_at: str) -> None:
+    if not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", arrive_at):
+        raise HTTPException(400, "L'heure d'arrivée doit être au format HH:MM")
 
 
 def parse_modes(modes: str) -> list[str]:
@@ -299,33 +380,25 @@ async def zone(
     address: str,
     minutes: int,
     mode: str = "transit",
+    arrive_at: str = DEFAULT_ARRIVAL,
     _user_id: str = Depends(require_user_id),
 ) -> dict:
+    """`arrive_at` only matters for transit, the only mode with a timetable."""
     if minutes <= 0 or minutes > MAX_MINUTES:
         raise HTTPException(400, f"minutes doit être entre 1 et {MAX_MINUTES}")
     validate_mode(mode)
+    validate_arrival(arrive_at)
 
     async with httpx.AsyncClient(timeout=30) as client:
         match = await geocode(client, address)
         lon, lat = match["geometry"]["coordinates"]
-
-        isoline_resp = await client.get(
-            ISOLINE_URL,
-            params={
-                "lat": lat,
-                "lon": lon,
-                "type": "time",
-                "mode": mode,
-                "range": minutes * 60,
-                "apiKey": GEOAPIFY_API_KEY,
-            },
-        )
-        isoline_resp.raise_for_status()
+        isochrone, estimated = await travel_zone(client, lat, lon, minutes, mode, arrive_at)
         return {
             "resolved_address": match["properties"]["formatted"],
             "lat": lat,
             "lon": lon,
-            "isochrone": isoline_resp.json(),
+            "isochrone": isochrone,
+            "estimated": estimated,
         }
 
 
@@ -341,21 +414,25 @@ async def housing(
     mode: str = "transit",
     modes1: str | None = None,
     modes2: str | None = None,
+    arrive_at1: str = DEFAULT_ARRIVAL,
+    arrive_at2: str = DEFAULT_ARRIVAL,
     _user_id: str = Depends(require_user_id),
 ) -> dict:
     """`modes1`/`modes2` are comma-separated; `mode` applies when they are absent."""
     modes_to_work1 = parse_modes(mode if modes1 is None else modes1)
     modes_to_work2 = parse_modes(mode if modes2 is None else modes2)
+    validate_arrival(arrive_at1)
+    validate_arrival(arrive_at2)
     async with httpx.AsyncClient(timeout=30) as client:
         match = await geocode(client, address)
         lon, lat = match["geometry"]["coordinates"]
 
-        time1, time2 = await asyncio.gather(
-            best_travel_time_minutes(
-                client, (lat, lon), (work1_lat, work1_lon), modes_to_work1, "lieu 1"
+        (time1, trip1), (time2, trip2) = await asyncio.gather(
+            best_travel(
+                client, (lat, lon), (work1_lat, work1_lon), modes_to_work1, arrive_at1, "lieu 1"
             ),
-            best_travel_time_minutes(
-                client, (lat, lon), (work2_lat, work2_lon), modes_to_work2, "lieu 2"
+            best_travel(
+                client, (lat, lon), (work2_lat, work2_lon), modes_to_work2, arrive_at2, "lieu 2"
             ),
         )
         return {
@@ -364,6 +441,8 @@ async def housing(
             "lon": lon,
             "time_to_work1_minutes": time1,
             "time_to_work2_minutes": time2,
+            "trip_to_work1": trip1,
+            "trip_to_work2": trip2,
         }
 
 

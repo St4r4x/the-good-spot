@@ -1,12 +1,47 @@
 // @vitest-environment jsdom
 import type { HousingMarker } from "@/lib/housing";
 import { NO_DETAILS, type HousingDetails } from "@/lib/housing-details";
+import type { Itinerary } from "@/lib/itinerary";
 import { peopleOf } from "@/lib/people";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HousingList } from "./housing-list";
 
 afterEach(cleanup);
+
+const WALK: Itinerary = { mode: "walk", legs: [] };
+const METRO: Itinerary = {
+  mode: "transit",
+  departure: "08:31",
+  arrival: "09:00",
+  transfers: 1,
+  legs: [
+    { kind: "walk", minutes: 2, to: "Liège" },
+    {
+      kind: "metro",
+      line: "13",
+      color: "6ec4e8",
+      text_color: "000000",
+      direction: "Châtillon - Montrouge",
+      from: "Liège",
+      to: "Saint-Lazare",
+      minutes: 5,
+      wait_minutes: 0,
+    },
+    { kind: "walk", minutes: 3, to: "Saint-Lazare" },
+    {
+      kind: "rer",
+      line: "E",
+      color: null,
+      text_color: null,
+      direction: null,
+      from: "Haussmann",
+      to: "Magenta",
+      minutes: 6,
+      wait_minutes: 4,
+    },
+  ],
+};
 
 const housing = (id: string | undefined, details: Partial<HousingDetails> = {}): HousingMarker => ({
   id,
@@ -16,10 +51,15 @@ const housing = (id: string | undefined, details: Partial<HousingDetails> = {}):
   resolvedAddress: `Logement ${id}`,
   timeToWork1Minutes: 10,
   timeToWork2Minutes: 20,
+  itineraries: [WALK, WALK],
   details: { ...NO_DETAILS, ...details },
 });
 
-function renderList(items: HousingMarker[], onSaveDetails = vi.fn(async () => true)) {
+function renderList(
+  items: HousingMarker[],
+  onSaveDetails = vi.fn(async () => true),
+  onRecompute: (index: number) => void = () => {}
+) {
   render(
     <HousingList
       items={items}
@@ -30,7 +70,7 @@ function renderList(items: HousingMarker[], onSaveDetails = vi.fn(async () => tr
       nearestSchools={items.map(() => null)}
       onRemove={() => {}}
       onFocus={() => {}}
-      onRecompute={() => {}}
+      onRecompute={onRecompute}
       onSaveDetails={onSaveDetails}
       hasZone
       isLoading={false}
@@ -101,6 +141,41 @@ describe("HousingList trips", () => {
     expect(text).toContain("Léa : 34 min");
     expect(text).toContain("Lieu 2 : 20 min");
     expect(text).toContain("4 min de trop pour Léa");
+  });
+});
+
+describe("HousingList itineraries", () => {
+  it("shows which lines to take, or the travel mode", () => {
+    renderList([{ ...housing("a"), itineraries: [METRO, { mode: "bicycle", legs: [] }] }]);
+    const text = screen.getByRole("listitem").textContent;
+    expect(text).toMatch(/Métro 13.*RER E.*1 correspondance/);
+    expect(text).toContain("À vélo");
+    expect(text).not.toContain("direction");
+  });
+
+  it("shows each step in the open sheet", () => {
+    renderList([{ ...housing("a"), itineraries: [METRO, WALK] }]);
+    open("a");
+    expect(screen.getByRole("heading", { name: /Léa.*Départ 8 h 31, arrivée 9 h/ })).toBeTruthy();
+    const steps = screen.getByRole("list", { name: "Trajet de Léa" });
+    expect([...steps.children].map((step) => step.textContent)).toEqual([
+      "Marche jusqu'à Liège2 min",
+      "Métro 13 direction Châtillon - Montrougede Liège à Saint-Lazare5 min",
+      "Changement à pied3 min",
+      "RER Ede Haussmann à Magenta, après 4 min d'attente6 min",
+    ]);
+    expect(screen.getByRole("heading", { name: /À pied, 20 min/ })).toBeTruthy();
+  });
+
+  it("offers to look for an itinerary that is not known", () => {
+    const onRecompute = vi.fn();
+    renderList(
+      [housing("a"), { ...housing("b"), itineraries: [METRO, null] }],
+      undefined,
+      onRecompute
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Chercher l'itinéraire de Logement b" }));
+    expect(onRecompute).toHaveBeenCalledWith(1);
   });
 });
 

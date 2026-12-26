@@ -57,7 +57,7 @@ vi.mock("@/lib/supabase/client", () => ({
   },
 }));
 
-const housingRow = (id: string, address: string, lon: number) => ({
+const housingRow = (id: string, address: string, lon: number, minutes2 = 25) => ({
   id,
   user_id: "u1",
   resolved_address: address,
@@ -65,7 +65,7 @@ const housingRow = (id: string, address: string, lon: number) => ({
   lon,
   in_zone: false,
   time_to_work1_minutes: 20,
-  time_to_work2_minutes: 25,
+  time_to_work2_minutes: minutes2,
   created_at: "2026-08-02T00:00:00Z",
 });
 
@@ -98,7 +98,7 @@ beforeEach(() => {
       error: null,
     },
     "housing_searches.select": {
-      data: [housingRow("h1", "Logement A", 2.33), housingRow("h2", "Logement B", 3)],
+      data: [housingRow("h1", "Logement A", 2.33), housingRow("h2", "Logement B", 3, 33)],
       error: null,
     },
   };
@@ -108,13 +108,15 @@ beforeEach(() => {
       ok: true,
       json: async () =>
         url.includes("/api/zone")
-          ? { resolved_address: "Résolue", lat: 48.87, lon: 2.32, isochrone: { features: [square] } }
+          ? { resolved_address: "Résolue", lat: 48.87, lon: 2.32, isochrone: { features: [square] }, estimated: false }
           : {
               resolved_address: "Logement C",
               lat: 48.87,
               lon: 2.33,
               time_to_work1_minutes: 12,
               time_to_work2_minutes: 18,
+              trip_to_work1: { mode: "walk", legs: [] },
+              trip_to_work2: null,
             },
     }))
   );
@@ -173,7 +175,7 @@ describe("IsochroneApp", () => {
     await screen.findAllByText("Résolue");
     expect(calls("/api/zone").map((c) => c.address)).toEqual(["1 rue A", "2 rue B"]);
     expect(screen.getByText("Logement A").closest("li")!.textContent).toContain("Dans la zone");
-    expect(screen.getByText("Logement B").closest("li")!.textContent).toContain("Hors zone");
+    expect(screen.getByText("Logement B").closest("li")!.textContent).toContain("3 min de trop pour le lieu 2");
     expect(screen.getByText("Logement A").closest("li")!.textContent).toContain("Lieu 1 : 20 min");
     expect(db.sent.every((r) => r.op === "select")).toBe(true);
   });
@@ -342,11 +344,13 @@ describe("IsochroneApp", () => {
     fireEvent.click(trip2.getByRole("button", { name: "Transports" }));
     fireEvent.click(trip2.getByRole("button", { name: "Vélo" }));
     fireEvent.change(trip2.getByLabelText(/^Max/), { target: { value: "15" } });
+    const trip1 = within(screen.getByRole("group", { name: "Trajet vers le lieu 1" }));
+    fireEvent.change(trip1.getByLabelText(/^Arriver/), { target: { value: "08:30" } });
     await submitForm();
 
     expect(calls("/api/zone")).toEqual([
-      { address: "1 rue A", minutes: "30", mode: "transit" },
-      { address: "2 rue B", minutes: "15", mode: "bicycle" },
+      { address: "1 rue A", minutes: "30", mode: "transit", arrive_at: "08:30" },
+      { address: "2 rue B", minutes: "15", mode: "bicycle", arrive_at: "09:00" },
     ]);
     const upsert = db.sent.find((r) => r.op === "upsert")!.payload;
     expect(upsert).toMatchObject({ minutes: 30, minutes2: 15, modes2: ["bicycle"] });
@@ -354,7 +358,38 @@ describe("IsochroneApp", () => {
     testAddress("5 rue du Temple");
     await screen.findByText("Logement C");
     expect(calls("/api/housing")).toHaveLength(1);
-    expect(calls("/api/housing")[0]).toMatchObject({ modes1: "transit", modes2: "bicycle" });
+    expect(calls("/api/housing")[0]).toMatchObject({
+      modes1: "transit",
+      modes2: "bicycle",
+      arrive_at1: "08:30",
+      arrive_at2: "09:00",
+    });
+  });
+
+  it("saves how to get to work with a tested housing", async () => {
+    render(<IsochroneApp />);
+    await screen.findAllByText("Résolue");
+    testAddress("5 rue du Temple");
+    await screen.findByText("Logement C");
+    expect(db.sent.find((r) => r.op === "insert")!.payload).toMatchObject({
+      trip1: { mode: "walk", legs: [] },
+      trip2: null,
+    });
+  });
+
+  it("says when the zone is estimated without the timetable, and can try again", async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const resp = await answer(url, init);
+      return { ...resp, json: async () => ({ ...(await resp.json()), estimated: true }) } as Response;
+    });
+    render(<IsochroneApp />);
+    const retry = await screen.findByRole("button", { name: "Réessayer" });
+    expect(screen.getByText(/zone estimée/)).toBeTruthy();
+    vi.mocked(fetch).mockImplementation(answer);
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText(/zone estimée/)).toBeNull());
+    expect(calls("/api/zone")).toHaveLength(4);
   });
 
   it("names both durations when there is no shared zone", async () => {
