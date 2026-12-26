@@ -12,6 +12,7 @@ const housing = (t1: number, t2: number, inZone = false, timesOutdated = false):
   timeToWork1Minutes: t1,
   timeToWork2Minutes: t2,
   timesOutdated,
+  itineraries: [null, null],
   details: NO_DETAILS,
 });
 const people = peopleOf({ name1: "Léa" });
@@ -22,7 +23,7 @@ describe("tripVerdict", () => {
     [housing(34, 20), "4 min de trop pour Léa"],
     [housing(20, 31), "1 min de trop pour le lieu 2"],
     [housing(40, 40), "Trop loin pour vous deux"],
-    // Routing and zones do not always agree.
+    // Without any shared zone.
     [housing(20, 25), "Hors zone"],
     [housing(40, 20, false, true), "Hors zone"],
   ])("explains %#", (h, expected) => {

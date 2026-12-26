@@ -1,10 +1,15 @@
 import type { HousingMarker } from "./housing";
 import { parseListingUrl, type HousingDetails } from "./housing-details";
 import type { PoiGroup, TravelMode } from "./api";
+import type { Itinerary } from "./itinerary";
+
+export const DEFAULT_ARRIVAL = "09:00";
 
 export type TravelSettings = {
   minutes: string;
   modes: TravelMode[];
+  // "09:00". Only public transport depends on it.
+  arriveAt: string;
 };
 
 export type SavedWorkplaces = TravelSettings & {
@@ -30,6 +35,9 @@ export type WorkplacesRow = {
   // Null, or absent before migration 0002: same as the first workplace.
   minutes2?: number | null;
   modes2?: string[] | null;
+  // Null, or absent before migration 0006: 09:00, and same as the first one.
+  arrive_at?: string | null;
+  arrive_at2?: string | null;
   default_poi_groups: string[];
   updated_at: string;
 };
@@ -51,9 +59,13 @@ export type HousingSearchRow = {
   surface?: number | null;
   listing_url?: string | null;
   notes?: string | null;
+  // Absent before migration 0006.
+  trip1?: Itinerary | null;
+  trip2?: Itinerary | null;
 };
 
 export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
+  const arriveAt = row.arrive_at ?? DEFAULT_ARRIVAL;
   return {
     ...(row.name1 && { name1: row.name1 }),
     ...(row.name2 && { name2: row.name2 }),
@@ -61,16 +73,21 @@ export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
     address2: row.address2,
     minutes: String(row.minutes),
     modes: row.modes as TravelMode[],
+    arriveAt,
     ...(row.minutes2 != null &&
       row.modes2 != null && {
-        settings2: { minutes: String(row.minutes2), modes: row.modes2 as TravelMode[] },
+        settings2: {
+          minutes: String(row.minutes2),
+          modes: row.modes2 as TravelMode[],
+          arriveAt: row.arrive_at2 ?? arriveAt,
+        },
       }),
   };
 }
 
 // Settings that apply to each workplace, shared or not.
 export function travelSettings(saved: SavedWorkplaces): [TravelSettings, TravelSettings] {
-  const first = { minutes: saved.minutes, modes: saved.modes };
+  const first = { minutes: saved.minutes, modes: saved.modes, arriveAt: saved.arriveAt };
   return [first, saved.settings2 ?? first];
 }
 
@@ -78,7 +95,7 @@ export function isMissingMode(saved: SavedWorkplaces): boolean {
   return travelSettings(saved).some(({ modes }) => modes.length === 0);
 }
 
-// Set `travelChanged` when addresses or modes changed: it moves updated_at, which
+// Set `travelChanged` when addresses, modes or hours changed: it moves updated_at, which
 // dates the housings tested before (see housingSearchRowToMarker). "now" is
 // resolved by Postgres, so it compares with created_at without clock skew.
 export function savedToWorkplacesUpsert(
@@ -94,8 +111,10 @@ export function savedToWorkplacesUpsert(
     address2: saved.address2,
     minutes: Number(saved.minutes),
     modes: saved.modes,
+    arrive_at: saved.arriveAt,
     minutes2: saved.settings2 ? Number(saved.settings2.minutes) : null,
     modes2: saved.settings2?.modes ?? null,
+    arrive_at2: saved.settings2?.arriveAt ?? null,
     ...(travelChanged && { updated_at: "now" }),
   };
 }
@@ -104,16 +123,17 @@ export function workplacesRowToDefaultPoiGroups(row: WorkplacesRow): PoiGroup[] 
   return row.default_poi_groups as PoiGroup[];
 }
 
-// Travel times depend on the addresses and modes, not on the maximum duration.
+// Travel times depend on the addresses, the modes and, for public transport, the
+// hour. Not on the maximum duration.
 export function travelInputsChanged(before: SavedWorkplaces, after: SavedWorkplaces): boolean {
-  const modesByWorkplace = (saved: SavedWorkplaces) =>
+  const travelByWorkplace = (saved: SavedWorkplaces) =>
     travelSettings(saved)
-      .map(({ modes }) => [...modes].sort().join())
+      .map(({ modes, arriveAt }) => [...modes].sort().join() + (modes.includes("transit") ? arriveAt : ""))
       .join("|");
   return (
     before.address1 !== after.address1 ||
     before.address2 !== after.address2 ||
-    modesByWorkplace(before) !== modesByWorkplace(after)
+    travelByWorkplace(before) !== travelByWorkplace(after)
   );
 }
 
@@ -126,7 +146,7 @@ export function zoneInputsChanged(before: SavedWorkplaces, after: SavedWorkplace
   return travelInputsChanged(before, after) || durations(before) !== durations(after);
 }
 
-// `workplacesUpdatedAt` is when the addresses or modes last changed: a housing
+// `workplacesUpdatedAt` is when the addresses, modes or hours last changed: a housing
 // tested before that has travel times to the previous workplaces.
 export function housingSearchRowToMarker(
   row: HousingSearchRow,
@@ -142,6 +162,7 @@ export function housingSearchRowToMarker(
     resolvedAddress: row.resolved_address,
     timeToWork1Minutes: row.time_to_work1_minutes,
     timeToWork2Minutes: row.time_to_work2_minutes,
+    itineraries: [row.trip1 ?? null, row.trip2 ?? null],
     details: {
       status: row.status ?? null,
       price: row.price ?? null,
@@ -161,6 +182,8 @@ function testResultColumns(marker: HousingMarker) {
     in_zone: marker.inZone,
     time_to_work1_minutes: marker.timeToWork1Minutes,
     time_to_work2_minutes: marker.timeToWork2Minutes,
+    trip1: marker.itineraries[0],
+    trip2: marker.itineraries[1],
   };
 }
 

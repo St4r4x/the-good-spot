@@ -32,6 +32,7 @@ describe("workplacesRowToSaved", () => {
       address2: "2 rue B",
       minutes: "45",
       modes: ["transit", "walk"],
+      arriveAt: "09:00",
     });
   });
 });
@@ -52,7 +53,13 @@ describe("workplacesRowToDefaultPoiGroups", () => {
 });
 
 describe("first names", () => {
-  const base = { address1: "a", address2: "b", minutes: "30", modes: ["transit" as const] };
+  const base = {
+    address1: "a",
+    address2: "b",
+    minutes: "30",
+    modes: ["transit" as const],
+    arriveAt: "09:00",
+  };
 
   it("round-trips them, trimmed, and stores an empty one as null", () => {
     const row = savedToWorkplacesUpsert({ ...base, name1: " Léa ", name2: " " }, "u1");
@@ -74,6 +81,7 @@ describe("savedToWorkplacesUpsert", () => {
       address2: "2 rue B",
       minutes: "45",
       modes: ["transit", "walk"],
+      arriveAt: "08:30",
     };
     expect(savedToWorkplacesUpsert(saved, "u1")).toEqual({
       user_id: "u1",
@@ -83,8 +91,10 @@ describe("savedToWorkplacesUpsert", () => {
       address2: "2 rue B",
       minutes: 45,
       modes: ["transit", "walk"],
+      arrive_at: "08:30",
       minutes2: null,
       modes2: null,
+      arrive_at2: null,
     });
   });
 
@@ -111,6 +121,7 @@ describe("housingSearchRowToMarker", () => {
       resolvedAddress: "10 rue Test",
       timeToWork1Minutes: 20,
       timeToWork2Minutes: 30,
+      itineraries: [null, null],
       details: NO_DETAILS,
     });
   });
@@ -156,6 +167,7 @@ describe("housing updates", () => {
       resolvedAddress: "1 rue A",
       timeToWork1Minutes: 5,
       timeToWork2Minutes: 6,
+      itineraries: [null, null],
       details: NO_DETAILS,
     });
     expect(update).toEqual({
@@ -165,6 +177,8 @@ describe("housing updates", () => {
       in_zone: true,
       time_to_work1_minutes: 5,
       time_to_work2_minutes: 6,
+      trip1: null,
+      trip2: null,
       created_at: "now",
     });
   });
@@ -179,6 +193,7 @@ describe("markerToHousingSearchInsert", () => {
       resolvedAddress: "10 rue Test",
       timeToWork1Minutes: 20,
       timeToWork2Minutes: 30,
+      itineraries: [null, null],
       details: NO_DETAILS,
     };
     expect(markerToHousingSearchInsert(marker, "u1")).toEqual({
@@ -189,6 +204,8 @@ describe("markerToHousingSearchInsert", () => {
       in_zone: true,
       time_to_work1_minutes: 20,
       time_to_work2_minutes: 30,
+      trip1: null,
+      trip2: null,
     });
   });
 });
@@ -216,7 +233,13 @@ describe("housingSearchRowToMarker outdated times", () => {
 });
 
 describe("savedToWorkplacesUpsert updated_at", () => {
-  const saved: SavedWorkplaces = { address1: "A", address2: "B", minutes: "30", modes: ["walk"] };
+  const saved: SavedWorkplaces = {
+    address1: "A",
+    address2: "B",
+    minutes: "30",
+    modes: ["walk"],
+    arriveAt: "09:00",
+  };
 
   it("only moves updated_at when addresses or modes changed", () => {
     expect(savedToWorkplacesUpsert(saved, "u1", false)).not.toHaveProperty("updated_at");
@@ -230,6 +253,7 @@ describe("travelInputsChanged", () => {
     address2: "2 rue B",
     minutes: "30",
     modes: ["transit", "walk"],
+    arriveAt: "09:00",
   };
 
   it("ignores the duration and the order of modes: travel times stay valid", () => {
@@ -260,7 +284,8 @@ describe("per-workplace travel settings", () => {
     address2: "B",
     minutes: "20",
     modes: ["bicycle"],
-    settings2: { minutes: "45", modes: ["transit"] },
+    arriveAt: "09:00",
+    settings2: { minutes: "45", modes: ["transit"], arriveAt: "09:00" },
   };
 
   it("round-trips the second workplace's settings", () => {
@@ -288,21 +313,90 @@ describe("per-workplace travel settings", () => {
 
   it("gives both workplaces the shared settings unless they are separate", () => {
     expect(travelSettings(separate)).toEqual([
-      { minutes: "20", modes: ["bicycle"] },
-      { minutes: "45", modes: ["transit"] },
+      { minutes: "20", modes: ["bicycle"], arriveAt: "09:00" },
+      { minutes: "45", modes: ["transit"], arriveAt: "09:00" },
     ]);
-    const common = { minutes: "20", modes: ["bicycle"] };
+    const common = { minutes: "20", modes: ["bicycle"], arriveAt: "09:00" };
     expect(travelSettings({ ...separate, settings2: undefined })).toEqual([common, common]);
   });
 
   it("detects a mode changed for the second workplace only", () => {
-    const changed = { ...separate, settings2: { minutes: "45", modes: ["walk" as const] } };
+    const changed = {
+      ...separate,
+      settings2: { ...separate.settings2!, modes: ["walk" as const] },
+    };
     expect(travelInputsChanged(separate, changed)).toBe(true);
   });
 
   it("does not see a change when settings are separated without changing modes", () => {
     const shared = { ...separate, settings2: undefined };
-    const split = { ...separate, settings2: { minutes: "45", modes: ["bicycle" as const] } };
+    const split = {
+      ...separate,
+      settings2: { ...separate.settings2!, modes: ["bicycle" as const] },
+    };
     expect(travelInputsChanged(shared, split)).toBe(false);
+  });
+});
+
+describe("arrival times", () => {
+  const base: SavedWorkplaces = {
+    address1: "a",
+    address2: "b",
+    minutes: "30",
+    modes: ["transit"],
+    arriveAt: "09:00",
+  };
+  const settings2 = { minutes: "20", modes: ["transit" as const], arriveAt: "10:30" };
+
+  it("round-trips each person's own", () => {
+    const row = savedToWorkplacesUpsert({ ...base, settings2 }, "u1");
+    expect(row).toMatchObject({ arrive_at: "09:00", arrive_at2: "10:30" });
+    const saved = workplacesRowToSaved({ ...row, default_poi_groups: [], updated_at: "" });
+    expect(travelSettings(saved).map((s) => s.arriveAt)).toEqual(["09:00", "10:30"]);
+  });
+
+  it("falls back to the first person's, for settings saved before there was one", () => {
+    const row = savedToWorkplacesUpsert({ ...base, arriveAt: "08:00", settings2 }, "u1");
+    const saved = workplacesRowToSaved({
+      ...row,
+      arrive_at2: null,
+      default_poi_groups: [],
+      updated_at: "",
+    });
+    expect(travelSettings(saved).map((s) => s.arriveAt)).toEqual(["08:00", "08:00"]);
+  });
+
+  it("makes travel times outdated, but only by public transport", () => {
+    expect(travelInputsChanged(base, { ...base, arriveAt: "10:00" })).toBe(true);
+    const walking = { ...base, modes: ["walk" as const] };
+    expect(travelInputsChanged(walking, { ...walking, arriveAt: "10:00" })).toBe(false);
+    expect(
+      travelInputsChanged(
+        { ...base, settings2 },
+        { ...base, settings2: { ...settings2, arriveAt: "11:00" } }
+      )
+    ).toBe(true);
+  });
+});
+
+describe("itineraries", () => {
+  it("are saved with the housing and read back", () => {
+    const drive = { mode: "drive" as const, legs: [] };
+    const marker = {
+      lat: 1,
+      lon: 2,
+      inZone: true,
+      resolvedAddress: "a",
+      timeToWork1Minutes: 1,
+      timeToWork2Minutes: 2,
+      itineraries: [drive, null] as HousingMarker["itineraries"],
+      details: NO_DETAILS,
+    };
+    const row = markerToHousingSearchInsert(marker, "u1");
+    expect(row).toMatchObject({ trip1: drive, trip2: null });
+    expect(markerToRetestUpdate(marker)).toMatchObject({ trip1: drive, trip2: null });
+    expect(
+      housingSearchRowToMarker({ ...row, id: "h", created_at: "" } as HousingSearchRow).itineraries
+    ).toEqual([drive, null]);
   });
 });

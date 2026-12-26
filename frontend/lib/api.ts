@@ -1,4 +1,6 @@
+import type { Itinerary } from "./itinerary";
 import { supabase } from "./supabase/client";
+import type { TravelSettings } from "./sync";
 
 export type TravelMode = "transit" | "walk" | "bicycle" | "drive";
 
@@ -7,6 +9,8 @@ export type IsochroneResult = {
   lat: number;
   lon: number;
   isochrone: GeoJSON.FeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
+  // The timetables did not answer, so the zone does not follow them.
+  estimated: boolean;
 };
 
 export type HousingResult = {
@@ -15,6 +19,9 @@ export type HousingResult = {
   lon: number;
   time_to_work1_minutes: number;
   time_to_work2_minutes: number;
+  // Null when only the duration is known.
+  trip_to_work1: Itinerary | null;
+  trip_to_work2: Itinerary | null;
 };
 
 export type PoiGroup =
@@ -63,9 +70,15 @@ async function parseErrorOrThrow(resp: Response): Promise<never> {
 export async function fetchIsochrone(
   address: string,
   minutes: number,
-  mode: TravelMode
+  mode: TravelMode,
+  arriveAt: string
 ): Promise<IsochroneResult> {
-  const params = new URLSearchParams({ address, minutes: String(minutes), mode });
+  const params = new URLSearchParams({
+    address,
+    minutes: String(minutes),
+    mode,
+    arrive_at: arriveAt,
+  });
   const resp = await fetch(`/api/zone?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);
   return resp.json();
@@ -76,7 +89,7 @@ export async function fetchHousing(
   address: string,
   work1: { lat: number; lon: number },
   work2: { lat: number; lon: number },
-  modes: [TravelMode[], TravelMode[]]
+  settings: [TravelSettings, TravelSettings]
 ): Promise<HousingResult> {
   const params = new URLSearchParams({
     address,
@@ -84,8 +97,10 @@ export async function fetchHousing(
     work1_lon: String(work1.lon),
     work2_lat: String(work2.lat),
     work2_lon: String(work2.lon),
-    modes1: modes[0].join(","),
-    modes2: modes[1].join(","),
+    modes1: settings[0].modes.join(","),
+    modes2: settings[1].modes.join(","),
+    arrive_at1: settings[0].arriveAt,
+    arrive_at2: settings[1].arriveAt,
   });
   const resp = await fetch(`/api/housing?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);

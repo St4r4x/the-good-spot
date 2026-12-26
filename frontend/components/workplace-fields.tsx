@@ -5,7 +5,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { TravelMode } from "@/lib/api";
 import { peopleOf } from "@/lib/people";
-import { travelSettings, type SavedWorkplaces, type TravelSettings } from "@/lib/sync";
+import {
+  DEFAULT_ARRIVAL,
+  travelSettings,
+  type SavedWorkplaces,
+  type TravelSettings,
+} from "@/lib/sync";
 import { cn } from "@/lib/utils";
 import { Bike, Bus, Car, Check, Footprints } from "lucide-react";
 import type { ReactNode } from "react";
@@ -22,6 +27,7 @@ export const EMPTY_WORKPLACES: SavedWorkplaces = {
   address2: "",
   minutes: "30",
   modes: ["transit"],
+  arriveAt: DEFAULT_ARRIVAL,
 };
 
 type FieldsProps = {
@@ -100,6 +106,7 @@ type TravelSettingsFieldsProps = {
   id: string;
   title: string;
   minutesLabel: ReactNode;
+  arrivalLabel: ReactNode;
   value: TravelSettings;
   onChange: (value: TravelSettings) => void;
 };
@@ -108,6 +115,7 @@ function TravelSettingsFields({
   id,
   title,
   minutesLabel,
+  arrivalLabel,
   value,
   onChange,
 }: TravelSettingsFieldsProps) {
@@ -159,6 +167,19 @@ function TravelSettingsFields({
           min
         </span>
       </div>
+      {value.modes.includes("transit") && (
+        <div className="flex items-center gap-2">
+          <Label htmlFor={`${id}-arrival`}>{arrivalLabel}</Label>
+          <Input
+            id={`${id}-arrival`}
+            type="time"
+            value={value.arriveAt}
+            onChange={(e) => onChange({ ...value, arriveAt: e.target.value })}
+            className="w-28"
+            required
+          />
+        </div>
+      )}
     </fieldset>
   );
 }
@@ -176,6 +197,11 @@ export function TravelFields({ value, onChange }: FieldsProps) {
       Max<span className="sr-only"> : {title(i)}, en minutes</span>
     </span>
   );
+  const arrivalLabel = (i: 0 | 1) => (
+    <span>
+      Arriver au travail à{settings2 && <span className="sr-only"> : {title(i)}</span>}
+    </span>
+  );
 
   return (
     <>
@@ -183,6 +209,7 @@ export function TravelFields({ value, onChange }: FieldsProps) {
         id="minutes"
         title={settings2 ? title(0) : "Moyens de transport"}
         minutesLabel={settings2 ? maxLabel(0) : "Temps de trajet max"}
+        arrivalLabel={arrivalLabel(0)}
         value={settings1}
         onChange={(settings) => onChange({ ...value, ...settings })}
       />
@@ -191,9 +218,15 @@ export function TravelFields({ value, onChange }: FieldsProps) {
           id="minutes2"
           title={title(1)}
           minutesLabel={maxLabel(1)}
+          arrivalLabel={arrivalLabel(1)}
           value={settings2}
           onChange={(settings) => onChange({ ...value, settings2: settings })}
         />
+      )}
+      {travelSettings(value).some(({ modes }) => modes.includes("transit")) && (
+        <p className="text-xs text-muted-foreground">
+          En transports : trajets d&apos;un mardi ordinaire, d&apos;après les horaires officiels.
+        </p>
       )}
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-foreground">
         <input

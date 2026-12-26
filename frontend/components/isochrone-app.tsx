@@ -49,6 +49,11 @@ function isPanelBesideMap(): boolean {
   return window.matchMedia?.("(min-width: 768px)").matches ?? false;
 }
 
+function limitsOf(search: SavedWorkplaces): [number, number] {
+  const [settings1, settings2] = travelSettings(search);
+  return [Number(settings1.minutes), Number(settings2.minutes)];
+}
+
 // A housing that could not be saved has no id.
 function isSameHousing(a: HousingMarker, b: HousingMarker): boolean {
   return a.id ? a.id === b.id : a === b;
@@ -67,6 +72,7 @@ export function IsochroneApp() {
   const [resolved2, setResolved2] = useState<string | null>(null);
   const [workplaceError, setWorkplaceError] = useState<string | null>(null);
   const [isUnsaved, setIsUnsaved] = useState(false);
+  const [isEstimated, setIsEstimated] = useState(false);
   const [housingError, setHousingError] = useState<string | null>(null);
   const [isLoadingWorkplaces, setIsLoadingWorkplaces] = useState(false);
   const [isLoadingHousing, setIsLoadingHousing] = useState(false);
@@ -199,8 +205,8 @@ export function IsochroneApp() {
   // whether a zone could be computed, even without any shared part.
   async function computeZone(inputs: SavedWorkplaces, previous: SavedWorkplaces): Promise<boolean> {
     const [settings1, settings2] = travelSettings(inputs);
-    const fetchZones = (address: string, { minutes, modes }: TravelSettings) =>
-      Promise.all(modes.map((m) => fetchIsochrone(address, Number(minutes), m)));
+    const fetchZones = (address: string, { minutes, modes, arriveAt }: TravelSettings) =>
+      Promise.all(modes.map((m) => fetchIsochrone(address, Number(minutes), m, arriveAt)));
     setWorkplaceError(null);
     setIsLoadingWorkplaces(true);
     try {
@@ -220,8 +226,9 @@ export function IsochroneApp() {
       setResolved1(results1[0].resolved_address);
       setResolved2(results2[0].resolved_address);
       setIntersection(computed);
+      setIsEstimated([...results1, ...results2].some((r) => r.estimated));
       setHousingMarkers((prev) =>
-        refreshHousing(prev, computed, travelInputsChanged(previous, inputs))
+        refreshHousing(prev, computed, limitsOf(inputs), travelInputsChanged(previous, inputs))
       );
       setFocus(null);
       setIsEditing(false);
@@ -307,9 +314,8 @@ export function IsochroneApp() {
     setHousingError(null);
     setIsLoadingHousing(true);
     try {
-      const [settings1, settings2] = travelSettings(search);
-      const result = await fetchHousing(address, work1, work2, [settings1.modes, settings2.modes]);
-      const marker = buildHousingMarker(result, intersection);
+      const result = await fetchHousing(address, work1, work2, travelSettings(search));
+      const marker = buildHousingMarker(result, intersection, limitsOf(search));
       const saved = outdated?.id
         ? await updateHousing(outdated.id, markerToRetestUpdate(marker))
         : await insertHousing(marker);
@@ -356,10 +362,7 @@ export function IsochroneApp() {
 
   const people = useMemo(() => peopleOf(search ?? {}), [search]);
   const settings = useMemo(() => search && travelSettings(search), [search]);
-  const limits = useMemo(
-    () => (settings?.map((s) => Number(s.minutes)) ?? [0, 0]) as [number, number],
-    [settings]
-  );
+  const limits = useMemo((): [number, number] => (search ? limitsOf(search) : [0, 0]), [search]);
   const hasZone = work1 !== null && work2 !== null;
 
   return (
@@ -462,6 +465,16 @@ export function IsochroneApp() {
                   <div role="alert" className="flex items-center gap-2 px-4 pt-3 text-sm text-destructive">
                     <p className="flex-1">Votre recherche n&apos;a pas pu être enregistrée.</p>
                     <Button type="button" variant="outline" onClick={() => saveSearch(search)}>
+                      Réessayer
+                    </Button>
+                  </div>
+                )}
+                {isEstimated && (
+                  <div role="status" className="flex items-center gap-2 px-4 pt-3 text-sm text-muted-foreground">
+                    <p className="flex-1">
+                      Les horaires des transports ne répondent pas : zone estimée.
+                    </p>
+                    <Button type="button" variant="outline" onClick={() => computeZone(search, search)}>
                       Réessayer
                     </Button>
                   </div>

@@ -2,6 +2,8 @@
 export const MAP_SOURCES = {
   osm: { name: "OpenStreetMap", url: "https://www.openstreetmap.org/copyright" },
   transit: { name: "Île-de-France Mobilités", url: "https://data.iledefrance-mobilites.fr" },
+  timetables: { name: "Transitous", url: "https://transitous.org/sources/" },
+  roads: { name: "IGN", url: "https://geoservices.ign.fr" },
 } as const;
 
 type MapSource = (typeof MAP_SOURCES)[keyof typeof MAP_SOURCES];

@@ -100,12 +100,18 @@ de fausses ombres décoratives.
   le repère vertical la durée max. Un trait qui dépasse le repère se voit sans lire.
 - Toujours accompagné des minutes et du verdict en texte.
 
+### Itinéraires
+- Sous chaque durée : les lignes à prendre, le mode écrit et le numéro dans une pastille
+  à la couleur officielle, puis « Direct » ou le nombre de correspondances.
+- Le détail étape par étape n'apparaît que dans la fiche ouverte.
+- Un itinéraire inconnu n'est jamais deviné : « Chercher l'itinéraire ».
+
 ### Marqueurs
 - **Lieux de travail :** pastille avec initiale et prénom. **Logements :** maison, verte et pleine dans la zone, blanche hors zone.
 - **Légende :** « Vert : à 30 min max pour vous deux », toujours visible avec la zone.
 
 ### Lignes et gares
-- **Lignes :** traits fins aux couleurs officielles, liseré blanc. C'est la seule exception aux trois couleurs : un trait est une ligne de transport, un aplat bleu ou jaune est une personne.
+- **Lignes :** traits fins aux couleurs officielles, liseré blanc. C'est, avec les pastilles des lignes, la seule exception aux trois couleurs : un trait est une ligne de transport, un aplat bleu ou jaune est une personne.
 - **Gares :** point blanc cerclé d'encre, plus grand pour les correspondances. Nom en zoomant, jamais deux noms l'un sur l'autre.
 - **Fiche d'une gare :** le mode est écrit (« Métro », « RER »), la couleur de la pastille ne porte jamais seule l'information.
 - **Sources :** toujours visibles sur la carte ; sur mobile, juste au-dessus du panneau.

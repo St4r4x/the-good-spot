@@ -13,11 +13,12 @@ describe("fetchIsochrone", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await fetchIsochrone("1 rue Test", 30, "transit");
+    await fetchIsochrone("1 rue Test", 30, "transit", "08:30");
 
     const calledUrl = fetchMock.mock.calls[0][0] as string;
     expect(calledUrl).toContain("/api/zone");
     expect(calledUrl).not.toContain("/api/isochrone");
+    expect(new URL(calledUrl, "http://x").searchParams.get("arrive_at")).toBe("08:30");
   });
 });
 
@@ -51,16 +52,20 @@ describe("fetchHousing", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sends each workplace's own modes in a single request", async () => {
+  it("sends each workplace's own modes and hour in a single request", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     vi.stubGlobal("fetch", fetchMock);
 
     const work = { lat: 48.8, lon: 2.3 };
-    await fetchHousing("1 rue Test", work, work, [["bicycle"], ["transit", "walk"]]);
+    await fetchHousing("1 rue Test", work, work, [
+      { minutes: "30", modes: ["bicycle"], arriveAt: "09:00" },
+      { minutes: "30", modes: ["transit", "walk"], arriveAt: "10:30" },
+    ]);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const params = new URL(fetchMock.mock.calls[0][0], "http://x").searchParams;
     expect(params.get("modes1")).toBe("bicycle");
     expect(params.get("modes2")).toBe("transit,walk");
+    expect([params.get("arrive_at1"), params.get("arrive_at2")]).toEqual(["09:00", "10:30"]);
   });
 });

@@ -146,7 +146,9 @@ export function IsochroneMap({
       .zoom({ position: "topright", zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer" })
       .addTo(map);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: attributionHtml(MAP_SOURCES.osm),
+      attribution: [MAP_SOURCES.osm, MAP_SOURCES.timetables, MAP_SOURCES.roads]
+        .map(attributionHtml)
+        .join(", "),
     }).addTo(map);
     map.on("popupopen", keepPopupVisible);
     mapRef.current = map;

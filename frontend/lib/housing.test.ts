@@ -25,45 +25,65 @@ const result = (over: Partial<HousingResult>): HousingResult => ({
   lon: 0,
   time_to_work1_minutes: 20,
   time_to_work2_minutes: 30,
+  trip_to_work1: null,
+  trip_to_work2: null,
   ...over,
 });
 
+const LIMITS: [number, number] = [30, 30];
+
 describe("buildHousingMarker", () => {
-  it("flags inZone from the intersection polygon", () => {
-    expect(buildHousingMarker(result({}), zone).inZone).toBe(true);
-    expect(buildHousingMarker(result({ lat: 10, lon: 10 }), zone).inZone).toBe(false);
+  it("is in the zone when both trips are within their limit, whatever the outline says", () => {
+    expect(buildHousingMarker(result({}), zone, LIMITS).inZone).toBe(true);
+    // The outline is a few minutes off, a trip is not.
+    expect(buildHousingMarker(result({ lat: 10, lon: 10 }), zone, LIMITS).inZone).toBe(true);
+    expect(buildHousingMarker(result({}), zone, [30, 29]).inZone).toBe(false);
+    expect(buildHousingMarker(result({}), zone, [19, 30]).inZone).toBe(false);
   });
 
   it("is out of zone when there is no intersection", () => {
-    expect(buildHousingMarker(result({}), null).inZone).toBe(false);
+    expect(buildHousingMarker(result({}), null, LIMITS).inZone).toBe(false);
+  });
+
+  it("keeps how to get to each workplace", () => {
+    const drive = { mode: "drive" as const, legs: [] };
+    const marker = buildHousingMarker(result({ trip_to_work2: drive }), zone, LIMITS);
+    expect(marker.itineraries).toEqual([null, drive]);
   });
 });
 
 describe("refreshHousing", () => {
-  it("recomputes inZone against the new zone and keeps every item", () => {
-    const inside = { ...buildHousingMarker(result({}), null), id: "a" };
-    const outside = { ...buildHousingMarker(result({ lat: 10, lon: 10 }), null), id: "b" };
-    const refreshed = refreshHousing([inside, outside], zone, false);
-    expect(refreshed.map((h) => [h.id, h.inZone])).toEqual([
-      ["a", true],
-      ["b", false],
-    ]);
+  const marker = (over: Partial<HousingResult> = {}) => buildHousingMarker(result(over), zone, LIMITS);
+
+  it("compares the trips with the new limits and keeps every item", () => {
+    const list = [
+      { ...marker(), id: "a" },
+      { ...marker({ time_to_work2_minutes: 40 }), id: "b" },
+    ];
+    const verdicts = (limits: [number, number]) =>
+      refreshHousing(list, zone, limits, false).map((h) => [h.id, h.inZone]);
+    expect(verdicts([30, 30])).toEqual([["a", true], ["b", false]]);
+    expect(verdicts([30, 45])).toEqual([["a", true], ["b", true]]);
+    expect(verdicts([10, 45])).toEqual([["a", false], ["b", false]]);
+  });
+
+  it("relies on the outline once the trips are outdated", () => {
+    const refreshed = refreshHousing([marker(), marker({ lat: 10, lon: 10 })], zone, LIMITS, true);
+    expect(refreshed.map((h) => h.inZone)).toEqual([true, false]);
   });
 
   it("keeps the housing's details", () => {
     const details = { ...NO_DETAILS, notes: "Lumineux" };
-    const h = { ...buildHousingMarker(result({}), null), details };
-    expect(refreshHousing([h], zone, true)[0].details).toEqual(details);
+    expect(refreshHousing([{ ...marker(), details }], zone, LIMITS, true)[0].details).toEqual(details);
   });
 
   it("flags times as outdated when the workplaces or modes changed", () => {
-    const h = buildHousingMarker(result({}), zone);
-    expect(refreshHousing([h], zone, true)[0].timesOutdated).toBe(true);
+    expect(refreshHousing([marker()], zone, LIMITS, true)[0].timesOutdated).toBe(true);
   });
 
   it("does not clear an existing outdated flag when only the duration changed", () => {
-    const h = { ...buildHousingMarker(result({}), zone), timesOutdated: true };
-    expect(refreshHousing([h], zone, false)[0].timesOutdated).toBe(true);
+    const h = { ...marker(), timesOutdated: true };
+    expect(refreshHousing([h], zone, LIMITS, false)[0].timesOutdated).toBe(true);
   });
 });
 
@@ -80,7 +100,8 @@ describe("housingOrder", () => {
         time_to_work1_minutes: times[0],
         time_to_work2_minutes: times[1],
       }),
-      null
+      null,
+      LIMITS
     ),
     details: { ...NO_DETAILS, ...details },
     timesOutdated,
