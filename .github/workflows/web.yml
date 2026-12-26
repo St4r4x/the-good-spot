@@ -31,10 +31,10 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: https://wgfcywjykimvxkwpgdob.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_Kqhf3XYt3o0uQNFe52mojQ_4Ev4NOxu
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm

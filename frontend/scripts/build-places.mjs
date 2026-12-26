@@ -15,6 +15,7 @@ import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import * as turf from "@turf/turf";
 import { GROUPS, groupsOfTags, OLD_GROUPS } from "../../supabase/functions/api/groups.ts";
 import { detailsFile, detailsOf, positionOf } from "./details.mjs";
 import { addContacts, addPlaces, overturePlaces } from "./overture.mjs";
@@ -48,6 +49,34 @@ function objectOf(id) {
   return id[0] === "a" && number % 2 === 0 ? `w${number / 2}` : id;
 }
 
+const isClub = ({ name, leisure, club }) =>
+  name && (["sports_centre", "stadium", "sports_hall", "park"].includes(leisure) || club);
+
+// Two in three padel courts have no name, but most are drawn inside a club, a stadium or a
+// park that has one: they take the name and the details of the smallest.
+function nameCourts(places, details, clubs) {
+  const around = clubs
+    .map((club) => ({ ...club, size: turf.area(club.geometry), bbox: turf.bbox(club.geometry) }))
+    .sort((a, b) => a.size - b.size);
+  const rows = Map.groupBy([...places.padel, ...places.sport], positionOf);
+  for (const [lat, lon, name] of places.padel) {
+    if (name) continue;
+    const club = around.find(
+      ({ geometry, bbox }) =>
+        turf.booleanPointInPolygon([lon, lat], turf.bboxPolygon(bbox)) &&
+        turf.booleanPointInPolygon([lon, lat], geometry)
+    );
+    if (!club) continue;
+    const position = positionOf([lat, lon]);
+    // Also among the other sports, as the same place.
+    for (const row of rows.get(position)) row[2] ??= club.tags.name;
+    for (const type of ["padel", "sport"]) {
+      const known = details[detailsFile(type)];
+      if (position in known) known[position] = { ...detailsOf(club.tags), ...known[position] };
+    }
+  }
+}
+
 const emptyDetails = () => Object.fromEntries(DETAILS_FILES.map((name) => [name, {}]));
 
 // `lines` holds one GeoJSON feature each. Gives [lat, lon, name] by type, then the
@@ -56,8 +85,10 @@ export async function placesOf(lines) {
   const places = Object.fromEntries(TYPES.map((type) => [type, []]));
   const details = emptyDetails();
   const seen = new Set();
+  const clubs = [];
   for await (const line of lines) {
     const { id, geometry, properties: tags } = JSON.parse(line);
+    if (isClub(tags) && geometry.type?.endsWith("Polygon")) clubs.push({ geometry, tags });
     const groups = groupsOfTags(tags, TYPES);
     if (!groups.length || seen.has(objectOf(id))) continue;
     seen.add(objectOf(id));
@@ -72,6 +103,7 @@ export async function placesOf(lines) {
       known[position] = position in known ? {} : detailsOf(tags);
     }
   }
+  nameCourts(places, details, clubs);
   for (const known of Object.values(details)) {
     for (const [position, found] of Object.entries(known)) {
       if (!Object.keys(found).length) delete known[position];

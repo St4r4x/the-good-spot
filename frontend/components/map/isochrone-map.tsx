@@ -5,11 +5,12 @@ import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import "leaflet.markercluster";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlaceCard } from "@/components/place-card";
 import { SchoolCard } from "@/components/school-card";
 import { useTransitLayer } from "@/components/map/use-transit-layer";
+import { useTripsLayer } from "@/components/map/use-trips-layer";
 import { computeDifference, type PolygonFeature } from "@/lib/geo";
 import { escapeHtml } from "@/lib/html";
 import { MAP_COLORS } from "@/lib/map-colors";
@@ -28,6 +29,7 @@ import type { Person } from "@/lib/people";
 import { placeDetails } from "@/lib/place-details";
 import { schoolSheet, type KnownSchool } from "@/lib/schools";
 import { tripTimes, tripVerdict } from "@/lib/trip";
+import { tripLines } from "@/lib/trip-lines";
 import { House, Star } from "lucide-react";
 export type { HousingMarker } from "@/lib/housing";
 import type { HousingMarker } from "@/lib/housing";
@@ -38,13 +40,16 @@ export type WorkResult = {
   polygon: PolygonFeature;
 };
 
+// Around a housing. It may not be among the places on the map.
+export type ShownPlace = ({ school: KnownSchool } | { poi: Poi }) & { housing: HousingMarker };
+
 type IsochroneMapProps = {
   work1: WorkResult | null;
   work2: WorkResult | null;
   intersection: PolygonFeature | null;
   housingMarkers: HousingMarker[];
   focus: { index: number; token: number } | null;
-  shownSchool: { school: KnownSchool } | null;
+  shownPlace: ShownPlace | null;
   myPlaces: MyPlace[];
   placeFocus: { id: string; token: number } | null;
   onEditPlace: (place: MyPlace) => void;
@@ -56,6 +61,11 @@ type IsochroneMapProps = {
   limits: [number, number];
   onZoom: (zoom: number) => void;
 };
+
+const NO_TRIPS: HousingMarker["itineraries"] = [null, null];
+
+// Those of the current settings only.
+const tripsOf = (h?: HousingMarker) => (h && !h.timesOutdated ? h.itineraries : NO_TRIPS);
 
 const DEFAULT_CENTER: [number, number] = [48.8566, 2.3522];
 
@@ -187,7 +197,7 @@ export function IsochroneMap({
   intersection,
   housingMarkers,
   focus,
-  shownSchool,
+  shownPlace,
   myPlaces,
   placeFocus,
   onEditPlace,
@@ -207,6 +217,8 @@ export function IsochroneMap({
   const poiClusterRef = useRef<L.MarkerClusterGroup | null>(null);
   const myPlaceLayersRef = useRef(new Map<string, L.Marker>());
   const placeActionsRef = useRef({ onEditPlace, onRemovePlace });
+  // The one whose popup is open: its trips are drawn.
+  const [openHousing, setOpenHousing] = useState<number | null>(null);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -268,6 +280,7 @@ export function IsochroneMap({
   }, [work1, work2, intersection]);
 
   useTransitLayer(mapRef, intersection);
+  useTripsLayer(mapRef, openHousing === null ? NO_TRIPS : tripsOf(housingMarkers[openHousing]));
 
   useEffect(() => {
     const map = mapRef.current;
@@ -313,7 +326,9 @@ export function IsochroneMap({
         zIndexOffset: 1000,
       })
         .addTo(map)
-        .bindPopup(housingPopupHtml(h, myPlaces, nearest[i], people, limits));
+        .bindPopup(housingPopupHtml(h, myPlaces, nearest[i], people, limits))
+        .on("popupopen", () => setOpenHousing(i))
+        .on("popupclose", () => setOpenHousing(null));
       marker.getElement()?.toggleAttribute("data-in-zone", h.inZone);
       return marker;
     });
@@ -343,18 +358,34 @@ export function IsochroneMap({
     if (!map || !focus) return;
     const layer = housingLayersRef.current[focus.index];
     if (!layer) return;
-    map.flyTo(layer.getLatLng(), Math.max(map.getZoom(), 13));
+    const trips = tripsOf(housingMarkers[focus.index]).flatMap(tripLines);
+    if (trips.length > 0) {
+      const points = trips.flatMap((line) => line.points);
+      fitVisible(map, L.latLngBounds(points).extend(layer.getLatLng()), 15);
+    } else {
+      map.flyTo(layer.getLatLng(), Math.max(map.getZoom(), 13));
+    }
     layer.openPopup();
+    // The map only moves when a housing is asked for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  // From a housing: the schools may not be among the places shown.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !shownSchool) return;
-    const { school } = shownSchool;
-    map.setView([school.lat, school.lon], Math.max(map.getZoom(), 15), { animate: false });
-    L.popup(CARD_POPUP).setLatLng([school.lat, school.lon]).setContent(schoolHtml(school)).openOn(map);
-  }, [shownSchool]);
+    if (!map || !shownPlace) return;
+    const { housing } = shownPlace;
+    const place = "school" in shownPlace ? shownPlace.school : shownPlace.poi;
+    // With the housing, to see where it is from there.
+    fitVisible(map, L.latLngBounds([place, housing].map(({ lat, lon }) => [lat, lon])), 16);
+    const popup = L.popup(CARD_POPUP).setLatLng([place.lat, place.lon]);
+    if ("school" in shownPlace) {
+      popup.setContent(schoolHtml(shownPlace.school)).openOn(map);
+    } else {
+      const { poi } = shownPlace;
+      popup.setContent(renderToStaticMarkup(<PlaceCard poi={poi} />)).openOn(map);
+      cardHtml(poi).then((html) => popup.setContent(html));
+    }
+  }, [shownPlace]);
 
   useEffect(() => {
     placeActionsRef.current = { onEditPlace, onRemovePlace };

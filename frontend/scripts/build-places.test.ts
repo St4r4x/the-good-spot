@@ -40,6 +40,41 @@ describe("placesOf", () => {
     ]);
     expect(parks).toHaveLength(3);
   });
+
+  it("names a padel court after the club around it", async () => {
+    const around = (id: string, tags: object, size: number) => {
+      const [[lon, lat], end] = [[2.3, 48.8], size];
+      const ring = [[lon, lat], [lon, lat + end], [lon + end, lat + end], [lon + end, lat], [lon, lat]];
+      return JSON.stringify({
+        type: "Feature",
+        id,
+        geometry: { type: "MultiPolygon", coordinates: [[ring]] },
+        properties: tags,
+      });
+    };
+    const court = { leisure: "pitch", sport: "padel" };
+    const files = await placesOf([
+      at("n1", court, [2.301, 48.801]),
+      at("n2", { ...court, name: "Court 1" }, [2.302, 48.801]),
+      at("n3", court, [2.309, 48.801]),
+      at("n4", court, [2.5, 48.801]),
+      at("n5", { leisure: "pitch", sport: "tennis" }, [2.303, 48.801]),
+      around("a2", { leisure: "park", name: "Grand parc" }, 0.01),
+      around("a4", { leisure: "sports_centre", name: "Club du Lac", phone: "0102030405" }, 0.005),
+      around("a6", { leisure: "sports_centre" }, 0.004),
+      around("a8", { leisure: "garden", name: "Jardin" }, 0.004),
+    ]);
+    expect(files.padel).toEqual([
+      [48.801, 2.301, "Club du Lac"],
+      [48.801, 2.302, "Court 1"],
+      [48.801, 2.309, "Grand parc"],
+      [48.801, 2.5, null],
+    ]);
+    // The same place there, or the map would show it twice.
+    expect(files.sport).toContainEqual([48.801, 2.301, "Club du Lac", "padel"]);
+    expect(files.sport).toContainEqual([48.801, 2.303, null, "tennis"]);
+    expect(files["details-padel"]).toEqual({ "48.801,2.301": { phone: "01 02 03 04 05" } });
+  });
 });
 
 describe("placesOf, for the popups", () => {

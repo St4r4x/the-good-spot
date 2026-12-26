@@ -16,6 +16,10 @@ export class UpstreamError extends Error {
 export type Params = Record<string, string | number | boolean>;
 export type Point = [lat: number, lon: number];
 
+// An outline, in the encoding of Google: https://developers.google.com/maps/documentation/utilities/polylinealgorithm
+// `precision` is its number of decimals.
+export type Path = { points: string; precision: number };
+
 type Options = { params?: Params; timeout?: number } & Omit<RequestInit, "signal">;
 
 // The response is returned whatever its status.

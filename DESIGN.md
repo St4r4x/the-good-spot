@@ -105,6 +105,9 @@ de fausses ombres décoratives.
   à la couleur officielle, puis « Direct » ou le nombre de correspondances.
 - Le détail étape par étape n'apparaît que dans la fiche ouverte.
 - Un itinéraire inconnu n'est jamais deviné : « Chercher l'itinéraire ».
+- **Sur la carte :** tant que la bulle d'un logement est ouverte, ses deux trajets sont en
+  traits épais à liseré blanc, à la couleur de chaque ligne, avec son numéro au milieu ; la
+  marche est en points d'encre. Les autres lignes, les gares et les lieux s'estompent.
 
 ### Marqueurs
 - **Lieux de travail :** pastille avec initiale et prénom. **Logements :** maison, verte et pleine dans la zone, blanche hors zone.
@@ -122,7 +125,7 @@ de fausses ombres décoratives.
 
 ### POI Markers
 - **Filtres :** « Lieux » ouvre la liste complète par thème ; à côté, les six types principaux et ceux qui sont choisis.
-- **Le plus proche :** sous chaque logement, icône, type et distance à vol d'oiseau. Les noms n'apparaissent que dans la fiche ouverte. Une distance incertaine n'est pas affichée.
+- **Le plus proche :** sous chaque logement, icône, type et distance à vol d'oiseau. Les noms n'apparaissent que dans la fiche ouverte, où chaque lieu connu est un bouton vert qui le montre sur la carte avec le logement. Une distance incertaine n'est pas affichée.
 - **Échelle:** sans filtre choisi, commerces et parcs seulement, à partir du zoom 15.
 - **Neutral Style:** fond carte inchangé, bordure légère (Border Mist), icône `muted-foreground` — jamais de couleur fonctionnelle spécifique par groupe.
 - **Clustering:** cercle encre, texte blanc ; remplace les couleurs par défaut de leaflet.markercluster.

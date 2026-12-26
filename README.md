@@ -18,14 +18,15 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
 3. Teste une adresse de logement candidate : l'app géocode l'adresse, calcule le
    meilleur trajet réel (parmi les moyens de transport choisis) vers chacun des
    deux lieux de travail, avec les lignes à prendre et les correspondances, et dit
-   si les deux durées conviennent.
+   si les deux durées conviennent. Touche un logement pour voir ses deux trajets
+   dessinés sur la carte.
 4. Suis tes recherches : chaque logement testé a une fiche facultative (statut,
    loyer ou prix, surface, lien de l'annonce, notes), et la liste se trie par
    trajet total, écart entre les deux trajets ou prix.
 5. Choisis les lieux qui comptent (école, parc, marché, épicerie, padel, sport…) :
    ils s'affichent sur la carte, avec leurs horaires, leur téléphone et leur site quand ils
    sont connus, et chaque logement testé indique le plus proche de chaque type, à vol
-   d'oiseau.
+   d'oiseau. Depuis sa fiche, touche un lieu pour le voir sur la carte.
 6. Ajoute tes propres lieux (un club, une crèche, des proches), cinq au plus : chaque
    logement testé donne le temps pour y aller, à pied jusqu'à 20 min de marche, au plus
    rapide entre la marche et les transports au-delà.
@@ -171,7 +172,10 @@ mettre à jour si le positionnement ou le style visuel changent.
 - `GET /housing?address=...&work1_lat=...&work1_lon=...&work2_lat=...&work2_lon=...&modes1=transit,walk&modes2=drive&arrive_at1=09:00&arrive_at2=10:00`
   → géocode l'adresse candidate, retourne la durée du meilleur trajet vers chacun
   des deux points (`time_to_work1_minutes`) et son détail (`trip_to_work1` :
-  moyen, heures, lignes ; `null` si seule la durée est connue).
+  moyen, heures, lignes ; `null` si seule la durée est connue). `path` est le tracé, de
+  chaque étape en transports ou du trajet entier sinon, dans
+  l'[encodage de Google](https://developers.google.com/maps/documentation/utilities/polylinealgorithm)
+  à `precision` décimales (`null` s'il n'existe pas).
 - `GET /pois?bbox=lon1,lat1,lon2,lat2&groups=school,parks,market`
   → retourne les points d'intérêt de Geoapify dans le rectangle englobant (`name` peut
   être `null`). L'app ne s'en sert que hors d'Île-de-France. Seuls les groupes demandés sont cherchés, et un

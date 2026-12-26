@@ -47,18 +47,18 @@ export async function travel(
   mode: TravelMode,
   arriveAt: string,
 ): Promise<Travel | null> {
-  let seconds: number | null | undefined;
   if (mode !== "bicycle") {
     try {
       if (mode === "transit") return await transitous.fetchTrip(home, work, arriveAt);
-      seconds = await ign.fetchSeconds(home, work, mode);
+      const route = await ign.fetchRoute(home, work, mode);
+      return route && { seconds: route.seconds, trip: { mode, legs: [], path: route.path } };
     } catch (error) {
       logFallback(mode, error);
     }
   }
-  if (seconds === undefined) seconds = await geoapify.fetchSeconds(home, work, mode);
+  const seconds = await geoapify.fetchSeconds(home, work, mode);
   if (seconds === null) return null;
-  return { seconds, trip: mode === "transit" ? null : { mode, legs: [] } };
+  return { seconds, trip: mode === "transit" ? null : { mode, legs: [], path: null } };
 }
 
 export async function bestTravel(
