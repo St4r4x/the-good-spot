@@ -1,4 +1,5 @@
 import * as turf from "@turf/turf";
+import type { Home } from "./housing";
 import { loadPlacesFile } from "./places";
 import { metersBetween } from "./pois";
 import { streetKey, townKey } from "./street";
@@ -49,7 +50,7 @@ type Sectors = {
   }[];
 };
 
-const DEPARTMENTS = ["75", "77", "78", "91", "92", "93", "94", "95"];
+export const DEPARTMENTS = ["75", "77", "78", "91", "92", "93", "94", "95"];
 
 const loadSchools = (department: string) =>
   loadPlacesFile<Record<string, School>>(`schools-${department}`);
@@ -131,11 +132,7 @@ export type HomeSchools = Record<SchoolLevel, SectorAnswer>;
 
 // The public schools that an address belongs to. Null where it is not known: outside of
 // Île-de-France, or without a street.
-export async function schoolsOf(home: {
-  lat: number;
-  lon: number;
-  resolvedAddress: string;
-}): Promise<HomeSchools | null> {
+export async function schoolsOf(home: Home): Promise<HomeSchools | null> {
   const address = parseAddress(home.resolvedAddress);
   if (!address || !DEPARTMENTS.includes(address.department)) return null;
   const [schools, sectors] = await Promise.all([

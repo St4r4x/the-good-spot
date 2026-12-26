@@ -5,7 +5,7 @@
 //
 // Sources: OpenStreetMap contributors, ODbL, from the extracts of Geofabrik, and Overture
 // Maps for what they do not have (see overture.mjs). For schools, the Ministry of Education
-// and some towns (see schools.mjs).
+// and some towns (see schools.mjs). For what flats are sold for, the DGFiP (see prices.mjs).
 import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -19,6 +19,7 @@ import * as turf from "@turf/turf";
 import { GROUPS, groupsOfTags, OLD_GROUPS } from "../../supabase/functions/api/groups.ts";
 import { detailsFile, detailsOf, positionOf } from "./details.mjs";
 import { addContacts, addPlaces, overturePlaces } from "./overture.mjs";
+import { PRICE_FILES, priceFiles } from "./prices.mjs";
 import { addSchools, SCHOOL_FILES, schoolFiles } from "./schools.mjs";
 
 const SOURCE = process.env.PLACES_SOURCE ?? "https://download.geofabrik.de/europe/france";
@@ -179,13 +180,13 @@ async function online(error) {
   return { ...places, ...details };
 }
 
-function schoolsOnline(error) {
-  warn("Schools not updated, the published ones are kept", error);
-  return allPublished(SCHOOL_FILES).catch((reason) => {
-    warn("No information about schools", reason);
+const keepPublished = (what, names) => (error) => {
+  warn(`${what} not updated, the published ones are kept`, error);
+  return allPublished(names).catch((reason) => {
+    warn(`${what} left out`, reason);
     return {};
   });
-}
+};
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const folder = await mkdtemp(join(tmpdir(), "places-"));
@@ -196,12 +197,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     ({ places, contacts }) => addContacts(addPlaces(files, places), contacts),
     online
   );
-  files = addSchools(files, await schoolFiles(published, warn).catch(schoolsOnline));
+  const [schools, prices] = await Promise.all([
+    schoolFiles(published, warn).catch(keepPublished("Schools", SCHOOL_FILES)),
+    priceFiles(published).catch(keepPublished("Prices", PRICE_FILES)),
+  ]);
+  files = { ...addSchools(files, schools), ...prices };
   await mkdir(OUTPUT, { recursive: true });
   for (const [name, content] of Object.entries(files)) {
     const text = JSON.stringify(content);
     await writeFile(join(OUTPUT, `${name}.json`), text);
-    const count = name === "index" ? content.date : Object.keys(content).length;
+    const count = content.date ?? content.until ?? Object.keys(content.squares ?? content).length;
     console.log(`${name}: ${count}, ${text.length} characters`);
   }
 }

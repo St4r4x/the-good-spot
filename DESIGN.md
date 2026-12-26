@@ -137,6 +137,10 @@ de fausses ombres décoratives.
   dessous. Les liens sont en bas, en vert, hauts de 44px.
 - **« Écoles de secteur » :** un bloc blanc dans la fiche ouverte, une ligne par niveau. « La
   plus proche » remplace le niveau quand le secteur n'est pas connu : jamais l'un pour l'autre.
+- **« Est-ce un bon achat ? » :** un bloc blanc dans la fiche ouverte, avec le prix puis
+  l'énergie. Sur une ligne grise, la partie foncée est la moitié des ventes voisines, le trait
+  leur milieu, et la maison encadrée le logement. Encre et gris seulement : ni rouge ni vert, ni
+  les couleurs habituelles des étiquettes énergie. L'écart est toujours écrit en toutes lettres.
 - **Pas de note, d'étoile ni de couleur de jugement** sur une école. L'indice social est
   toujours accompagné de ce qu'il décrit.
 

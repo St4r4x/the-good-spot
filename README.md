@@ -34,6 +34,10 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    donne le collège public de son secteur, et la maternelle et l'élémentaire dans les villes
    qui publient les leurs (les plus proches ailleurs). Chaque école a sa fiche : élèves par
    classe, résultats, cantine, contact.
+8. Vois si un appartement à vendre est au bon prix : avec son prix et sa surface, la fiche
+   le compare aux ventes voisines (en Île-de-France), et retrouve les étiquettes énergie
+   connues à son adresse. Un repère, pas une estimation : l'étage, l'état ou une terrasse n'y
+   sont pas comptés.
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail, l'historique des logements testés et les lieux ajoutés sont
@@ -72,6 +76,13 @@ Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
   (Licence Ouverte), publiées de la même façon. Secteurs des maternelles et élémentaires :
   villes de [Paris](https://data.iledefrance.fr/explore/dataset/secteurs-scolaires/) (ODbL),
   Argenteuil, Clichy, Meudon et Sèvres (Licence Ouverte).
+- **Prix des appartements d'Île-de-France** :
+  [demandes de valeurs foncières géolocalisées](https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres-geolocalisees/)
+  de la DGFiP et d'Etalab (Licence Ouverte), mises à jour en avril et en octobre. L'application
+  publie des prix par carré de 200 m, jamais une vente.
+- **Étiquettes énergie** : [ADEME](https://data.ademe.fr/datasets/dpe03existant) (Licence
+  Ouverte). Ouvrir une fiche envoie l'adresse du logement à l'IGN, qui en donne le numéro, puis
+  ce numéro à l'ADEME.
 - **Adresses, vélo et lieux des autres régions** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.
@@ -113,8 +124,8 @@ d'Île-de-France Mobilités (sans clé). À relancer à l'ouverture d'une ligne 
 cd frontend && node scripts/build-transit.mjs
 ```
 
-Les lieux et les écoles d'Île-de-France sont dans `frontend/public/places/`, hors du dépôt. Sans
-eux, l'app demande les lieux à Geoapify, qui n'en donne qu'une partie, et ne sait rien des écoles. Pour les avoir en développement,
+Les lieux, les écoles et les prix d'Île-de-France sont dans `frontend/public/places/`, hors du dépôt. Sans
+eux, l'app demande les lieux à Geoapify, qui n'en donne qu'une partie, et ne sait rien des écoles ni des prix. Pour les avoir en développement,
 avec [osmium-tool](https://osmcode.org/osmium-tool/) installé :
 
 ```bash
@@ -124,7 +135,7 @@ cd frontend && node scripts/build-places.mjs
 ## Mettre en ligne
 
 - **L'application** : `.github/workflows/web.yml` la publie à chaque fusion dans `main`, et
-  le 2 et le 16 de chaque mois pour mettre à jour les lieux et les écoles. Si une source ne répond
+  le 2 et le 16 de chaque mois pour mettre à jour les lieux, les écoles et les prix. Si une source ne répond
   pas, ce qui est en ligne est gardé, et la tâche affiche un avertissement avec la raison.
   GitHub suspend ces mises à jour après 60 jours sans activité dans le dépôt.
 - **La base et la fonction** : à la main, avant de fusionner ce qui en dépend. Passer
@@ -237,7 +248,7 @@ savoir si vous inspectez ce compte dans Supabase.
 Code sous [licence MIT](LICENSE). Les données ont leurs propres licences : ©
 les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL),
 [Île-de-France Mobilités](https://data.iledefrance-mobilites.fr) et
-[IGN](https://geoservices.ign.fr) (Licence Ouverte 2.0),
+[IGN](https://geoservices.ign.fr), DGFiP et ADEME (Licence Ouverte 2.0),
 [Overture Maps Foundation](https://overturemaps.org)
 ([CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/)), et les
 [sources de Transitous](https://transitous.org/sources/), qui n'admettent pas
