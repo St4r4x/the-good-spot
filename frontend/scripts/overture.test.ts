@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addPlaces, rowsWithin, typeOf } from "./overture.mjs";
+import { addContacts, addPlaces, rowsWithin, typeOf } from "./overture.mjs";
 
 const SPORT = "sports_and_recreation";
 const place = (name: string | null, over: object = {}) => ({
@@ -128,5 +128,67 @@ describe("addPlaces", () => {
       padel("Tennis Padel Club", { confidence: 0.99 }),
     ]);
     expect(found).toEqual([[48.85, 2.35, "Tennis Padel Club"]]);
+  });
+});
+
+describe("addContacts", () => {
+  const contact = (name: string, meters: number, over: object = {}) => ({
+    ...place(name, { lat: 48.85 + meters / 111_320, categories: ["food_and_drink", "restaurant"] }),
+    phone: "01 02 03 04 05",
+    web: "https://lac.example/",
+    address: "12 Rue du Lac",
+    ...over,
+  });
+  const files = (name: string | null, details: object = {}) => ({
+    catering: [[48.85, 2.35, name]],
+    "details-catering": details,
+  });
+  const detailsFor = (name: string | null, contacts: object[], details: object = {}) =>
+    addContacts(files(name, details), contacts)["details-catering"];
+
+  it("fills in what is not known, and keeps what is", () => {
+    const known = { "48.85,2.35": { hours: [["Tous les jours", "8 h"]], phone: "01 00 00 00 00" } };
+    expect(detailsFor("Le Lac", [contact("Le Lac", 20)], known)).toEqual({
+      "48.85,2.35": {
+        hours: [["Tous les jours", "8 h"]],
+        phone: "01 00 00 00 00",
+        web: "https://lac.example/",
+        address: "12 Rue du Lac",
+      },
+    });
+  });
+
+  it("only trusts the same name, near", () => {
+    const isFound = (name: string | null, contacts: object[]) =>
+      Object.keys(detailsFor(name, contacts)).length === 1;
+    expect(isFound("L'Étoile", [contact("Restaurant L'Etoile", 40)])).toBe(true);
+    expect(isFound("L'Étoile", [contact("L'Etoile", 60)])).toBe(false);
+    expect(isFound("L'Étoile", [contact("Le Lac", 1)])).toBe(false);
+    // Not a part of a word.
+    expect(isFound("Lac", [contact("Lacoste", 1)])).toBe(false);
+    expect(isFound("O", [contact("Chez O", 1)])).toBe(false);
+    expect(isFound(null, [contact("Le Lac", 1)])).toBe(false);
+    // Nothing to compare once written in our letters.
+    expect(isFound("寿司", [contact("饺子", 1, { categories: [] })])).toBe(false);
+  });
+
+  it("wants exactly the same name when it is filed under something else", () => {
+    const count = (name: string, categories: string[]) =>
+      Object.keys(detailsFor("Le Lac", [contact(name, 1, { categories })])).length;
+    expect(count("Hôtel Le Lac", ["lodging", "hotel"])).toBe(0);
+    expect(count("Le Lac", ["lodging", "hotel"])).toBe(1);
+    expect(count("Le Lac", [])).toBe(1);
+    expect(count("Le Lac", ["travel_and_transportation", "parking"])).toBe(0);
+  });
+
+  it("takes the nearest one, on both sides of a square", () => {
+    const contacts = [contact("Le Lac", 30), contact("Le Lac", -10, { phone: "01 00 00 00 01" })];
+    expect(detailsFor("Le Lac", contacts)).toMatchObject({ "48.85,2.35": { phone: "01 00 00 00 01" } });
+  });
+
+  it("leaves out two places at the same point, and the types without details", () => {
+    const rows = [[48.85, 2.35, "Le Lac"], [48.85, 2.35, "Lac"]];
+    const found = addContacts({ school: rows, gym: rows, "details-gym": {} }, [contact("Le Lac", 1)]);
+    expect(found).toEqual({ school: rows, gym: rows, "details-gym": {} });
   });
 });

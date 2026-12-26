@@ -5,6 +5,14 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-26
+
+### Added
+- La bulle de chaque lieu d'Île-de-France donne ses horaires de la semaine, son adresse, son
+  site et son téléphone quand ils sont connus.
+- « Avis et photos » ouvre une recherche Google Maps autour du lieu, ou « Voir sur Google Maps »
+  quand il n'a pas de nom.
+
 ## [2.5.0] - 2026-12-26
 
 ### Added

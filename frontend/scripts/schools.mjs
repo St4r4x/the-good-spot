@@ -5,6 +5,7 @@
 // the catchment areas of their maternelles and élémentaires (see TOWNS).
 import * as turf from "@turf/turf";
 import { streetKey, townKey, words } from "../lib/street.ts";
+import { clean, phoneOf } from "./details.mjs";
 
 // "0920001A" is in 92.
 export const departmentOf = (uai) => String(Number(uai.slice(0, 3)));
@@ -67,12 +68,6 @@ function typeOf(school) {
   const status = /^HORS/.test(contract) ? " hors contrat" : /C[O0]NTRAT/.test(contract) ? " sous contrat" : "";
   return `${kind} privé${feminine}${status}`;
 }
-
-const phoneOf = (text) =>
-  /^\d{10}$/.test(text?.replace(/\s/g, "") ?? "") ? text.replace(/\s/g, "").match(/../g).join(" ") : undefined;
-
-// Without the fields that are not known.
-const clean = (object) => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 
 // What to show about each school, by department then by code.
 export function schoolSheets(tables) {

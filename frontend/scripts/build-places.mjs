@@ -16,13 +16,16 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { GROUPS, groupsOfTags, OLD_GROUPS } from "../../supabase/functions/api/groups.ts";
-import { addPlaces, overturePlaces } from "./overture.mjs";
+import { detailsFile, detailsOf, positionOf } from "./details.mjs";
+import { addContacts, addPlaces, overturePlaces } from "./overture.mjs";
 import { addSchools, SCHOOL_FILES, schoolFiles } from "./schools.mjs";
 
 const SOURCE = process.env.PLACES_SOURCE ?? "https://download.geofabrik.de/europe/france";
 const OUTPUT = fileURLToPath(new URL("../public/places/", import.meta.url));
 
 const TYPES = Object.keys(GROUPS).filter((group) => !OLD_GROUPS.includes(group));
+// Schools have their own sheets, and there is nothing to say of a bus stop.
+const DETAILS_FILES = TYPES.filter((type) => !["school", "public_transport"].includes(type)).map(detailsFile);
 
 // Around 1 m.
 const round = (n) => Math.round(n * 1e5) / 1e5;
@@ -45,10 +48,13 @@ function objectOf(id) {
   return id[0] === "a" && number % 2 === 0 ? `w${number / 2}` : id;
 }
 
+const emptyDetails = () => Object.fromEntries(DETAILS_FILES.map((name) => [name, {}]));
+
 // `lines` holds one GeoJSON feature each. Gives [lat, lon, name] by type, then the
-// sport, or the codes of a school.
+// sport, or the codes of a school. The files of details are also there.
 export async function placesOf(lines) {
   const places = Object.fromEntries(TYPES.map((type) => [type, []]));
+  const details = emptyDetails();
   const seen = new Set();
   for await (const line of lines) {
     const { id, geometry, properties: tags } = JSON.parse(line);
@@ -57,9 +63,21 @@ export async function placesOf(lines) {
     seen.add(objectOf(id));
     const place = [...centreOf(geometry), tags.name ?? null];
     const more = { sport: tags.sport, school: tags["ref:UAI"] };
-    for (const group of groups) places[group].push(more[group] ? [...place, more[group]] : place);
+    for (const group of groups) {
+      places[group].push(more[group] ? [...place, more[group]] : place);
+      const known = details[detailsFile(group)];
+      if (!known) continue;
+      const position = positionOf(place);
+      // Two at the same point: there is no telling which one is asked for.
+      known[position] = position in known ? {} : detailsOf(tags);
+    }
   }
-  return places;
+  for (const known of Object.values(details)) {
+    for (const [position, found] of Object.entries(known)) {
+      if (!Object.keys(found).length) delete known[position];
+    }
+  }
+  return { ...places, ...details };
 }
 
 // The outline used to cut the extract, as a closed ring of [lon, lat].
@@ -119,9 +137,14 @@ const allPublished = async (names) =>
   Object.fromEntries(await Promise.all(names.map(async (name) => [name, await published(name)])));
 
 // The files that are already published, when a source does not answer.
-function online(error) {
+async function online(error) {
   warn("Places not updated, the published ones are kept", error);
-  return allPublished(["index", ...TYPES]);
+  const places = await allPublished(["index", ...TYPES]);
+  const details = await allPublished(DETAILS_FILES).catch((reason) => {
+    warn("No details about places", reason);
+    return emptyDetails();
+  });
+  return { ...places, ...details };
 }
 
 function schoolsOnline(error) {
@@ -137,7 +160,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let files = await build(folder).catch(online);
   await rm(folder, { recursive: true });
   // Those already published may have some of them: they are not added twice.
-  files = await overturePlaces(files.index.area).then((places) => addPlaces(files, places), online);
+  files = await overturePlaces(files.index.area).then(
+    ({ places, contacts }) => addContacts(addPlaces(files, places), contacts),
+    online
+  );
   files = addSchools(files, await schoolFiles(published, warn).catch(schoolsOnline));
   await mkdir(OUTPUT, { recursive: true });
   for (const [name, content] of Object.entries(files)) {
