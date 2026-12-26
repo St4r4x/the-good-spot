@@ -185,9 +185,14 @@ export function IsochroneMap({
       fillOpacity: 0.42,
     });
 
-    const bounds = L.geoJSON(work1.polygon)
-      .getBounds()
-      .extend(L.geoJSON(work2.polygon).getBounds());
+    // What each person can reach stretches far along the train lines: with a shared
+    // zone, that is what the map shows.
+    const bounds = intersection
+      ? L.geoJSON(intersection)
+          .getBounds()
+          .extend([work1.lat, work1.lon])
+          .extend([work2.lat, work2.lon])
+      : L.geoJSON(work1.polygon).getBounds().extend(L.geoJSON(work2.polygon).getBounds());
 
     zoneBoundsRef.current = bounds;
     fitVisible(map, bounds);

@@ -1,9 +1,0 @@
-fastapi
-uvicorn
-httpx
-python-dotenv
-pyjwt[crypto]
-slowapi
-asyncpg
-shapely
-tzdata

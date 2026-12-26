@@ -25,7 +25,7 @@ test("login, compute a shared zone, and test a candidate housing address", async
   await page.getByLabel("Email").fill(EMAIL!);
   await page.getByLabel("Mot de passe", { exact: true }).fill(PASSWORD!);
   await page.getByRole("button", { name: "Se connecter" }).click();
-  await expect(page).toHaveURL(/\/app$/);
+  await expect(page).toHaveURL(/\/app\/$/);
 
   // The saved search is computed on arrival, and its form is folded away. When
   // that fails (e.g. an address was removed), the form is already open.

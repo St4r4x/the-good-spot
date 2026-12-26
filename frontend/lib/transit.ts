@@ -1,5 +1,6 @@
 import { isPointInPolygon, type PolygonFeature } from "./geo";
 import { MAP_COLORS } from "./map-colors";
+import { asset } from "./site";
 
 export type TransitMode = "metro" | "rer" | "train" | "tram" | "cable";
 
@@ -25,7 +26,7 @@ const MODE_LABELS: Record<TransitMode, string> = {
 
 // Built by scripts/build-transit.mjs.
 export async function fetchTransit(): Promise<Transit> {
-  const response = await fetch("/transit-idf.json");
+  const response = await fetch(asset("/transit-idf.json"));
   if (!response.ok) throw new Error(`transit-idf.json: HTTP ${response.status}`);
   return response.json();
 }

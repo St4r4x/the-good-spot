@@ -148,7 +148,7 @@ const calls = (path: string) =>
   vi
     .mocked(fetch)
     .mock.calls.map(([url]) => new URL(String(url), "http://x"))
-    .filter((url) => url.pathname === path)
+    .filter((url) => url.pathname.endsWith(path))
     .map((url) => Object.fromEntries(url.searchParams));
 
 describe("IsochroneApp", () => {

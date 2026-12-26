@@ -10,14 +10,15 @@
    même checkout.
 3. **Implémentation** en TDD : test qui échoue → code minimal qui le fait
    passer → refactor.
-4. **Tests** : `pytest` (backend) et `npm run test` (frontend) doivent passer
-   avant de proposer la PR (voir [Lancer les tests](#lancer-les-tests)).
+4. **Tests** : `deno task test` (fonction) et `npm run test` (frontend) doivent
+   passer avant de proposer la PR (voir [Lancer les tests](#lancer-les-tests)).
 5. **Simplification** : relire le diff, retirer toute abstraction ou
    complexité non justifiée par le besoin réel.
 6. **Revue de sécurité** : relire le diff pour les vulnérabilités courantes
    (injection, secrets exposés, entrées non validées) — en particulier tout
-   ce qui touche `backend/main.py` (clé API Geoapify) ou les entrées
-   utilisateur (adresses, query params).
+   ce qui touche `supabase/functions/api` (clé Geoapify, clé secrète de la base,
+   adresses des gens : jamais dans une réponse ni dans les journaux) ou les
+   entrées utilisateur (adresses, query params).
 7. **Documentation et changelog, avant d'ouvrir la PR** : mettre à jour
    `README.md` si le comportement ou l'API change, et ajouter l'entrée
    directement dans une nouvelle section `## [X.Y.Z] - YYYY-MM-DD` de
@@ -25,8 +26,8 @@
    cette même branche, pour éviter une PR de rattrapage après le merge.
 
    Règle de bump semver (prendre la plus haute qui s'applique) :
-   - **major** : casse la forme d'une requête/réponse `/isochrone` ou
-     `/housing` existante, ou supprime un comportement documenté.
+   - **major** : casse la forme d'une requête/réponse `/zone`,
+     `/housing` ou `/pois` existante, ou supprime un comportement documenté.
    - **minor** : nouvelle capacité utilisateur (endpoint, paramètre, contrôle
      UI) ou nouvel outillage/process interne (job CI, suite de tests, skill)
      — additif, rien d'existant ne casse.
@@ -36,7 +37,11 @@
 8. **Pull request** vers `main` — la CI (`.github/workflows/ci.yml`) doit
    être verte avant merge : jobs `secrets` (scan gitleaks, aucun secret
    commité), `backend`, `frontend`.
-9. **Release** : après merge, tag semver (`vX.Y.Z`, la même version que celle
+9. **Mise en ligne** : appliquer les migrations et déployer la fonction avant le
+   merge (voir [README](README.md#mettre-en-ligne)) ; l'application se publie
+   toute seule après. La fonction doit donc rester compatible avec l'application
+   déjà en ligne.
+10. **Release** : après merge, tag semver (`vX.Y.Z`, la même version que celle
    déjà présente dans `CHANGELOG.md`) et GitHub Release reprenant ce contenu.
 
 Si tu utilises Claude Code, le skill `.claude/skills/new-feature/SKILL.md`
@@ -44,14 +49,13 @@ automatise ce cycle de bout en bout.
 
 ## Lancer les tests
 
-### Backend
+### Fonction Supabase
 
 ```bash
-cd backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-pytest
-pip-audit -r requirements.txt
+cd supabase/functions/api
+deno task check   # format, lint, types
+deno task test
+deno audit --level=high
 ```
 
 ### Frontend
@@ -62,6 +66,7 @@ npm ci
 npx tsc --noEmit
 npm run lint
 npm run test
+npm run build
 npm audit --audit-level=high
 ```
 

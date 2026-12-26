@@ -1,0 +1,6 @@
+project_id = "wgfcywjykimvxkwpgdob"
+
+[functions.api]
+# The function checks sessions itself. The platform's own check also lets the public key
+# in, and the page cannot read its refusals.
+verify_jwt = false

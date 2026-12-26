@@ -2,6 +2,11 @@ import type { Itinerary } from "./itinerary";
 import { supabase } from "./supabase/client";
 import type { TravelSettings } from "./sync";
 
+// The Edge Function in supabase/functions/api.
+const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/api`;
+
 export type TravelMode = "transit" | "walk" | "bicycle" | "drive";
 
 export type IsochroneResult = {
@@ -55,7 +60,7 @@ async function authHeaders(): Promise<HeadersInit> {
 export function errorMessage(status: number, detail: unknown): string {
   if (status === 401) return "Votre session a expiré. Reconnectez-vous.";
   if (typeof detail === "string" && detail) return detail;
-  // slowapi's 429 body has no `detail` field.
+  // The daily limit of this person comes without a detail.
   if (status === 429) {
     return "Vous avez atteint la limite de calculs pour aujourd'hui. Réessayez demain.";
   }
@@ -79,7 +84,7 @@ export async function fetchIsochrone(
     mode,
     arrive_at: arriveAt,
   });
-  const resp = await fetch(`/api/zone?${params}`, { headers: await authHeaders() });
+  const resp = await fetch(`${API_URL}/zone?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);
   return resp.json();
 }
@@ -102,7 +107,7 @@ export async function fetchHousing(
     arrive_at1: settings[0].arriveAt,
     arrive_at2: settings[1].arriveAt,
   });
-  const resp = await fetch(`/api/housing?${params}`, { headers: await authHeaders() });
+  const resp = await fetch(`${API_URL}/housing?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);
   return resp.json();
 }
@@ -118,7 +123,7 @@ export async function fetchPois(
     bbox: bbox.join(","),
     groups: groups.join(","),
   });
-  const resp = await fetch(`/api/pois?${params}`, { headers: await authHeaders() });
+  const resp = await fetch(`${API_URL}/pois?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);
   return resp.json();
 }

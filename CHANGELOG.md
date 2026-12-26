@@ -5,6 +5,39 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
+### Added
+- The Good Spot est en ligne : <https://st4r4x.github.io/the-good-spot/>, publié sur
+  GitHub Pages à chaque fusion dans `main`.
+- L'application s'installe sur un téléphone ou un ordinateur, avec son icône, et
+  s'ouvre alors en plein écran sur la carte.
+- Une zone déjà calculée est gardée un jour par le navigateur : rouvrir la carte est
+  immédiat et ne compte pas dans la limite de calculs.
+- Migration `0007_edge_function.sql` : compteurs d'appels et lecture du cache des lieux.
+
+### Changed
+- Les calculs passent d'un serveur Python à une Edge Function Supabase
+  (`supabase/functions/api`). Mêmes adresses, mêmes paramètres, mêmes réponses.
+- La limite de 200 calculs par compte est comptée sur 24 heures glissantes, et le cache
+  des lieux est enregistré dans la base du projet : ni l'un ni l'autre ne se vide plus
+  au redémarrage.
+- La carte est cadrée sur la zone commune, au lieu de tout ce que chacun peut
+  atteindre, qui s'étire le long des lignes de train.
+- Les liens des emails de confirmation ramènent à l'application.
+- **À faire avant de mettre en ligne** : appliquer `0005_poi_cache.sql` et
+  `0007_edge_function.sql`, déployer la fonction, et faire les réglages du README
+  (« Mettre en ligne »).
+
+### Fixed
+- Avec deux lieux en transports, une zone sur deux pouvait être annoncée comme
+  « estimée » : Transitous refuse plus de trois demandes à la fois. La demande refusée
+  est maintenant refaite.
+
+### Removed
+- `backend/` (FastAPI), Docker et `docker-compose.yml`, avec le script qui remplissait un
+  cache local des lieux.
+
 ## [1.11.0] - 2026-12-26
 
 ### Added

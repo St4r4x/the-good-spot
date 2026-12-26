@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authErrorMessage } from "@/lib/auth-errors";
+import { pageUrl } from "@/lib/site";
 import { supabase } from "@/lib/supabase/client";
 import { CheckCircle2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
-export type LoginMode = "signin" | "signup" | "forgot";
+type LoginMode = "signin" | "signup" | "forgot";
 
 const TEXTS: Record<LoginMode, { title: string; intro: string; submit: string; sent?: string }> = {
   signin: {
@@ -32,6 +33,12 @@ const TEXTS: Record<LoginMode, { title: string; intro: string; submit: string; s
     sent: "Email envoyé. Ouvrez le lien reçu pour choisir un nouveau mot de passe.",
   },
 };
+
+// In links to this page.
+const MODES = new Map<string | null, LoginMode>([
+  ["inscription", "signup"],
+  ["oubli", "forgot"],
+]);
 
 const LINK =
   "inline-flex min-h-11 cursor-pointer items-center rounded-sm font-semibold text-primary underline underline-offset-2 focus-visible:ring-3 focus-visible:ring-ring/50";
@@ -56,7 +63,11 @@ function GoogleLogo() {
   );
 }
 
-export function LoginForm({ initialMode }: { initialMode: LoginMode }) {
+export function LoginFormFromUrl() {
+  return <LoginForm initialMode={MODES.get(useSearchParams().get("mode")) ?? "signin"} />;
+}
+
+function LoginForm({ initialMode }: { initialMode: LoginMode }) {
   const router = useRouter();
   const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState("");
@@ -85,10 +96,10 @@ export function LoginForm({ initialMode }: { initialMode: LoginMode }) {
   function authenticate() {
     const auth = supabase!.auth;
     if (mode === "signin") return auth.signInWithPassword({ email, password });
-    if (mode === "signup") return auth.signUp({ email, password });
-    return auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
+    if (mode === "signup") {
+      return auth.signUp({ email, password, options: { emailRedirectTo: pageUrl("/app/") } });
+    }
+    return auth.resetPasswordForEmail(email, { redirectTo: pageUrl("/reset-password/") });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -106,7 +117,7 @@ export function LoginForm({ initialMode }: { initialMode: LoginMode }) {
     resetMessages();
     const { error } = await supabase!.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/app` },
+      options: { redirectTo: pageUrl("/app/") },
     });
     if (error) setError(authErrorMessage(error));
   }

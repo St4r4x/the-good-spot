@@ -21,15 +21,16 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend
+        working-directory: supabase/functions/api
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: denoland/setup-deno@v2
         with:
-          python-version: "3.12"
-      - run: pip install -r requirements-dev.txt
-      - run: pytest
-      - run: pip-audit -r requirements.txt
+          deno-version: v2.x
+      - run: deno install --frozen
+      - run: deno task check
+      - run: deno task test
+      - run: deno audit --level=high
 
   frontend:
     runs-on: ubuntu-latest
@@ -47,4 +48,6 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm run test
+      # The site is exported as plain files: some features only fail here.
+      - run: npm run build
       - run: npm audit --audit-level=high
