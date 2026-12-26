@@ -25,10 +25,13 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
 5. Choisis les lieux qui comptent (école, parc, marché, épicerie, padel, sport…) :
    ils s'affichent sur la carte, et chaque logement testé indique le plus proche de
    chaque type, à vol d'oiseau.
+6. Ajoute tes propres lieux (un club, une crèche, des proches), cinq au plus : chaque
+   logement testé donne le temps pour y aller, à pied jusqu'à 20 min de marche, au plus
+   rapide entre la marche et les transports au-delà.
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
-les lieux de travail et l'historique des logements testés sont synchronisés
-entre appareils via Supabase.
+les lieux de travail, l'historique des logements testés et les lieux ajoutés sont
+synchronisés entre appareils via Supabase.
 
 ## Installer l'application
 
@@ -136,7 +139,7 @@ Réglages à faire une seule fois :
 .
 ├── frontend/           l'application (Next.js) : formulaires, carte, comptes
 ├── supabase/
-│   ├── functions/api/  les calculs : /zone et /housing (Transitous, IGN, Geoapify), /pois (Geoapify)
+│   ├── functions/api/  les calculs : /zone, /housing et /trips (Transitous, IGN, Geoapify), /place et /pois (Geoapify)
 │   └── migrations/     le schéma de la base, dans l'ordre
 ├── PRODUCT.md          contexte produit (register, users, brand personality)
 ├── DESIGN.md           système de design (couleurs, typo, composants)
@@ -170,9 +173,15 @@ mettre à jour si le positionnement ou le style visuel changent.
   Geoapify ne connaît pas (`padel`, `pool`).
   Résultats complets gardés 30 jours dans la table `poi_cache`, par tuile (~1 km) et par
   groupe : la limite par compte ne compte que les recherches nouvelles.
-- `/zone`, `/housing`, `/pois` exigent un JWT Supabase valide en en-tête
-  `Authorization: Bearer <token>` (401 sinon), et sont limités à 200 requêtes
-  par compte et par 24 h, cumulées sur les trois.
+- `GET /place?address=...` → géocode l'adresse : `resolved_address`, `lat`, `lon`.
+- `GET /trips?homes=lat,lon;lat,lon&places=lat,lon` → le temps de chaque logement vers chaque
+  lieu, 20 trajets au plus : `{"trips": [{"home": 0, "place": 0, "trip": {"minutes": 12,
+  "mode": "walk"}}]}`. `home` et `place` sont les rangs dans les listes, `mode` vaut `walk` ou
+  `transit`, pour arriver à 19 h, et `trip` vaut `null` sans itinéraire. Un trajet qu'aucun
+  service n'a pu calculer est absent. Compte pour un calcul par tranche de deux trajets.
+- Toutes les routes exigent un JWT Supabase valide en en-tête
+  `Authorization: Bearer <token>` (401 sinon), et sont limitées à 200 calculs
+  par compte et par 24 h au total.
 
 ## Tests e2e
 

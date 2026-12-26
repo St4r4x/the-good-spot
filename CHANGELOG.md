@@ -5,6 +5,24 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
+### Added
+- « Mes lieux » : ajoutez jusqu'à cinq lieux à vous (un club, une crèche, des proches), avec
+  un nom et une adresse, en haut du panneau « Lieux ». Ils s'affichent sur la carte, et chaque
+  logement testé donne le temps pour y aller : à pied jusqu'à 20 min de marche, au plus rapide
+  entre la marche et les transports au-delà.
+
+### Changed
+- **À faire avant de mettre en ligne** : passer la migration `0008_my_places.sql`, puis
+  redéployer la fonction `api`.
+
+### Fixed
+- Un club de padel dont le nom est écrit en un mot (« 4PADEL ») est reconnu.
+- Passer la souris sur un groupe de lieux dessinait une forme bleue, la couleur de la
+  première personne.
+- Enregistrer la fiche d'un logement ne ferme plus sa bulle sur la carte.
+
 ## [2.2.1] - 2026-12-26
 
 ### Fixed

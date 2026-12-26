@@ -14,6 +14,7 @@ const housing = (t1: number, t2: number, inZone = false, timesOutdated = false):
   timesOutdated,
   itineraries: [null, null],
   details: NO_DETAILS,
+  placeTrips: {},
 });
 const people = peopleOf({ name1: "Léa" });
 

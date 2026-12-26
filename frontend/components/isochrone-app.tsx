@@ -3,6 +3,7 @@
 import { HousingForm } from "@/components/housing-form";
 import { HousingList } from "@/components/housing-list";
 import { MapLegend } from "@/components/map/map-legend";
+import { MyPlaces } from "@/components/my-places";
 import { NoSharedZone } from "@/components/no-shared-zone";
 import { Panel } from "@/components/panel";
 import { PoiFilters } from "@/components/poi-filters";
@@ -10,10 +11,11 @@ import { SearchSummary } from "@/components/search-summary";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { WorkplaceForm } from "@/components/workplace-form";
-import { ApiError, fetchHousing, fetchIsochrone, type PoiGroup } from "@/lib/api";
+import { ApiError, fetchHousing, fetchIsochrone, fetchPlace, type PoiGroup } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
 import { buildHousingMarker, refreshHousing } from "@/lib/housing";
 import type { HousingDetails } from "@/lib/housing-details";
+import { rowToMyPlace, type MyPlace, type MyPlaceRow, type PlaceTrips } from "@/lib/my-places";
 import { peopleOf } from "@/lib/people";
 import {
   CLOSE_UP_ZOOM,
@@ -40,6 +42,7 @@ import {
   type SavedWorkplaces,
   type TravelSettings,
 } from "@/lib/sync";
+import { usePlaceTrips } from "@/lib/use-place-trips";
 import { usePois } from "@/lib/use-pois";
 import type { HousingMarker, WorkResult } from "@/components/map/isochrone-map";
 import dynamic from "next/dynamic";
@@ -50,6 +53,8 @@ const IsochroneMap = dynamic(
   () => import("@/components/map/isochrone-map").then((m) => m.IsochroneMap),
   { ssr: false }
 );
+
+const NO_PLACES: MyPlace[] = [];
 
 // Below this width the panel is a bottom sheet that covers the map.
 function isPanelBesideMap(): boolean {
@@ -98,6 +103,12 @@ export function IsochroneApp() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   // Only matters on mobile, where the list would cover the map.
   const [isListOpen, setIsListOpen] = useState(false);
+  // Null when they could not be loaded.
+  const [myPlaces, setMyPlaces] = useState<MyPlace[] | null>(NO_PLACES);
+  const [placesError, setPlacesError] = useState<string | null>(null);
+  const [isPlacesListOpen, setIsPlacesListOpen] = useState(false);
+  const [editedPlace, setEditedPlace] = useState<string | null>(null);
+  const [placeFocus, setPlaceFocus] = useState<{ id: string; token: number } | null>(null);
   // Last search saved in the database. Differs from `search` when saving failed.
   const savedInputs = useRef<SavedWorkplaces | null>(null);
 
@@ -134,11 +145,16 @@ export function IsochroneApp() {
     let cancelled = false;
 
     async function hydrate(userId: string): Promise<void> {
-      const [profile, workplaces, housings] = await Promise.all([
+      const [profile, workplaces, housings, places] = await Promise.all([
         supabase!.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
         supabase!.from("workplaces").select("*").eq("user_id", userId).maybeSingle(),
         supabase!
           .from("housing_searches")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: true }),
+        supabase!
+          .from("my_places")
           .select("*")
           .eq("user_id", userId)
           .order("created_at", { ascending: true }),
@@ -165,6 +181,12 @@ export function IsochroneApp() {
             housingSearchRowToMarker(row, workplaces.data.updated_at)
           )
         );
+      }
+      if (places.error) {
+        setMyPlaces(null);
+        setPlacesError("Vos lieux n'ont pas pu être chargés. Rechargez la page.");
+      } else {
+        setMyPlaces(((places.data ?? []) as MyPlaceRow[]).map(rowToMyPlace));
       }
       setAccount("ready");
       computeZone(saved, saved);
@@ -364,6 +386,68 @@ export function IsochroneApp() {
     return true;
   }
 
+  // Resolves to what went wrong, if anything.
+  async function handleSavePlace(
+    name: string,
+    address: string,
+    place: MyPlace | null
+  ): Promise<string | null> {
+    let location;
+    try {
+      // A new name alone does not need the address to be found again.
+      location =
+        place?.address === address
+          ? { resolved_address: address, lat: place.lat, lon: place.lon }
+          : await fetchPlace(address);
+    } catch (err) {
+      return err instanceof ApiError ? err.message : "Une erreur est survenue.";
+    }
+    const { resolved_address, lat, lon } = location;
+    const values = { name, resolved_address, lat, lon };
+    const table = supabase!.from("my_places");
+    const { data } = await (place
+      ? table.update(values).eq("id", place.id)
+      : table.insert({ user_id: user!.id, ...values })
+    )
+      .select()
+      .maybeSingle();
+    if (!data) return "Ce lieu n'a pas pu être enregistré. Réessayez.";
+    const saved = rowToMyPlace(data as MyPlaceRow);
+    setMyPlaces((prev) =>
+      place ? prev!.map((p) => (p.id === saved.id ? saved : p)) : [...prev!, saved]
+    );
+    setPlacesError(null);
+    setEditedPlace(null);
+    // The map shows where the address was understood to be.
+    setIsPlacesListOpen(false);
+    foldPanelOverMap();
+    setPlaceFocus({ id: saved.id, token: Date.now() });
+    return null;
+  }
+
+  async function handleRemovePlace(place: MyPlace) {
+    const { error } = await supabase!.from("my_places").delete().eq("id", place.id);
+    if (error) {
+      setPlacesError("Ce lieu n'a pas pu être supprimé. Réessayez.");
+      // Where the message is, when the place was removed from the map.
+      setIsPlacesListOpen(true);
+      return;
+    }
+    setPlacesError(null);
+    setMyPlaces((prev) => prev!.filter((p) => p.id !== place.id));
+  }
+
+  const handlePlaceTrips = useCallback((housingId: string, placeTrips: PlaceTrips) => {
+    setHousingMarkers((prev) => prev.map((h) => (h.id === housingId ? { ...h, placeTrips } : h)));
+    // Not worth an error message when it fails: they are computed again next time.
+    supabase!
+      .from("housing_searches")
+      .update({ place_trips: placeTrips })
+      .eq("id", housingId)
+      .then(() => {});
+  }, []);
+  usePlaceTrips(housingMarkers, myPlaces ?? NO_PLACES, handlePlaceTrips);
+
   const nearest = useMemo(() => {
     const places = filterBySport(around, selectedSports);
     const groups = knownGroups(poiGroups);
@@ -384,6 +468,14 @@ export function IsochroneApp() {
         intersection={intersection}
         housingMarkers={housingMarkers}
         focus={focus}
+        // Without a shared zone, the list where they are changed is not there.
+        myPlaces={(intersection && myPlaces) ?? NO_PLACES}
+        placeFocus={placeFocus}
+        onEditPlace={(place) => {
+          setEditedPlace(place.id);
+          setIsPlacesListOpen(true);
+        }}
+        onRemovePlace={handleRemovePlace}
         pois={pois}
         selectedSports={selectedSports}
         nearest={nearest}
@@ -405,6 +497,21 @@ export function IsochroneApp() {
               pois={pois}
               selectedSports={selectedSports}
               onSportsChange={setSelectedSports}
+              isListOpen={isPlacesListOpen}
+              onListOpenChange={(isOpen) => {
+                setIsPlacesListOpen(isOpen);
+                if (!isOpen) setEditedPlace(null);
+              }}
+              myPlaces={
+                <MyPlaces
+                  places={myPlaces}
+                  error={placesError}
+                  editing={editedPlace}
+                  onEditingChange={setEditedPlace}
+                  onSave={handleSavePlace}
+                  onRemove={handleRemovePlace}
+                />
+              }
             />
           </div>
           <div className="absolute right-4 bottom-8 z-10 hidden rounded-lg bg-card px-3 py-2 shadow-floating md:block">
@@ -506,6 +613,7 @@ export function IsochroneApp() {
           <HousingList
             items={housingMarkers}
             nearest={nearest}
+            myPlaces={myPlaces ?? NO_PLACES}
             people={people}
             limits={limits}
             open={isListOpen}

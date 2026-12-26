@@ -1,4 +1,5 @@
 import type { Itinerary } from "./itinerary";
+import type { PlaceTrip } from "./my-places";
 import { supabase } from "./supabase/client";
 import type { TravelSettings } from "./sync";
 
@@ -119,6 +120,31 @@ export async function fetchHousing(
   const resp = await fetch(`${API_URL}/housing?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);
   return resp.json();
+}
+
+export type AddressResult = Pick<IsochroneResult, "resolved_address" | "lat" | "lon">;
+
+export async function fetchPlace(address: string): Promise<AddressResult> {
+  const resp = await fetch(`${API_URL}/place?${new URLSearchParams({ address })}`, {
+    headers: await authHeaders(),
+  });
+  if (!resp.ok) return parseErrorOrThrow(resp);
+  return resp.json();
+}
+
+type Coordinates = { lat: number; lon: number };
+
+// `home` and `place` are positions in the lists. Trips that could not be computed are
+// left out, and null means that there is no route.
+export async function fetchPlaceTrips(
+  homes: Coordinates[],
+  places: Coordinates[]
+): Promise<{ home: number; place: number; trip: PlaceTrip | null }[]> {
+  const list = (points: Coordinates[]) => points.map(({ lat, lon }) => `${lat},${lon}`).join(";");
+  const params = new URLSearchParams({ homes: list(homes), places: list(places) });
+  const resp = await fetch(`${API_URL}/trips?${params}`, { headers: await authHeaders() });
+  if (!resp.ok) return parseErrorOrThrow(resp);
+  return (await resp.json()).trips;
 }
 
 // `partial`: some places are missing.
