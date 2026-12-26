@@ -14,8 +14,15 @@ import { MAP_COLORS } from "@/lib/map-colors";
 import { visiblePadding } from "@/lib/map-padding";
 import { attributionHtml, MAP_SOURCES } from "@/lib/map-sources";
 import type { Poi, PoiGroup } from "@/lib/api";
-import { filterBySport, POI_GROUP_ICONS, POI_GROUP_LABELS, poiLabel, sportLabel } from "@/lib/pois";
-import type { NearestPoi } from "@/lib/pois";
+import {
+  distinctPlaces,
+  filterBySport,
+  nearestLabel,
+  POI_GROUP_ICONS,
+  poiLabel,
+  sportLabel,
+  type NearestPlace,
+} from "@/lib/pois";
 import type { Person } from "@/lib/people";
 import { tripTimes, tripVerdict } from "@/lib/trip";
 import { House } from "lucide-react";
@@ -36,7 +43,7 @@ type IsochroneMapProps = {
   focus: { index: number; token: number } | null;
   pois: Poi[];
   selectedSports: string[];
-  nearestSchools: (NearestPoi | null)[];
+  nearest: NearestPlace[][];
   people: [Person, Person];
   limits: [number, number];
   onZoom: (zoom: number) => void;
@@ -78,7 +85,7 @@ function housingIcon(): L.DivIcon {
 
 function housingPopupHtml(
   h: HousingMarker,
-  nearestSchool: NearestPoi | null,
+  nearest: NearestPlace[],
   people: [Person, Person],
   limits: [number, number]
 ): string {
@@ -90,8 +97,8 @@ function housingPopupHtml(
     `<span style="color:var(${h.inZone ? "--primary" : "--destructive"});font-weight:600">` +
     `${escapeHtml(tripVerdict(h, limits, people))}</span><br>` +
     (h.timesOutdated ? "Trajets à recalculer" : trips.join("<br>")) +
-    (nearestSchool
-      ? `<br>École la plus proche : ${escapeHtml(poiLabel(nearestSchool.poi))}, à ${nearestSchool.distanceMeters} m`
+    (nearest.length > 0
+      ? `<br><span style="color:var(--muted-foreground)">${escapeHtml(nearest.map(nearestLabel).join(" · "))}</span>`
       : "")
   );
 }
@@ -127,7 +134,7 @@ export function IsochroneMap({
   focus,
   pois,
   selectedSports,
-  nearestSchools,
+  nearest,
   people,
   limits,
   onZoom,
@@ -239,7 +246,7 @@ export function IsochroneMap({
         zIndexOffset: 1000,
       })
         .addTo(map)
-        .bindPopup(housingPopupHtml(h, nearestSchools[i], people, limits));
+        .bindPopup(housingPopupHtml(h, nearest[i], people, limits));
       marker.getElement()?.toggleAttribute("data-in-zone", h.inZone);
       return marker;
     });
@@ -252,7 +259,7 @@ export function IsochroneMap({
     } else if (!zoneBoundsRef.current.contains(points[points.length - 1])) {
       fitVisible(map, L.latLngBounds(points.slice(-1)).extend(zoneBoundsRef.current));
     }
-    // nearestSchools, people and limits intentionally omitted: they're only read
+    // nearest, people and limits intentionally omitted: they're only read
     // here for initial popup content, and changes to them alone are patched by
     // the effect below without rebuilding the whole map (see finding: full rebuild on POI-filter toggle).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -261,9 +268,9 @@ export function IsochroneMap({
   useEffect(() => {
     housingMarkers.forEach((h, i) => {
       const marker = housingLayersRef.current[i];
-      if (marker) marker.setPopupContent(housingPopupHtml(h, nearestSchools[i], people, limits));
+      if (marker) marker.setPopupContent(housingPopupHtml(h, nearest[i], people, limits));
     });
-  }, [nearestSchools, housingMarkers, people, limits]);
+  }, [nearest, housingMarkers, people, limits]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -282,16 +289,14 @@ export function IsochroneMap({
       map.removeLayer(poiClusterRef.current);
       poiClusterRef.current = null;
     }
-    const filtered = filterBySport(pois, selectedSports);
+    const filtered = distinctPlaces(filterBySport(pois, selectedSports));
     if (filtered.length === 0) return;
 
     const cluster = L.markerClusterGroup();
     filtered.forEach((poi) => {
-      const groupLabel = poi.group === "sport" ? sportLabel(poi) : POI_GROUP_LABELS[poi.group];
+      const type = poi.name ? `<br>${escapeHtml(sportLabel(poi))}` : "";
       L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) })
-        .bindPopup(
-          `<strong>${escapeHtml(poiLabel(poi))}</strong><br>${escapeHtml(groupLabel)}`
-        )
+        .bindPopup(`<strong>${escapeHtml(poiLabel(poi))}</strong>${type}`)
         .addTo(cluster);
     });
     cluster.addTo(map);

@@ -30,11 +30,20 @@ export type HousingResult = {
 };
 
 export type PoiGroup =
-  | "education"
-  | "sport"
-  | "commerce"
-  | "health"
+  | "school"
+  | "childcare"
+  | "playground"
   | "parks"
+  | "market"
+  | "grocery"
+  | "supermarket"
+  | "bakery"
+  | "food_shop"
+  | "padel"
+  | "gym"
+  | "pool"
+  | "sport"
+  | "health"
   | "catering"
   | "public_transport"
   | "culture";

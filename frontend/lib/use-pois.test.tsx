@@ -42,10 +42,25 @@ describe("usePois", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("keeps only the places inside the zone", async () => {
-    fetchMock.mockResolvedValue({ pois: [poi("parks"), poi("parks", 9)], partial: false });
+  it("tells the places inside the zone from those around it", async () => {
+    fetchMock.mockResolvedValue({ pois: [poi("parks"), poi("parks", 3.01)], partial: false });
     const hook = renderPois(paris, ["parks"]);
     await waitFor(() => expect(names(hook)).toEqual(["parks"]));
+    expect(hook.result.current.around.map((p) => p.lon)).toEqual([2.5, 3.01]);
+    const [[west, south, east, north]] = fetchMock.mock.calls[0];
+    expect([west < 2, south < 48, east > 3, north > 49]).toEqual([true, true, true, true]);
+  });
+
+  it("says which groups are complete", async () => {
+    fetchMock.mockResolvedValueOnce({ pois: [], partial: false });
+    const hook = renderPois(paris, ["parks"]);
+    expect(hook.result.current.complete).toEqual([]);
+    // Even when nothing was found.
+    await waitFor(() => expect(hook.result.current.complete).toEqual(["parks"]));
+    fetchMock.mockResolvedValueOnce({ pois: [poi("health")], partial: true });
+    hook.rerender({ zone: paris, groups: ["parks", "health"] });
+    await waitFor(() => expect(hook.result.current.error).toMatch(/incomplète/));
+    expect(hook.result.current.complete).toEqual(["parks"]);
   });
 
   it("asks once per group and zone, and only shows the groups in use", async () => {

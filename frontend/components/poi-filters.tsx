@@ -1,13 +1,16 @@
 "use client";
 
 import type { Poi, PoiGroup } from "@/lib/api";
-import { POI_GROUPS_ORDER, POI_GROUP_ICONS, POI_GROUP_LABELS, sportsInZone } from "@/lib/pois";
+import {
+  POI_GROUP_ICONS,
+  POI_GROUP_LABELS,
+  POI_THEMES,
+  sportsInZone,
+  visibleGroups,
+} from "@/lib/pois";
 import { cn } from "@/lib/utils";
-import { Ellipsis } from "lucide-react";
-import { useState, type ReactNode } from "react";
-
-// How many groups are offered before "Plus".
-const SHORT_LIST = 4;
+import { SlidersHorizontal, X } from "lucide-react";
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 type PoiFiltersProps = {
   selected: PoiGroup[];
@@ -18,21 +21,18 @@ type PoiFiltersProps = {
   onSportsChange: (sports: string[]) => void;
 };
 
-function Chip({
-  pressed,
-  onClick,
-  children,
-}: {
+type ChipProps = {
   // Left out for a chip that is not a filter.
   pressed?: boolean;
-  onClick: () => void;
   children: ReactNode;
-}) {
+} & Omit<ComponentProps<"button">, "type" | "className">;
+
+function Chip({ pressed, children, ...props }: ChipProps) {
   return (
     <button
       type="button"
       aria-pressed={pressed}
-      onClick={onClick}
+      {...props}
       className={cn(
         "pointer-events-auto flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
         pressed
@@ -58,37 +58,84 @@ export function PoiFilters({
   selectedSports,
   onSportsChange,
 }: PoiFiltersProps) {
-  const [showAll, setShowAll] = useState(false);
+  const listId = useId();
+  const [isListOpen, setIsListOpen] = useState(false);
+  const openerRef = useRef<HTMLButtonElement>(null);
   const toggled = <T,>(list: T[], item: T) =>
     list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
   const sportChips = selected.includes("sport") ? sportsInZone(pois) : [];
-  const groups = POI_GROUPS_ORDER.filter(
-    (group, i) => showAll || i < SHORT_LIST || selected.includes(group)
-  );
+
+  function closeList() {
+    setIsListOpen(false);
+    openerRef.current?.focus();
+  }
+
+  const groupChip = (group: PoiGroup) => {
+    const Icon = POI_GROUP_ICONS[group];
+    return (
+      <Chip
+        key={group}
+        pressed={selected.includes(group)}
+        onClick={() => onChange(toggled(selected, group))}
+      >
+        <Icon aria-hidden className="size-4" />
+        {POI_GROUP_LABELS[group]}
+      </Chip>
+    );
+  };
 
   return (
-    <div role="group" aria-label="Lieux à afficher sur la carte" className="flex flex-col gap-2">
+    <div
+      role="group"
+      aria-label="Lieux à afficher sur la carte"
+      onKeyDown={(e) => {
+        if (isListOpen && e.key === "Escape") closeList();
+      }}
+      className="relative flex flex-col gap-2"
+    >
       <div className={ROW}>
-        {groups.map((group) => {
-          const Icon = POI_GROUP_ICONS[group];
-          return (
-            <Chip
-              key={group}
-              pressed={selected.includes(group)}
-              onClick={() => onChange(toggled(selected, group))}
-            >
-              <Icon aria-hidden className="size-4" />
-              {POI_GROUP_LABELS[group]}
-            </Chip>
-          );
-        })}
-        {!showAll && groups.length < POI_GROUPS_ORDER.length && (
-          <Chip onClick={() => setShowAll(true)}>
-            <Ellipsis aria-hidden className="size-4" />
-            Plus<span className="sr-only"> de types de lieux</span>
-          </Chip>
-        )}
+        {/* First, or it would be out of sight on a phone. */}
+        <Chip
+          ref={openerRef}
+          aria-expanded={isListOpen}
+          aria-controls={listId}
+          onClick={() => setIsListOpen(!isListOpen)}
+        >
+          <SlidersHorizontal aria-hidden className="size-4" />
+          Lieux<span className="sr-only"> : choisir les types</span>
+        </Chip>
+        {visibleGroups(selected).map(groupChip)}
       </div>
+      {isListOpen && (
+        // Over the rest, so that the map does not move.
+        <div
+          id={listId}
+          className="pointer-events-auto absolute inset-x-3 top-13 z-10 flex max-h-[55dvh] flex-col gap-4 overflow-y-auto rounded-xl bg-card p-4 shadow-floating md:right-auto md:left-0 md:max-h-[70dvh] md:w-[440px]"
+        >
+          <div className="flex items-start gap-2">
+            <p className="flex-1 text-sm text-muted-foreground">
+              Vos choix s&apos;affichent sur la carte, et chaque logement testé donne la distance
+              au plus proche.
+            </p>
+            <button
+              type="button"
+              onClick={closeList}
+              aria-label="Fermer la liste des lieux"
+              className="-mt-2 -mr-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
+            >
+              <X aria-hidden className="size-5" />
+            </button>
+          </div>
+          {POI_THEMES.map(({ label, groups }) => (
+            <div key={label} role="group" aria-label={label}>
+              <p aria-hidden className="mb-2 text-sm font-semibold">
+                {label}
+              </p>
+              <div className="flex flex-wrap gap-2">{groups.map(groupChip)}</div>
+            </div>
+          ))}
+        </div>
+      )}
       {sportChips.length > 0 && (
         <div role="group" aria-label="Sports" className={ROW}>
           {sportChips.map((label) => (

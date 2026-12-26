@@ -1,55 +1,41 @@
 import { countCalculation, readPlaces, writePlaces } from "./database.ts";
-import { dedupe, type Place, type PoiGroup } from "./dedupe.ts";
+import { dedupe, type Place } from "./dedupe.ts";
 import * as geoapify from "./geoapify.ts";
+import { GROUPS, groupsOfCategories, type PoiGroup } from "./groups.ts";
+import { HttpError } from "./http.ts";
 import * as overpass from "./overpass.ts";
 import { type Bbox, bboxOf, type Tile, tileOf, tilesIn } from "./tiles.ts";
 
-// Geoapify's categories. The order matters: a place in two groups goes to the first one.
-export const POI_GROUPS: Record<PoiGroup, string[]> = {
-  education: ["education.school", "childcare.kindergarten", "education.music_school"],
-  sport: [
-    "sport.fitness",
-    "sport.pitch",
-    "sport.sports_centre",
-    "sport.horse_riding",
-    "activity.sport_club",
-  ],
-  commerce: [
-    "commercial.supermarket",
-    "commercial.convenience",
-    "commercial.food_and_drink",
-    "commercial.marketplace",
-  ],
-  health: ["healthcare.hospital", "healthcare.clinic_or_praxis", "healthcare.pharmacy"],
-  parks: ["leisure.park", "leisure.playground"],
-  catering: ["catering.restaurant", "catering.cafe", "catering.bar"],
-  public_transport: ["public_transport"],
-  culture: [
-    "entertainment.culture",
-    "entertainment.museum",
-    "entertainment.cinema",
-    "tourism.sights",
-  ],
-};
-
 // deno-lint-ignore no-explicit-any
-function placeOf({ geometry, properties }: any): Place[] {
-  const categories: string[] = properties.categories ?? [];
-  const groups = Object.keys(POI_GROUPS) as PoiGroup[];
-  const group = groups.find((g) => POI_GROUPS[g].some((c) => categories.includes(c)));
-  if (!group) return [];
+function placesOf({ geometry, properties }: any, groups: PoiGroup[]): Place[] {
   const [lon, lat] = geometry.coordinates;
   const raw = properties.datasource?.raw ?? {};
-  return [{
+  const name = properties.name ?? null;
+  const tags = { ...raw, name: name ?? undefined };
+  return groupsOfCategories(properties.categories ?? [], tags, groups).map((group) => ({
     lat,
     lon,
-    name: properties.name ?? null,
+    name,
     group,
     source: "geoapify",
     osm_id: raw.osm_id ?? null,
     osm_type: raw.osm_type ?? null,
     sport: raw.sport ?? null,
-  }];
+  }));
+}
+
+// A complement to OpenStreetMap, limited to 500 results: its failure only matters when
+// OpenStreetMap does not answer either.
+async function searchGeoapify(groups: PoiGroup[], bbox: Bbox): Promise<Place[] | HttpError> {
+  const categories = [...new Set(groups.flatMap((group) => GROUPS[group].categories))];
+  if (!categories.length) return [];
+  try {
+    const features = await geoapify.fetchPlaces(categories, bbox);
+    return features.flatMap((feature) => placesOf(feature, groups));
+  } catch (error) {
+    if (error instanceof HttpError) return error;
+    throw error;
+  }
 }
 
 const keyOf = ([x, y]: Tile, group: PoiGroup) => `${x},${y},${group}`;
@@ -83,14 +69,20 @@ export async function searchPlaces(
     // categories.
     const missingBbox = bboxOf(missing.map(({ tile }) => tile));
     const missingGroups = [...new Set(missing.map(({ group }) => group))];
-    const [features, openStreetMap] = await Promise.all([
-      geoapify.fetchPlaces(missingGroups.flatMap((group) => POI_GROUPS[group]), missingBbox),
+    const [fromGeoapify, openStreetMap] = await Promise.all([
+      searchGeoapify(missingGroups, missingBbox),
       overpass.fetchPlaces(missingBbox, missingGroups),
     ]);
     partial = openStreetMap === null;
+    if (partial && fromGeoapify instanceof HttpError) throw fromGeoapify;
+    // OpenStreetMap first: a place in several groups must be at the same point in each.
+    const places = [
+      ...(openStreetMap ?? []),
+      ...(fromGeoapify instanceof HttpError ? [] : fromGeoapify),
+    ];
     // That area can cover tiles that are already known: their places are left out.
     const byKey = new Map(missing.map((entry) => [keyOf(entry.tile, entry.group), entry.pois]));
-    for (const place of dedupe([...features.flatMap(placeOf), ...(openStreetMap ?? [])])) {
+    for (const place of dedupe(places)) {
       byKey.get(keyOf(tileOf(place.lat, place.lon), place.group))?.push(place);
     }
     // An outage must not pass for an empty neighbourhood during 30 days.

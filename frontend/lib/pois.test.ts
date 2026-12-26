@@ -1,7 +1,23 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 import type { Poi } from "./api";
-import { filterBySport, shownPoiGroups, nearestPoi, poiBbox, poiLabel, poisInZone, sportLabel, sportLabels, sportsInZone } from "./pois";
+import {
+  distanceLabel,
+  distinctPlaces,
+  filterBySport,
+  knownGroups,
+  nearestLabel,
+  nearestPlaces,
+  poiLabel,
+  poisInZone,
+  searchArea,
+  shownPoiGroups,
+  sportLabel,
+  sportLabels,
+  sportsInZone,
+  visibleGroups,
+  type Area,
+} from "./pois";
 
 const square = (cx: number, cy: number, half: number) =>
   turf.polygon([
@@ -14,9 +30,30 @@ const square = (cx: number, cy: number, half: number) =>
     ],
   ]);
 
-describe("poiBbox", () => {
-  it("returns [minLon, minLat, maxLon, maxLat] for the zone", () => {
-    expect(poiBbox(square(0, 0, 2))).toEqual([-2, -2, 2, 2]);
+describe("searchArea", () => {
+  it("covers the zone and 2 km around it", () => {
+    const [minLon, minLat, maxLon, maxLat] = searchArea(square(2.35, 48.85, 0.05));
+    const meters = (a: number[], b: number[]) => turf.distance(a, b, { units: "meters" });
+    expect(meters([2.3, 48.8], [2.3, minLat])).toBeCloseTo(2000, -1);
+    expect(meters([2.4, 48.9], [2.4, maxLat])).toBeCloseTo(2000, -1);
+    // Meridians get closer to the north: at least 2 km everywhere.
+    expect(meters([2.3, 48.9], [minLon, 48.9])).toBeCloseTo(2000, -1);
+    expect(meters([2.4, 48.8], [maxLon, 48.8])).toBeGreaterThan(1999);
+  });
+});
+
+describe("visibleGroups", () => {
+  const main = ["school", "parks", "market", "grocery", "padel", "sport"];
+
+  it("offers the main types, then the others that are in use", () => {
+    expect(visibleGroups([])).toEqual(main);
+    expect(visibleGroups(["culture", "parks", "bakery"])).toEqual([...main, "bakery", "culture"]);
+  });
+});
+
+describe("knownGroups", () => {
+  it("leaves out types that no longer exist", () => {
+    expect(knownGroups(["education", "parks", "commerce", "health"])).toEqual(["parks", "health"]);
   });
 });
 
@@ -45,7 +82,13 @@ describe("shownPoiGroups", () => {
 
   it("without a filter, shows shops and parks once close to a neighbourhood", () => {
     expect(shownPoiGroups([], false)).toEqual([]);
-    expect(shownPoiGroups([], true)).toEqual(["commerce", "parks"]);
+    expect(shownPoiGroups([], true)).toEqual([
+      "market",
+      "grocery",
+      "supermarket",
+      "bakery",
+      "parks",
+    ]);
   });
 
   it("returns the same array for the same answer, so nothing is fetched again", () => {
@@ -57,14 +100,13 @@ describe("shownPoiGroups", () => {
 describe("poiLabel", () => {
   it("returns the POI name when present", () => {
     expect(
-      poiLabel({ lat: 0, lon: 0, name: "École Jules Ferry", group: "education" })
+      poiLabel({ lat: 0, lon: 0, name: "École Jules Ferry", group: "school" })
     ).toBe("École Jules Ferry");
   });
 
-  it("falls back to the group's default label when name is absent", () => {
-    expect(poiLabel({ lat: 0, lon: 0, name: null, group: "sport" })).toBe(
-      "Lieu de sport"
-    );
+  it("falls back to the type of place, or to its sports", () => {
+    expect(poiLabel({ lat: 0, lon: 0, name: null, group: "food_shop" })).toBe("Commerce de bouche");
+    expect(poiLabel({ lat: 0, lon: 0, name: null, group: "sport", sport: "tennis" })).toBe("Tennis");
   });
 });
 
@@ -129,8 +171,8 @@ describe("sportLabel", () => {
     expect(sportLabel(poi({ sport: null }))).toBe("Autres sports");
   });
 
-  it("uses the group's default label for POIs outside the Sport group", () => {
-    expect(sportLabel({ lat: 0, lon: 0, name: null, group: "education" })).toBe(
+  it("uses the type of place for POIs outside the Sport group", () => {
+    expect(sportLabel({ lat: 0, lon: 0, name: null, group: "school" })).toBe(
       "École"
     );
   });
@@ -162,7 +204,7 @@ describe("sportsInZone", () => {
   it("ignores POIs outside the Sport group", () => {
     const pois: Poi[] = [
       poi({ sport: "tennis" }),
-      { lat: 0, lon: 0, name: null, group: "education" },
+      { lat: 0, lon: 0, name: null, group: "school" },
     ];
     expect(sportsInZone(pois)).toEqual(["Tennis"]);
   });
@@ -181,27 +223,27 @@ describe("filterBySport", () => {
     group: "sport",
     ...over,
   });
-  const educationPoi: Poi = { lat: 0, lon: 0, name: null, group: "education" };
+  const school: Poi = { lat: 0, lon: 0, name: null, group: "school" };
 
   it("returns all POIs unchanged when no sport is selected", () => {
-    const pois = [sportPoi({ sport: "tennis" }), educationPoi];
+    const pois = [sportPoi({ sport: "tennis" }), school];
     expect(filterBySport(pois, [])).toEqual(pois);
   });
 
   it("keeps only sport POIs matching a selected label, leaving other groups untouched", () => {
     const tennis = sportPoi({ sport: "tennis" });
     const soccer = sportPoi({ sport: "soccer" });
-    expect(filterBySport([tennis, soccer, educationPoi], ["Tennis"])).toEqual([
+    expect(filterBySport([tennis, soccer, school], ["Tennis"])).toEqual([
       tennis,
-      educationPoi,
+      school,
     ]);
   });
 
   it("keeps a compound-tagged POI when any one of its sports is selected", () => {
     const compound = sportPoi({ sport: "soccer;basketball" });
-    expect(filterBySport([compound, educationPoi], ["Basket"])).toEqual([
+    expect(filterBySport([compound, school], ["Basket"])).toEqual([
       compound,
-      educationPoi,
+      school,
     ]);
   });
 
@@ -211,33 +253,54 @@ describe("filterBySport", () => {
   });
 });
 
-describe("nearestPoi", () => {
-  const poi = (over: Partial<Poi>): Poi => ({
-    lat: 0,
-    lon: 0,
-    name: "Test",
-    group: "education",
-    ...over,
+describe("distinctPlaces", () => {
+  const poi = (over: Partial<Poi>): Poi => ({ lat: 1, lon: 2, name: "Centre", group: "sport", ...over });
+
+  it("draws a place once, as the most precise of its types", () => {
+    const pool = poi({ group: "pool" });
+    const elsewhere = poi({ lat: 3 });
+    expect(distinctPlaces([poi({}), pool, elsewhere])).toEqual([pool, elsewhere]);
+    expect(distinctPlaces([pool, poi({})])).toEqual([pool]);
+  });
+});
+
+describe("nearestPlaces", () => {
+  const poi = (over: Partial<Poi>): Poi => ({ lat: 48.85, lon: 2.35, name: null, group: "school", ...over });
+  const home: [number, number] = [2.35, 48.85];
+  const area: Area = [2.25, 48.8, 2.45, 48.9];
+
+  it("finds the nearest place of each type, in the order asked", () => {
+    const near = poi({ lon: 2.352, name: "Près" });
+    const park = poi({ lat: 48.86, group: "parks" });
+    const found = nearestPlaces(home, [poi({ lon: 2.36 }), near, park], ["parks", "school"], area);
+    expect(found.map(({ group, poi }) => [group, poi])).toEqual([["parks", park], ["school", near]]);
+    const exact = turf.distance(home, [2.352, 48.85], { units: "meters" });
+    expect(found[1].meters).toBeCloseTo(exact, 0);
   });
 
-  it("returns null when there is no POI of the given group", () => {
-    expect(nearestPoi([0, 0], [poi({ group: "sport" })], "education")).toBeNull();
+  it("does not claim a place is the nearest when another one could be outside the area", () => {
+    const nearEdge: [number, number] = [2.28, 48.85];
+    // The edge is at 2.2 km, this one at 3.7 km.
+    const far = poi({ lon: 2.33, group: "padel" });
+    expect(nearestPlaces(nearEdge, [far], ["padel"], area)).toEqual([
+      { group: "padel", poi: null, meters: 2000 },
+    ]);
+    // Too close to the edge to say anything useful, or outside.
+    expect(nearestPlaces([2.255, 48.85], [far], ["padel"], area)).toEqual([]);
+    expect(nearestPlaces([2.5, 48.85], [far], ["padel"], area)).toEqual([]);
+  });
+});
+
+describe("distances", () => {
+  it("rounds to what a map as the crow flies can tell", () => {
+    expect([3, 204, 994, 996, 1840, 12_300].map(distanceLabel)).toEqual([
+      "10 m", "200 m", "990 m", "1 km", "1,8 km", "12 km",
+    ]);
   });
 
-  it("returns the nearest POI of the given group with its distance in meters", () => {
-    // Point away from [0,0] with candidates offset on different axes (lon-only vs
-    // lat-only) so a future [lon,lat]/[lat,lon] swap would change the result.
-    const near = poi({ name: "École Proche", lat: 48.85, lon: 2.305 });
-    const far = poi({ name: "École Loin", lat: 48.86, lon: 2.3 });
-    const result = nearestPoi([2.3, 48.85], [far, near], "education");
-    expect(result?.poi).toEqual(near);
-    expect(result?.distanceMeters).toBeGreaterThan(0);
-    expect(result?.distanceMeters).toBeLessThan(500);
-  });
-
-  it("ignores POIs from other groups", () => {
-    const school = poi({ group: "education", lat: 0.01, lon: 0 });
-    const gym = poi({ group: "sport", lat: 0.0001, lon: 0 });
-    expect(nearestPoi([0, 0], [school, gym], "education")?.poi).toEqual(school);
+  it("says when there is none", () => {
+    const poi: Poi = { lat: 0, lon: 0, name: null, group: "market" };
+    expect(nearestLabel({ group: "market", poi, meters: 450 })).toBe("Marché à 450 m");
+    expect(nearestLabel({ group: "padel", poi: null, meters: 5000 })).toBe("Padel à plus de 5 km");
   });
 });

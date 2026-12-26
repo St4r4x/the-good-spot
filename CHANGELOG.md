@@ -5,6 +5,28 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-26
+
+### Added
+- Types de lieux précis : école, crèche, aire de jeux, parc, marché, épicerie, supermarché,
+  boulangerie, commerce de bouche, padel, salle de sport et piscine ont chacun leur filtre.
+  Le bouton « Lieux » les liste par thème.
+- Chaque logement testé indique le lieu le plus proche de chaque type choisi, à vol
+  d'oiseau : dans la liste, dans sa fiche (avec le nom) et sur la carte. Quand il n'y en a
+  pas, il le dit : « Padel à plus de 5 km ».
+
+### Changed
+- « Éducation » et « Commerces » disparaissent au profit des types précis. « Sport » garde
+  tous les terrains et centres sportifs, sauf les salles de sport.
+- Les lieux privés (terrain de tennis ou piscine d'une résidence) ne sont plus affichés.
+- Les lieux s'affichent même quand Geoapify ne répond pas, si OpenStreetMap répond.
+
+### Fixed
+- L'école la plus proche n'était cherchée que dans la zone commune : celle d'en face, juste
+  de l'autre côté de la limite, était ignorée. Les lieux sont maintenant cherchés jusqu'à
+  2 km autour de la zone.
+- Un arrêt de transport apparaissait deux fois : le quai et l'endroit où s'arrête le bus.
+
 ## [2.0.0] - 2026-12-26
 
 ### Added

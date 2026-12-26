@@ -2,6 +2,7 @@
 
 import { HousingDetails } from "@/components/housing-details";
 import { ItineraryLines, ItinerarySteps } from "@/components/itineraries";
+import { NearestPlaces } from "@/components/nearest-places";
 import { TripSummary } from "@/components/trip-diagram";
 import {
   gapMinutes,
@@ -13,16 +14,15 @@ import {
 } from "@/lib/housing";
 import type { HousingDetails as Details } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
-import type { NearestPoi } from "@/lib/pois";
-import { poiLabel } from "@/lib/pois";
+import type { NearestPlace } from "@/lib/pois";
 import { tripTimes, tripVerdict } from "@/lib/trip";
 import { cn } from "@/lib/utils";
-import { ChevronDown, GraduationCap, RefreshCw, X } from "lucide-react";
+import { ChevronDown, RefreshCw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 type HousingListProps = {
   items: HousingMarker[];
-  nearestSchools: (NearestPoi | null)[];
+  nearest: NearestPlace[][];
   people: [Person, Person];
   limits: [number, number];
   // Folded, only the number of housings is shown (mobile).
@@ -63,7 +63,7 @@ function Recompute({ text, label, onClick, disabled }: RecomputeProps) {
 
 export function HousingList({
   items,
-  nearestSchools,
+  nearest,
   people,
   limits,
   open,
@@ -97,7 +97,7 @@ export function HousingList({
   }, [lastSaved]);
 
   if (items.length === 0) return null;
-  // The callbacks and nearestSchools use the index in `items`.
+  // The callbacks and `nearest` use the index in `items`.
   const order = housingOrder(items, sort);
   const count = `${items.length} logement${items.length > 1 ? "s" : ""}`;
 
@@ -252,13 +252,7 @@ export function HousingList({
                     </p>
                   </>
                 )}
-                {nearestSchools[i] && (
-                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <GraduationCap aria-hidden className="size-3.5 shrink-0" />
-                    École la plus proche : {poiLabel(nearestSchools[i]!.poi)}, à{" "}
-                    {nearestSchools[i]!.distanceMeters} m
-                  </p>
-                )}
+                <NearestPlaces places={nearest[i]} detailed={isOpen} />
                 {h.id && (
                   <HousingDetails
                     id={`${id}-${h.id}`}
