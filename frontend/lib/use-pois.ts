@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type Poi, type PoiGroup } from "./api";
 import type { PolygonFeature } from "./geo";
 import { searchPlaces } from "./places";
-import { poisInZone } from "./pois";
+import { poisInZone, type Outline } from "./pois";
 
 const PARTIAL_MESSAGE =
   "La liste des lieux est incomplète : seule l'Île-de-France est entièrement couverte.";
@@ -11,19 +11,20 @@ type Loaded = {
   zone: PolygonFeature | null;
   pois: Poi[];
   around: Poi[];
+  within: Partial<Record<PoiGroup, Outline>>;
   // What went wrong with each group that was answered, if anything.
   issues: Partial<Record<PoiGroup, string | undefined>>;
 };
 
-const NOTHING: Loaded = { zone: null, pois: [], around: [], issues: {} };
+const NOTHING: Loaded = { zone: null, pois: [], around: [], within: {}, issues: {} };
 
 type Places = {
   // In the zone.
   pois: Poi[];
-  // The same, and those near the zone.
+  // The same, and those further.
   around: Poi[];
-  // Groups whose places are all there.
-  complete: PoiGroup[];
+  // Where the places of each group are all known. Nothing when some are missing anywhere.
+  within: Partial<Record<PoiGroup, Outline>>;
   error: string | null;
 };
 
@@ -47,7 +48,7 @@ export function usePois(
     if (missing.length === 0) return;
     missing.forEach((g) => current.groups.add(g));
 
-    function settle(around: Poi[], issue?: string) {
+    function settle(around: Poi[], outline: Outline | null, issue?: string) {
       if (asked.current !== current) return;
       const pois = poisInZone(around, zone!);
       setLoaded((prev) => {
@@ -57,25 +58,30 @@ export function usePois(
           zone,
           pois: [...others(known.pois), ...pois],
           around: [...others(known.around), ...around],
+          within: outline
+            ? { ...known.within, ...Object.fromEntries(missing.map((g) => [g, outline])) }
+            : known.within,
           issues: { ...known.issues, ...Object.fromEntries(missing.map((g) => [g, issue])) },
         };
       });
     }
 
     searchPlaces(zone, missing)
-      .then(({ pois, partial }) => settle(pois, partial ? PARTIAL_MESSAGE : undefined))
+      .then(({ pois, within, partial }) =>
+        settle(pois, within, partial ? PARTIAL_MESSAGE : undefined)
+      )
       .catch((err) => {
         missing.forEach((g) => current.groups.delete(g));
-        settle([], err instanceof ApiError ? err.message : "Une erreur est survenue.");
+        settle([], null, err instanceof ApiError ? err.message : "Une erreur est survenue.");
       });
   }, [zone, groups]);
 
   return useMemo(() => {
-    const { pois, around, issues } = loaded.zone === zone ? loaded : NOTHING;
+    const { pois, around, within, issues } = loaded.zone === zone ? loaded : NOTHING;
     return {
       pois: pois.filter((p) => groups.includes(p.group)),
       around: around.filter((p) => groups.includes(p.group)),
-      complete: groups.filter((g) => g in issues && !issues[g]),
+      within,
       error: groups.map((g) => issues[g]).find(Boolean) ?? null,
     };
   }, [loaded, zone, groups]);

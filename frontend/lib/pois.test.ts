@@ -16,7 +16,7 @@ import {
   sportLabels,
   sportsInZone,
   visibleGroups,
-  type Area,
+  type Outline,
 } from "./pois";
 
 const square = (cx: number, cy: number, half: number) =>
@@ -71,6 +71,12 @@ describe("poisInZone", () => {
     const inside = poi({ lat: 0, lon: 0 });
     const outside = poi({ lat: 10, lon: 10 });
     expect(poisInZone([inside, outside], zone)).toEqual([inside]);
+  });
+
+  it("looks at each island of the zone", () => {
+    const islands = turf.multiPolygon([square(0, 0, 1), square(5, 5, 1)].map((s) => s.geometry.coordinates));
+    const [first, second, between] = [poi({}), poi({ lat: 5, lon: 5 }), poi({ lat: 3, lon: 3 })];
+    expect(poisInZone([first, between, second], islands)).toEqual([first, second]);
   });
 });
 
@@ -267,27 +273,31 @@ describe("distinctPlaces", () => {
 describe("nearestPlaces", () => {
   const poi = (over: Partial<Poi>): Poi => ({ lat: 48.85, lon: 2.35, name: null, group: "school", ...over });
   const home: [number, number] = [2.35, 48.85];
-  const area: Area = [2.25, 48.8, 2.45, 48.9];
+  const outline: Outline = [[2.25, 48.8], [2.45, 48.8], [2.45, 48.9], [2.25, 48.9], [2.25, 48.8]];
+  const within = { school: outline, parks: outline, padel: outline };
 
   it("finds the nearest place of each type, in the order asked", () => {
     const near = poi({ lon: 2.352, name: "Près" });
     const park = poi({ lat: 48.86, group: "parks" });
-    const found = nearestPlaces(home, [poi({ lon: 2.36 }), near, park], ["parks", "school"], area);
+    const pois = [poi({ lon: 2.36 }), near, park, poi({ group: "market" })];
+    const found = nearestPlaces(home, pois, ["parks", "school"], within);
     expect(found.map(({ group, poi }) => [group, poi])).toEqual([["parks", park], ["school", near]]);
     const exact = turf.distance(home, [2.352, 48.85], { units: "meters" });
     expect(found[1].meters).toBeCloseTo(exact, 0);
   });
 
-  it("does not claim a place is the nearest when another one could be outside the area", () => {
+  it("does not claim a place is the nearest when another one could be outside the outline", () => {
     const nearEdge: [number, number] = [2.28, 48.85];
     // The edge is at 2.2 km, this one at 3.7 km.
     const far = poi({ lon: 2.33, group: "padel" });
-    expect(nearestPlaces(nearEdge, [far], ["padel"], area)).toEqual([
+    expect(nearestPlaces(nearEdge, [far], ["padel"], within)).toEqual([
       { group: "padel", poi: null, meters: 2000 },
     ]);
     // Too close to the edge to say anything useful, or outside.
-    expect(nearestPlaces([2.255, 48.85], [far], ["padel"], area)).toEqual([]);
-    expect(nearestPlaces([2.5, 48.85], [far], ["padel"], area)).toEqual([]);
+    expect(nearestPlaces([2.255, 48.85], [far], ["padel"], within)).toEqual([]);
+    expect(nearestPlaces([2.5, 48.85], [far], ["padel"], within)).toEqual([]);
+    // Some places are missing anywhere.
+    expect(nearestPlaces(home, [far], ["padel"], { parks: outline })).toEqual([]);
   });
 });
 

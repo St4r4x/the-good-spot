@@ -148,6 +148,8 @@ export function filterBySport(pois: Poi[], selectedSports: string[]): Poi[] {
 // As [minLon, minLat, maxLon, maxLat].
 export type Area = [number, number, number, number];
 type Position = [lon: number, lat: number];
+// A closed ring.
+export type Outline = Position[];
 
 const METERS_PER_DEGREE = 111_195;
 // The nearest school of a housing can be just outside the shared zone.
@@ -171,7 +173,15 @@ export function searchArea(zone: PolygonFeature): Area {
 }
 
 export function poisInZone(pois: Poi[], zone: PolygonFeature): Poi[] {
-  return pois.filter((p) => isPointInPolygon([p.lon, p.lat], zone));
+  // A large zone is made of hundreds of islands: only looks at those around each place.
+  const islands = turf.flatten(zone).features.map((island) => ({ island, box: turf.bbox(island) }));
+  return pois.filter(({ lon, lat }) =>
+    islands.some(
+      ({ island, box: [minLon, minLat, maxLon, maxLat] }) =>
+        minLon <= lon && lon <= maxLon && minLat <= lat && lat <= maxLat &&
+        isPointInPolygon([lon, lat], island)
+    )
+  );
 }
 
 export function poiLabel(poi: Poi): string {
@@ -190,36 +200,46 @@ export function distinctPlaces(pois: Poi[]): Poi[] {
   return [...places.values()];
 }
 
+// Negative outside.
+function metersToOutline(point: Position, outline: Outline): number {
+  const meters = turf.pointToLineDistance(point, turf.lineString(outline), {
+    units: "meters",
+    method: "planar",
+  });
+  return isPointInPolygon(point, turf.polygon([outline])) ? meters : -1;
+}
+
 // Without a place, there is none within this distance.
 export type NearestPlace = { group: PoiGroup; poi: Poi | null; meters: number };
 
-// As the crow flies. Says nothing about a group when a nearer place could be outside
-// the searched area.
+// As the crow flies. Says nothing about a group when a nearer place could be outside the
+// outline `within` which its places are known.
 export function nearestPlaces(
   point: Position,
   pois: Poi[],
   groups: PoiGroup[],
-  [minLon, minLat, maxLon, maxLat]: Area
+  within: Partial<Record<PoiGroup, Outline>>
 ): NearestPlace[] {
-  const [lon, lat] = point;
-  if (lon < minLon || lon > maxLon || lat < minLat || lat > maxLat) return [];
-  const searched = Math.min(
-    ...([[minLon, lat], [maxLon, lat], [lon, minLat], [lon, maxLat]] as Position[]).map((edge) =>
-      metersBetween(point, edge)
-    )
-  );
+  // Most groups have the same outline.
+  const reaches = new Map<Outline, number>();
   const nearest = new Map<PoiGroup, NearestPlace>();
-  for (const poi of pois) {
-    const meters = metersBetween(point, [poi.lon, poi.lat]);
-    if (meters <= Math.min(searched, nearest.get(poi.group)?.meters ?? Infinity)) {
-      nearest.set(poi.group, { group: poi.group, poi, meters });
-    }
+  for (const group of groups) {
+    const outline = within[group];
+    if (!outline) continue;
+    const meters = reaches.get(outline) ?? metersToOutline(point, outline);
+    reaches.set(outline, meters);
+    nearest.set(group, { group, poi: null, meters });
   }
-  const searchedKilometers = Math.floor(searched / 1000);
-  return groups.flatMap((group) => {
-    const found = nearest.get(group);
-    if (found) return [found];
-    return searchedKilometers ? [{ group, poi: null, meters: searchedKilometers * 1000 }] : [];
+  for (const poi of pois) {
+    const best = nearest.get(poi.group);
+    if (!best) continue;
+    const meters = metersBetween(point, [poi.lon, poi.lat]);
+    if (meters <= best.meters) nearest.set(poi.group, { group: poi.group, poi, meters });
+  }
+  return [...nearest.values()].flatMap((place) => {
+    if (place.poi) return [place];
+    const meters = Math.floor(place.meters / 1000) * 1000;
+    return meters > 0 ? [{ ...place, meters }] : [];
   });
 }
 

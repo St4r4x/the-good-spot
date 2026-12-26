@@ -41,17 +41,47 @@ qu'une fois.
 |---|---|
 | entièrement dans la région | les fichiers |
 | entièrement en dehors | `/pois`, donc Geoapify |
-| à cheval | les fichiers, et Geoapify pour ce qui dépasse |
+| à cheval | les fichiers, et un avertissement : ce qui dépasse n'a pas de lieux |
+
+À cheval, interroger aussi Geoapify coûtait une recherche par filtre pour une liste qui
+restait incomplète (500 résultats au plus) : une zone de 60 min autour de Paris dépasse
+toujours un peu.
 
 `/pois` ne demande plus rien à Overpass. Sa réponse est complète (`partial: false`) quand
 Geoapify n'a pas atteint ses 500 résultats et sait reconnaître les types demandés. Sinon, le
 site le dit, n'affiche pas de distance, et ne repose pas la question à chaque clic : la
 réponse serait la même.
 
+### La distance au plus proche
+
+Elle est donnée quand aucun lieu inconnu ne peut être plus près : la distance au contour des
+données (la région, ou le rectangle demandé à Geoapify) est la limite. Un logement au milieu
+de la région a donc toujours une réponse, même loin de la zone commune. Près de la limite de
+la région, le site se tait plutôt que de se tromper.
+
+### Ce qui compte comme…
+
+Les contributeurs décrivent un même lieu de plusieurs façons. En comparant avec les bases de
+l'IGN :
+
+- **padel** : `sport=padel`, mais aussi `sport=paddle_tennis` (un autre sport, qui n'est pas
+  joué ici) et les lieux de sport qui ont « padel » dans leur nom ;
+- **piscine** : un lieu où l'on nage (`sport=swimming`, `leisure=water_park`), un centre
+  sportif nommé « Piscine… », et un bassin seulement s'il est indiqué comme public ;
+- **épicerie** : pas la boutique d'une station-service.
+
+### Beaucoup de lieux
+
+Une zone de 60 min contient plus de 20 000 restaurants, et autant d'arrêts. La zone est faite
+de centaines d'îlots : seuls ceux qui entourent un lieu sont examinés. Les repères sont posés
+par paquets de 1 000, et la page répond entre deux.
+
 ## Limites
 
 - Un nouveau lieu met jusqu'à un mois à apparaître. La liste des filtres donne la date.
 - GitHub suspend les tâches mensuelles d'un dépôt public resté 60 jours sans activité. Les
   lieux restent alors ceux de la dernière publication.
+- Des lieux manquent dans OpenStreetMap : par exemple 7 des 13 terrains de padel et 19 des
+  157 piscines que connaît l'IGN (dont des spas et des hôtels). L'inverse est vrai aussi.
 - Les rares lieux décrits par une relation `type=site`, sans contour, sont perdus.
 - Un seul extrait : ajouter une région, c'est en télécharger un autre et étendre le contour.

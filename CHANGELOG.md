@@ -5,6 +5,30 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-26
+
+### Added
+- Tous les lieux d'Île-de-France sont publiés avec le site, à partir d'un extrait
+  d'OpenStreetMap mis à jour chaque mois. La liste des filtres en donne la date.
+- La distance au lieu le plus proche est donnée partout en Île-de-France, même loin de la zone
+  commune. Tout au bord de la région, elle manque quand un lieu voisin pourrait être plus près.
+
+### Changed
+- Les filtres ne passent plus par le serveur en Île-de-France : ils s'affichent sans attendre
+  et ne comptent plus dans la limite de 200 calculs par jour.
+- Ailleurs, les lieux viennent de Geoapify seul. Le site dit quand la liste est incomplète.
+- Plus de terrains de padel et de piscines sont reconnus. Les boutiques des stations-service
+  ne sont plus des épiceries.
+- **À faire avant de mettre en ligne** : redéployer la fonction `api`.
+
+### Fixed
+- Les lieux manquaient presque tous : le serveur public d'OpenStreetMap refuse les demandes
+  de l'app, et il ne restait que les 500 premiers résultats de Geoapify, sans padel ni
+  piscine.
+
+### Removed
+- Les demandes au serveur public d'OpenStreetMap (Overpass).
+
 ## [2.1.0] - 2026-12-26
 
 ### Added

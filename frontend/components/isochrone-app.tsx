@@ -20,7 +20,6 @@ import {
   filterBySport,
   knownGroups,
   nearestPlaces,
-  searchArea,
   shownPoiGroups,
   sportsInZone,
 } from "@/lib/pois";
@@ -90,7 +89,7 @@ export function IsochroneApp() {
   const {
     pois,
     around,
-    complete,
+    within,
     error: poiError,
   } = usePois(intersection, shownPoiGroups(poiGroups, isCloseUp));
   const [selectedSports, setSelectedSports] = useState<string[]>([]);
@@ -366,12 +365,10 @@ export function IsochroneApp() {
   }
 
   const nearest = useMemo(() => {
-    if (!intersection) return housingMarkers.map(() => []);
-    const area = searchArea(intersection);
     const places = filterBySport(around, selectedSports);
-    const groups = knownGroups(poiGroups.filter((group) => complete.includes(group)));
-    return housingMarkers.map((h) => nearestPlaces([h.lon, h.lat], places, groups, area));
-  }, [housingMarkers, intersection, around, selectedSports, poiGroups, complete]);
+    const groups = knownGroups(poiGroups);
+    return housingMarkers.map((h) => nearestPlaces([h.lon, h.lat], places, groups, within));
+  }, [housingMarkers, around, selectedSports, poiGroups, within]);
 
   const people = useMemo(() => peopleOf(search ?? {}), [search]);
   const settings = useMemo(() => search && travelSettings(search), [search]);

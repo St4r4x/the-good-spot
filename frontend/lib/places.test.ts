@@ -15,9 +15,10 @@ const zone = (west: number, east: number): PolygonFeature => ({
     coordinates: [[[west, 48.8], [east, 48.8], [east, 48.9], [west, 48.9], [west, 48.8]]],
   },
 });
+const REGION = [[2, 48], [3, 48], [3, 49], [2, 49], [2, 48]];
 const FILES: Record<string, unknown> = {
-  index: { date: "2026-12-01", area: [[2, 48], [3, 48], [3, 49], [2, 49], [2, 48]] },
-  school: [[48.85, 2.35, "Jules Ferry"], [48.89, 2.41, "En face"], [48.2, 2.35, "Trop loin"]],
+  index: { date: "2026-12-01", area: REGION },
+  school: [[48.85, 2.35, "Jules Ferry"], [48.89, 2.41, "En face"], [48.2, 2.35, "Loin"]],
   sport: [[48.85, 2.35, null, "tennis"]],
 };
 const other = (lon: number, name: string): Poi => ({ lat: 48.85, lon, name, group: "school" });
@@ -35,7 +36,7 @@ let askServer: Mock<typeof fetchPois>;
 async function open() {
   vi.resetModules();
   places = await import("./places");
-  askServer = vi.mocked((await import("./api")).fetchPois);
+  askServer = vi.mocked((await import("./api")).fetchPois).mockReset();
 }
 
 beforeEach(async () => {
@@ -45,11 +46,11 @@ beforeEach(async () => {
 });
 
 describe("searchPlaces", () => {
-  it("finds the places of the region in its files, near the zone too", async () => {
+  it("finds the places of the region in its files, near the zone or not", async () => {
     const found = await places.searchPlaces(zone(2.3, 2.4), ["school", "sport"]);
-    expect(names(found)).toEqual(["Jules Ferry", "En face", null]);
-    expect(found.partial).toBe(false);
-    expect(found.pois[2]).toEqual({
+    expect(names(found)).toEqual(["Jules Ferry", "En face", "Loin", null]);
+    expect([found.within, found.partial]).toEqual([REGION, false]);
+    expect(found.pois[3]).toEqual({
       lat: 48.85,
       lon: 2.35,
       name: null,
@@ -81,23 +82,30 @@ describe("searchPlaces", () => {
     expect(await places.placesDate()).toBe("2026-12-01");
   });
 
-  it("completes the files across the border, without repeating", async () => {
-    const answer = { pois: [other(2.96, "Déjà là"), other(3.05, "Au-delà")], partial: false };
-    askServer.mockResolvedValueOnce(answer);
-    const across = zone(2.3, 3.1);
-    const found = await places.searchPlaces(across, ["school"]);
-    expect(names(found)).toEqual(["Jules Ferry", "En face", "Au-delà"]);
-    expect(found.partial).toBe(false);
+  it("says that some are missing when the zone goes past the region", async () => {
+    const found = await places.searchPlaces(zone(2.3, 3.1), ["school"]);
+    // Those of the region are all there.
+    expect([found.pois.length, found.within, found.partial]).toEqual([3, REGION, true]);
+    expect(askServer).not.toHaveBeenCalled();
+  });
 
-    askServer.mockRejectedValueOnce(new Error("quota"));
-    const without = await places.searchPlaces(across, ["school"]);
-    expect([names(without).length, without.partial]).toEqual([2, true]);
+  it("only knows what the server searched, or nothing when some are missing", async () => {
+    askServer.mockResolvedValue({ pois: [], partial: false });
+    const { within } = await places.searchPlaces(zone(5.3, 5.4), ["school"]);
+    const [area] = askServer.mock.calls[0];
+    expect(within).toContainEqual([area[0], area[1]]);
+    expect(within).toContainEqual([area[2], area[3]]);
+    askServer.mockResolvedValue({ pois: [], partial: true });
+    expect(await places.searchPlaces(zone(5.3, 5.4), ["school"])).toMatchObject({
+      within: null,
+      partial: true,
+    });
   });
 
   it("explains a file that does not load, and tries again next time", async () => {
     fetchMock.mockImplementationOnce(fetchMock.getMockImplementation()!);
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     await expect(places.searchPlaces(zone(2.3, 2.4), ["school"])).rejects.toThrow(/connexion/);
-    expect(names(await places.searchPlaces(zone(2.3, 2.4), ["school"]))).toHaveLength(2);
+    expect(names(await places.searchPlaces(zone(2.3, 2.4), ["school"]))).toHaveLength(3);
   });
 });
