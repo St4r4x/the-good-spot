@@ -6,12 +6,13 @@ import { asset } from "./site";
 
 // Built by scripts/build-places.mjs, with every place of `area`.
 type Index = { date: string; area: Outline };
-type Row = [lat: number, lon: number, name: string | null, sport?: string];
+// `more`: the sports, or the code of a school.
+type Row = [lat: number, lon: number, name: string | null, more?: string];
 
 const files = new Map<string, Promise<unknown>>();
 
 // Each file is loaded once, or again after a failure.
-function load<T>(name: string): Promise<T> {
+export function loadPlacesFile<T>(name: string): Promise<T> {
   const known = files.get(name);
   if (known) return known as Promise<T>;
   const file = (async () => {
@@ -25,17 +26,20 @@ function load<T>(name: string): Promise<T> {
 }
 
 // Null where the site is not published with them, as in development.
-const loadIndex = () => load<Index>("index").catch(() => null);
+const loadIndex = () => loadPlacesFile<Index>("index").catch(() => null);
 
 // When the places were recorded, as YYYY-MM-DD.
 export const placesDate = async () => (await loadIndex())?.date ?? null;
 
 async function fromFiles(groups: PoiGroup[]): Promise<Poi[]> {
-  const lists = await Promise.all(groups.map((group) => load<Row[]>(group))).catch(() => {
+  const lists = await Promise.all(groups.map((group) => loadPlacesFile<Row[]>(group))).catch(() => {
     throw new ApiError("Les lieux n'ont pas pu être chargés. Vérifiez votre connexion.");
   });
   return lists.flatMap((rows, i) =>
-    rows.map(([lat, lon, name, sport = null]) => ({ lat, lon, name, group: groups[i], sport }))
+    rows.map(([lat, lon, name, more = null]) => {
+      const poi = { lat, lon, name, group: groups[i] };
+      return poi.group === "school" ? { ...poi, schoolId: more } : { ...poi, sport: more };
+    })
   );
 }
 

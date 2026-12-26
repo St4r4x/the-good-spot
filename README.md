@@ -28,6 +28,10 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
 6. Ajoute tes propres lieux (un club, une crèche, des proches), cinq au plus : chaque
    logement testé donne le temps pour y aller, à pied jusqu'à 20 min de marche, au plus
    rapide entre la marche et les transports au-delà.
+7. Vois dans quelles écoles iraient tes enfants : la fiche d'un logement en Île-de-France
+   donne le collège public de son secteur, et la maternelle et l'élémentaire dans les villes
+   qui publient les leurs (les plus proches ailleurs). Chaque école a sa fiche : élèves par
+   classe, résultats, cantine, contact.
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail, l'historique des logements testés et les lieux ajoutés sont
@@ -62,6 +66,10 @@ Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
   [Geofabrik](https://download.geofabrik.de/europe/france/ile-de-france.html), publié avec
   l'application et lu par le navigateur. [Overture Maps](https://overturemaps.org) y ajoute
   les padels, salles de sport et piscines qui manquent.
+- **Écoles d'Île-de-France** : [ministère de l'Éducation nationale](https://data.education.gouv.fr)
+  (Licence Ouverte), publiées de la même façon. Secteurs des maternelles et élémentaires :
+  villes de [Paris](https://data.iledefrance.fr/explore/dataset/secteurs-scolaires/) (ODbL),
+  Argenteuil, Clichy, Meudon et Sèvres (Licence Ouverte).
 - **Adresses, vélo et lieux des autres régions** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.
@@ -103,8 +111,8 @@ d'Île-de-France Mobilités (sans clé). À relancer à l'ouverture d'une ligne 
 cd frontend && node scripts/build-transit.mjs
 ```
 
-Les lieux d'Île-de-France sont dans `frontend/public/places/`, hors du dépôt. Sans eux, l'app
-demande les lieux à Geoapify, qui n'en donne qu'une partie. Pour les avoir en développement,
+Les lieux et les écoles d'Île-de-France sont dans `frontend/public/places/`, hors du dépôt. Sans
+eux, l'app demande les lieux à Geoapify, qui n'en donne qu'une partie, et ne sait rien des écoles. Pour les avoir en développement,
 avec [osmium-tool](https://osmcode.org/osmium-tool/) installé :
 
 ```bash
@@ -114,8 +122,8 @@ cd frontend && node scripts/build-places.mjs
 ## Mettre en ligne
 
 - **L'application** : `.github/workflows/web.yml` la publie à chaque fusion dans `main`, et
-  le 2 et le 16 de chaque mois pour mettre à jour les lieux. Si leur source ne répond pas,
-  ceux qui sont en ligne sont gardés, et la tâche affiche un avertissement avec la raison.
+  le 2 et le 16 de chaque mois pour mettre à jour les lieux et les écoles. Si une source ne répond
+  pas, ce qui est en ligne est gardé, et la tâche affiche un avertissement avec la raison.
   GitHub suspend ces mises à jour après 60 jours sans activité dans le dépôt.
 - **La base et la fonction** : à la main, avant de fusionner ce qui en dépend. Passer
   la nouvelle migration dans l'éditeur SQL de Supabase, puis

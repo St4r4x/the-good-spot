@@ -267,7 +267,10 @@
   display: flex;
   margin: 4px 0 -10px -12px;
 }
-.popup-actions button {
+.popup-actions button,
+.leaflet-container .popup-actions a {
+  display: flex;
+  align-items: center;
   min-height: 44px;
   padding: 0 12px;
   border-radius: var(--radius);
@@ -278,7 +281,7 @@
 .popup-actions button[data-destructive] {
   color: var(--destructive);
 }
-.popup-actions button:focus-visible {
+.popup-actions :focus-visible {
   outline: 3px solid var(--ring);
 }
 

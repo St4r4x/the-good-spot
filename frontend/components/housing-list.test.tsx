@@ -74,6 +74,7 @@ function renderList(
       myPlaces={myPlaces}
       onRemove={() => {}}
       onFocus={() => {}}
+      onShowSchool={() => {}}
       onRecompute={onRecompute}
       onSaveDetails={onSaveDetails}
       hasZone
@@ -244,6 +245,7 @@ describe("HousingList sorting", () => {
         myPlaces={[]}
         onRemove={onRemove}
         onFocus={onFocus}
+        onShowSchool={() => {}}
         onRecompute={() => {}}
         onSaveDetails={async () => true}
         hasZone

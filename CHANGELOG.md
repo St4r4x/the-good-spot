@@ -5,6 +5,21 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-26
+
+### Added
+- « Écoles de secteur » dans la fiche d'un logement en Île-de-France : le collège public dont
+  dépend l'adresse, d'après la carte scolaire du ministère, et la maternelle et l'élémentaire
+  dans les villes qui publient leurs secteurs (Paris, Argenteuil, Clichy, Meudon, Sèvres).
+  Ailleurs, les plus proches de la commune, annoncées comme telles.
+- Une fiche pour chaque école de la carte : élèves par classe, résultats au brevet et au bac
+  comparés à ceux attendus, milieu social, cantine, éducation prioritaire, site, téléphone, et
+  un lien vers les avis et photos.
+
+### Changed
+- Les écoles de la carte suivent l'annuaire du ministère : celles qui manquaient sont là, et les
+  écoles fermées ou les centres de formation n'y sont plus.
+
 ## [2.4.0] - 2026-12-26
 
 ### Added

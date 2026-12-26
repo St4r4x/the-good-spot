@@ -25,6 +25,7 @@ import {
   shownPoiGroups,
   sportsInZone,
 } from "@/lib/pois";
+import type { KnownSchool } from "@/lib/schools";
 import { accountAccess } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -89,6 +90,8 @@ export function IsochroneApp() {
   const [isLoadingWorkplaces, setIsLoadingWorkplaces] = useState(false);
   const [isLoadingHousing, setIsLoadingHousing] = useState(false);
   const [focus, setFocus] = useState<{ index: number; token: number } | null>(null);
+  // A new object each time, so that asking twice for the same one shows it again.
+  const [shownSchool, setShownSchool] = useState<{ school: KnownSchool } | null>(null);
   const [poiGroups, setPoiGroups] = useState<PoiGroup[]>([]);
   const [isCloseUp, setIsCloseUp] = useState(false);
   const {
@@ -468,6 +471,7 @@ export function IsochroneApp() {
         intersection={intersection}
         housingMarkers={housingMarkers}
         focus={focus}
+        shownSchool={shownSchool}
         // Without a shared zone, the list where they are changed is not there.
         myPlaces={(intersection && myPlaces) ?? NO_PLACES}
         placeFocus={placeFocus}
@@ -620,6 +624,10 @@ export function IsochroneApp() {
             onOpenChange={setIsListOpen}
             onRemove={handleRemoveHousing}
             onFocus={handleFocusHousing}
+            onShowSchool={(school) => {
+              foldPanelOverMap();
+              setShownSchool({ school });
+            }}
             onRecompute={(index) =>
               testHousing(housingMarkers[index].resolvedAddress, housingMarkers[index])
             }

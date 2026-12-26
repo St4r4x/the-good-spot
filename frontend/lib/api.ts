@@ -55,6 +55,8 @@ export type Poi = {
   name: string | null;
   group: PoiGroup;
   sport?: string | null;
+  // For schoolSheet in lib/schools.ts.
+  schoolId?: string | null;
 };
 
 export class ApiError extends Error {}
