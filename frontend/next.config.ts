@@ -1,15 +1,12 @@
 import type { NextConfig } from "next";
+import { BASE_PATH } from "./lib/site";
 
 const nextConfig: NextConfig = {
-  output: "standalone",
-  async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: "http://backend:8000/:path*",
-      },
-    ];
-  },
+  // Plain files, for GitHub Pages: there is no server behind them.
+  output: "export",
+  basePath: BASE_PATH,
+  trailingSlash: true,
+  images: { unoptimized: true },
 };
 
 export default nextConfig;

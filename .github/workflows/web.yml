@@ -1,0 +1,55 @@
+name: Site
+
+# Builds the site and puts it online: https://st4r4x.github.io/the-good-spot/
+# Needed once, in the settings of the repository: Pages, then Source "GitHub Actions".
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [frontend/**, .github/workflows/web.yml]
+
+permissions:
+  contents: read
+
+concurrency: pages
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_SITE_URL: https://st4r4x.github.io/the-good-spot
+      # Both are public: they are in every page.
+      NEXT_PUBLIC_SUPABASE_URL: https://wgfcywjykimvxkwpgdob.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_Kqhf3XYt3o0uQNFe52mojQ_4Ev4NOxu
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

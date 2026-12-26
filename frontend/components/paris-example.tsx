@@ -1,5 +1,6 @@
 import { PersonBadge } from "@/components/person-badge";
 import type { Person } from "@/lib/people";
+import { asset } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { House } from "lucide-react";
 import Image from "next/image";
@@ -32,7 +33,7 @@ export function ParisExample({ className, preload }: ParisExampleProps) {
       style={{ transform: `translate(-${CENTRE.x}%, -${CENTRE.y}%)` }}
     >
       <Image
-        src="/paris-example.webp"
+        src={asset("/paris-example.webp")}
         alt=""
         width={2600}
         height={1700}

@@ -35,8 +35,8 @@ one catches a different class of mistake.
    at this level (most features should skip it).
 
 4. **Implement with TDD.** Invoke `superpowers:test-driven-development`.
-   Write a failing test first (`backend/tests/` with pytest+respx for
-   backend changes, `frontend/**/*.test.ts` with Vitest for frontend logic),
+   Write a failing test first (`supabase/functions/api/*_test.ts` with
+   Deno for the function, `frontend/**/*.test.ts` with Vitest for frontend logic),
    then the minimal code to pass it, then refactor. When the diff touches
    visible UI, also invoke `ui-styling` while writing the actual
    components — it targets this project's exact stack (shadcn/ui +
@@ -44,8 +44,8 @@ one catches a different class of mistake.
 
 5. **Run the full test suite.** Both must pass before moving on:
    ```bash
-   cd backend && source .venv/bin/activate && pytest
-   cd frontend && npm run test && npx tsc --noEmit && npm run lint
+   cd supabase/functions/api && deno task check && deno task test
+   cd frontend && npm run test && npx tsc --noEmit && npm run lint && npm run build
    ```
    If anything fails, go back to step 4 — do not proceed with red tests.
 
@@ -53,8 +53,9 @@ one catches a different class of mistake.
    they conflict with the approved design.
 
 7. **Security review.** Run `/security-review` on the diff. Pay particular
-   attention to `backend/main.py` (the only place `GEOAPIFY_API_KEY` is used —
-   it must never leak to the client or logs) and any new user-supplied input
+   attention to `supabase/functions/api` (it holds `GEOAPIFY_API_KEY` and the
+   secret key of the database: neither these nor people's addresses may leak
+   to the client or the logs) and any new user-supplied input
    (addresses, query params) reaching an external HTTP call.
 
 8. **Update docs and changelog — before opening the PR, not after.**
@@ -65,7 +66,7 @@ one catches a different class of mistake.
      `## [Unreleased]` — decide the version now, in this PR, so there is no
      separate "bump changelog" PR after merge.
    - **Version bump rule (apply the highest that matches, no judgment call):**
-     - **major** — any change that breaks an existing `/isochrone` or
+     - **major** — any change that breaks an existing `/zone`, `/pois` or
        `/housing` request/response shape, or removes a documented behavior.
      - **minor** — a new user-facing capability (new endpoint, new query
        param, new UI control) or new internal tooling/process (CI job, test
@@ -79,7 +80,8 @@ one catches a different class of mistake.
    to open a PR from `feature/<topic>` into `main`. Wait for all required
    checks in `.github/workflows/ci.yml` to go green before proposing merge —
    `secrets` (gitleaks scan), `backend`, `frontend`. Do not merge on red or
-   pending CI.
+   pending CI. Apply new migrations and deploy the function before merging
+   (`README.md`, "Mettre en ligne"): the merge puts the site online.
 
 10. **Release after merge.** Once the PR (which already carries the final
     `CHANGELOG.md` section from step 8) is merged into `main`:

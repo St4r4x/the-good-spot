@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { errorMessage, fetchHousing, fetchIsochrone } from "./api";
 
+vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co"));
+
 describe("fetchIsochrone", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("calls the /api/zone endpoint (backend route is /zone, not /isochrone)", async () => {
+  it("calls the function of the Supabase project", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({}),
@@ -16,9 +18,9 @@ describe("fetchIsochrone", () => {
     await fetchIsochrone("1 rue Test", 30, "transit", "08:30");
 
     const calledUrl = fetchMock.mock.calls[0][0] as string;
-    expect(calledUrl).toContain("/api/zone");
-    expect(calledUrl).not.toContain("/api/isochrone");
-    expect(new URL(calledUrl, "http://x").searchParams.get("arrive_at")).toBe("08:30");
+    const { origin, pathname, searchParams } = new URL(calledUrl);
+    expect(origin + pathname).toBe("https://project.supabase.co/functions/v1/api/zone");
+    expect(searchParams.get("arrive_at")).toBe("08:30");
   });
 });
 
@@ -27,7 +29,7 @@ describe("errorMessage", () => {
     expect(errorMessage(404, "Adresse introuvable : x")).toBe("Adresse introuvable : x");
   });
 
-  it("explains the daily limit (slowapi answers without a detail field)", () => {
+  it("explains the daily limit (the function leaves its wording to the page)", () => {
     expect(errorMessage(429, undefined)).toMatch(/limite.*demain/i);
   });
 

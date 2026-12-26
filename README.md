@@ -1,5 +1,7 @@
 # The Good Spot
 
+**[Ouvrir The Good Spot](https://st4r4x.github.io/the-good-spot/)**
+
 Trouve une zone de logement équitable pour un couple avec deux lieux de travail
 différents, en se basant sur de vrais temps de trajet porte-à-porte (transport en
 commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
@@ -9,9 +11,10 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    voiture) et, en transports, une heure d'arrivée. Ces réglages sont communs aux
    deux lieux, ou propres à chacun en cochant « Réglages différents pour chacun ».
 2. L'app calcule la zone atteignable autour de chaque lieu pour chaque moyen de
-   transport coché (d'après les horaires officiels en transports), les combine (union — atteignable par au moins
-   un des moyens choisis), et affiche l'intersection des deux lieux sur la carte :
-   c'est la zone où habiter satisfait les deux trajets.
+   transport coché (d'après les horaires officiels en transports), les combine
+   (union — atteignable par au moins un des moyens choisis), et affiche
+   l'intersection des deux lieux sur la carte : c'est la zone où habiter satisfait
+   les deux trajets.
 3. Teste une adresse de logement candidate : l'app géocode l'adresse, calcule le
    meilleur trajet réel (parmi les moyens de transport choisis) vers chacun des
    deux lieux de travail, avec les lignes à prendre et les correspondances, et dit
@@ -24,73 +27,63 @@ Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail et l'historique des logements testés sont synchronisés
 entre appareils via Supabase.
 
+## Installer l'application
+
+C'est une web app : rien à télécharger d'un store, et elle est toujours à jour.
+
+- **Android (Chrome)** : menu ⋮, puis « Ajouter à l'écran d'accueil ».
+- **iPhone (Safari)** : bouton Partager, puis « Sur l'écran d'accueil ».
+- **Ordinateur (Chrome, Edge)** : icône d'installation dans la barre d'adresse.
+
+Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
+
 ## Stack
 
-- **Backend** : FastAPI (`backend/`), un seul rôle : interroger les services
-  cartographiques, dont Geoapify avec la clé API côté serveur, jamais exposée au
-  navigateur.
-- **Frontend** : Next.js 16 / React 19 / TypeScript / Tailwind v4 / shadcn/ui
-  (`frontend/`), carte Leaflet + calculs géométriques Turf.js (intersection de
-  polygones, test point-dans-polygone) faits côté client.
+- **Application** : Next.js 16 / React 19 / TypeScript / Tailwind v4 / shadcn/ui
+  (`frontend/`), exportée en fichiers statiques et servie par GitHub Pages. Carte
+  Leaflet et calculs géométriques Turf.js (intersection de polygones, test
+  point-dans-polygone) dans le navigateur.
+- **Calculs** : une Edge Function Supabase en TypeScript (`supabase/functions/api`).
+  Elle interroge les services cartographiques, dont Geoapify avec une clé qui
+  n'arrive jamais dans le navigateur, et dessine les zones en transports.
+- **Comptes et données** : Supabase (Auth et Postgres).
 - **Temps de trajet**, sans clé :
   - transports : [Transitous](https://transitous.org/), horaires officiels. Réservé
     aux projets open source et non commerciaux, 720 requêtes par jour au plus sans
-    leur accord (le backend s'arrête à 700) ;
+    leur accord (l'app s'arrête à 700) ;
   - marche et voiture : [IGN, Géoplateforme](https://geoservices.ign.fr/services-geoplateforme-itineraire).
 - **Adresses, lieux et vélo** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.
 
-## Lancer le projet
+## Développer
 
 ```bash
-cp .env.example .env
-# renseigner GEOAPIFY_API_KEY dans .env (clé gratuite sur myprojects.geoapify.com)
-docker compose up --build
+cd frontend
+npm ci
+npm run dev
 ```
 
-Ouvrir `http://localhost:3000` (ou le port défini via la variable d'env `PORT`)
-— la page d'accueil présente le produit, l'app
-carte est sur `/app` (redirige vers `/login` si aucun compte n'est connecté,
-puis vers `/onboarding` en 2 étapes tant que le profil n'est pas complet).
-
-Un compte Supabase est nécessaire pour utiliser l'app : renseigner
-`SUPABASE_URL` dans `.env` (URL du projet Supabase — le backend vérifie les
-JWT via l'endpoint JWKS `${SUPABASE_URL}/auth/v1/.well-known/jwks.json`), et
-créer `frontend/.env.local` avec :
-
-Le cache des points d'intérêt (réduit fortement la consommation du quota
-Geoapify) est activé par défaut en local : `docker compose up --build`
-démarre aussi un Postgres local (`db`), avec la migration
-`supabase/migrations/0005_poi_cache.sql` appliquée automatiquement au premier
-démarrage (sur une base locale plus ancienne, l'appliquer à la main ou repartir
-d'un volume vide avec `docker compose down -v`). `DATABASE_URL` est déjà pointé dessus dans
-`docker-compose.yml` — rien à configurer.
-
-Pour peupler ce cache local avec les POI Overpass (OSM) de toute
-l'Île-de-France, et développer `/pois` sans dépendre du réseau (Overpass,
-Geoapify) ni du projet Supabase distant :
-
-```bash
-docker compose exec backend python seed_idf_pois.py
-```
-
-Hors Île-de-France, `/pois` continue de fonctionner normalement (fetch live
-+ cache), sans changement. Le cache expire après 30 jours — relancer la
-commande ci-dessus si besoin. La couverture peut être partielle sur une
-exécution donnée selon la disponibilité réelle de l'API publique Overpass ;
-relancer le script est sûr (idempotent) et remplit généralement plus de tuiles
-sur les exécutions ultérieures.
-
-Hors Docker (ex. déploiement prod), pointer `DATABASE_URL` vers un Postgres
-distant (ex. le pooler Supabase, Project Settings → Database → Connection
-string) après y avoir appliqué la même migration (`0005_poi_cache.sql`). Sans `DATABASE_URL`,
-`/pois` continue de fonctionner sans cache (comportement précédent).
+avec, dans `frontend/.env.local`, l'adresse et la clé publique du projet Supabase :
 
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://wgfcywjykimvxkwpgdob.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_Kqhf3XYt3o0uQNFe52mojQ_4Ev4NOxu
 ```
+
+`http://localhost:3000` présente le produit ; la carte est sur `/app/` (redirige vers
+`/login/` sans compte connecté, puis vers `/onboarding/` tant que le profil n'est pas
+complet). Les calculs viennent de la fonction en ligne.
+
+Pour travailler sur la fonction elle-même, avec [Deno](https://deno.com) :
+
+```bash
+cp supabase/functions/.env.example supabase/functions/.env   # puis le remplir
+cd supabase/functions/api
+deno task dev
+```
+
+et ajouter `NEXT_PUBLIC_API_URL=http://localhost:8000` à `frontend/.env.local`.
 
 Les lignes et gares d'Île-de-France affichées sur la carte viennent de
 `frontend/public/transit-idf.json`, généré depuis les données ouvertes
@@ -100,29 +93,45 @@ d'Île-de-France Mobilités (sans clé). À relancer à l'ouverture d'une ligne 
 cd frontend && node scripts/build-transit.mjs
 ```
 
-La connexion Google nécessite en plus des identifiants OAuth configurés
-dans Supabase Auth → Providers → Google (à créer dans Google Cloud
-Console).
+## Mettre en ligne
+
+- **L'application** : `.github/workflows/web.yml` la publie à chaque fusion dans `main`.
+- **La base et la fonction** : à la main, avant de fusionner ce qui en dépend. Passer
+  la nouvelle migration dans l'éditeur SQL de Supabase, puis
+  `supabase functions deploy api`.
+
+Réglages à faire une seule fois :
+
+1. GitHub, Settings → Pages : Source « GitHub Actions ».
+2. Supabase, Edge Functions → Secrets : `GEOAPIFY_API_KEY` (clé gratuite sur
+   [myprojects.geoapify.com](https://myprojects.geoapify.com)).
+3. Supabase, Authentication → URL Configuration : Site URL
+   `https://st4r4x.github.io/the-good-spot/`, et Redirect URLs
+   `https://st4r4x.github.io/the-good-spot/**` et `http://localhost:3000/**`. Sans cela,
+   Google et les emails ne ramènent pas à l'app.
+4. Pour la connexion Google : des identifiants OAuth (Google Cloud Console), à mettre
+   dans Authentication → Providers → Google.
 
 ## Structure
 
 ```
 .
-├── backend/           FastAPI : /zone, /housing (Transitous, IGN, Geoapify), /pois (Geoapify + Overpass, cache Postgres)
-├── frontend/           Next.js : formulaire + carte
+├── frontend/           l'application (Next.js) : formulaires, carte, comptes
 ├── supabase/
-│   └── migrations/     migrations SQL versionnées (appliquées à la main via le SQL editor Supabase)
-├── docker-compose.yml
+│   ├── functions/api/  les calculs : /zone et /housing (Transitous, IGN, Geoapify), /pois (Geoapify et Overpass)
+│   └── migrations/     le schéma de la base, dans l'ordre
 ├── PRODUCT.md          contexte produit (register, users, brand personality)
 ├── DESIGN.md           système de design (couleurs, typo, composants)
-└── TODO.md             prochaine phase : points d'intérêt
+└── TODO.md             pistes sur les points d'intérêt
 ```
 
 `PRODUCT.md` et `DESIGN.md` sont lus par le skill `impeccable` pour garder les
 futures évolutions d'UI cohérentes avec le ton et la palette déjà choisis — à
 mettre à jour si le positionnement ou le style visuel changent.
 
-## API backend
+## API
+
+À l'adresse `https://wgfcywjykimvxkwpgdob.supabase.co/functions/v1/api`.
 
 - `GET /zone?address=...&minutes=1-60&mode=transit|walk|bicycle|drive&arrive_at=09:00` →
   géocode l'adresse, retourne la zone d'où on l'atteint en GeoJSON (`mode`
@@ -137,19 +146,17 @@ mettre à jour si le positionnement ou le style visuel changent.
   depuis Geoapify et Overpass (OpenStreetMap) et dédupliqués, groupés par
   catégorie (`name` peut être `null`). Seuls les groupes demandés sont cherchés.
   `partial: true` quand Overpass n'a pas répondu : la liste est alors incomplète.
-  Résultats mis en cache par tuile géographique (~1km) et par groupe, 30 jours,
-  si `DATABASE_URL` est configuré — le quota Geoapify n'est décompté que
-  lorsqu'au moins une tuile n'est pas en cache.
+  Résultats gardés 30 jours dans la table `poi_cache`, par tuile (~1 km) et par
+  groupe : la limite par compte ne compte que les recherches nouvelles.
 - `/zone`, `/housing`, `/pois` exigent un JWT Supabase valide en en-tête
-  `Authorization: Bearer <token>` (401 sinon), et sont limités à 200 req/jour
-  par compte, cumulés sur les trois endpoints.
+  `Authorization: Bearer <token>` (401 sinon), et sont limités à 200 requêtes
+  par compte et par 24 h, cumulées sur les trois.
 
 ## Tests e2e
 
 `frontend/e2e/` contient un test Playwright du parcours critique (login →
 zone commune → test d'un logement). Il tourne contre le frontend seul
-(`npm run dev`) — pas de backend, pas de docker-compose : les appels
-`/api/zone`, `/api/housing`, `/api/pois` sont mockés au niveau réseau
+(`npm run dev`) : les appels à la fonction sont simulés au niveau réseau
 (`frontend/e2e/mocks.ts`).
 
 **Setup, une seule fois** :
