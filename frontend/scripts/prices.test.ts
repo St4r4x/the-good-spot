@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
-import { SIZES, squareKey, squareOf } from "../lib/price-grid";
+import { MARKETS, SIZES, squareKey, squareOf } from "../lib/price-grid";
 import { priceFiles, pricesOf, PRICE_FILES, salesOf, spellTowns } from "./prices.mjs";
 
 const COLUMNS =
@@ -30,7 +30,7 @@ describe("salesOf", () => {
   it("gives the price by m² of a flat sold alone, with its cellar", async () => {
     const cellar = { ...FLAT, type_local: "Dépendance", lot1_numero: "40", surface_reelle_bati: "0" };
     expect(await salesOf(lines(FLAT, cellar, FLAT))).toEqual([
-      { month: "2026-03", price: 8000, surface: 50, lat: 48.85, lon: 2.25, code: "92999", town: "Ville-sur-Lac" },
+      { month: "2026-03", price: 8000, surface: 50, lat: 48.85, lon: 2.25, code: "92999", town: "Ville-sur-Lac", isNew: false },
     ]);
   });
 
@@ -53,13 +53,18 @@ describe("salesOf", () => {
         without("two", { lot1_numero: "13" }),
         without("shop", {}),
         without("shop", { type_local: "Local industriel. commercial ou assimilé" }),
-        without("new", { nature_mutation: "Vente en l'état futur d'achèvement" }),
+        without("auction", { nature_mutation: "Adjudication" }),
         without("nowhere", { latitude: "" }),
         without("gift", { valeur_fonciere: "1.00" }),
         without("elsewhere", { code_commune: "69123" })
       )
     );
     expect(sales).toEqual([]);
+  });
+
+  it("tells the new flats, sold before they are built", async () => {
+    const row = { ...FLAT, nature_mutation: "Vente en l'état futur d'achèvement" };
+    expect((await salesOf(lines(row)))[0]).toMatchObject({ price: 8000, isNew: true });
   });
 
   it("reads a street with a comma in its name", async () => {
@@ -76,12 +81,15 @@ const sale = (over: object = {}) => ({
   lon: 2.25,
   code: "92999",
   town: "Ville-sur-Lac",
+  isNew: false,
   ...over,
 });
 const many = (count: number, over: (i: number) => object) =>
   Array.from({ length: count }, (_, i) => sale(over(i)));
 const at = (files: ReturnType<typeof pricesOf>, lat = 48.85, lon = 2.25) =>
   files["prices-92"].squares[squareKey(squareOf(lat, lon))];
+const newAt = (files: ReturnType<typeof pricesOf>, lat = 48.85) =>
+  files["prices-new-92"].squares[squareKey(squareOf(lat, 2.25, MARKETS.new.side))];
 const MIDDLE_SIZE = 1 + SIZES.findIndex(({ below }) => 50 < below);
 
 describe("pricesOf", () => {
@@ -115,6 +123,22 @@ describe("pricesOf", () => {
     expect(at(files, 48.86)).toBeUndefined();
   });
 
+  it("keeps the new flats apart, and looks further for them", () => {
+    const files = pricesOf([
+      ...many(30, () => ({ month: "2026-06" })),
+      ...many(30, () => ({ price: 10000, isNew: true, lat: 48.85 + 0.02 })),
+    ]);
+    expect(at(files)[MIDDLE_SIZE].slice(0, 3)).toEqual([800, 800, 800]);
+    // 2.2 km away, where only old ones are sold.
+    expect(newAt(files)[MIDDLE_SIZE].slice(0, 3)).toEqual([1000, 1000, 1000]);
+    expect(newAt(files)[MIDDLE_SIZE][3]).toBeGreaterThan(190);
+    expect(files["prices-new-92"].trends).toEqual([]);
+    expect(at(files, 48.87)).toBeUndefined();
+
+    const far = pricesOf([...many(30, () => ({})), ...many(30, () => ({ isNew: true, lat: 48.88 }))]);
+    expect(newAt(far)).toBeUndefined();
+  });
+
   it("gives the change in a year of the town, or of the department when too few are sold", () => {
     const year = (count: number, before: number, after: number, over: object = {}) => [
       ...many(count, () => ({ month: "2025-02", price: before, ...over })),
@@ -125,6 +149,9 @@ describe("pricesOf", () => {
     const trendAt = (lat: number) => files["prices-92"].trends[at(files, lat)[0]];
     expect(trendAt(48.85)).toEqual(["Ville-sur-Lac", 3]);
     expect(trendAt(48.9)).toEqual(["Hauts-de-Seine", 3]);
+    // The new ones do not count: more or less of them are sold from a year to the next.
+    const withNew = pricesOf([...year(500, 8000, 8240), ...year(500, 9000, 20000, { isNew: true })]);
+    expect(withNew["prices-92"].trends).toEqual([["Ville-sur-Lac", 3]]);
   });
 
   it("names the arrondissements as people do", () => {
@@ -167,7 +194,7 @@ describe("priceFiles", () => {
     });
     vi.stubGlobal("fetch", fetched);
     const source = [
-      "1",
+      "2",
       "https://example.org/c/full-2024.csv.gz",
       "https://example.org/a/full-2025.csv.gz",
       "https://example.org/b/full-2026-s1.csv.gz",

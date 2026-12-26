@@ -3,14 +3,14 @@
 // Source: "Demandes de valeurs foncières géolocalisées", DGFiP and Etalab, Licence Ouverte
 // 2.0. Its conditions forbid telling who sold what: no sale is published, only what 30 of
 // them have in common.
-import { middleOfSquare, SALES, SIZES, squareKey, squareOf } from "../lib/price-grid.ts";
+import { MARKETS, middleOfSquare, SALES, SIZES, squareKey, squareOf } from "../lib/price-grid.ts";
 import { townKey } from "../lib/street.ts";
 import { DEPARTMENTS } from "./schools.mjs";
 
 const DATASET =
   "https://www.data.gouv.fr/api/1/datasets/demandes-de-valeurs-foncieres-geolocalisees/";
 // To change when the files are not made in the same way any more.
-const FORMAT = "1";
+const FORMAT = "2";
 
 const NAMES = {
   75: "Paris",
@@ -23,8 +23,7 @@ const NAMES = {
   95: "Val-d'Oise",
 };
 
-// Further, it is another neighbourhood.
-const MAX_METERS = 1000;
+const SOLD_NEW = "Vente en l'état futur d'achèvement";
 // By year. With fewer, the change of the median price is off by more than 1.5 points.
 const TREND_SALES = 500;
 // Outside of these, by m², it is not the price of a flat: a gift, a share, a whole building.
@@ -38,7 +37,8 @@ const splitLine = (line) =>
 // Null unless the rows of a sale are about one flat, with nothing else but a cellar or a
 // parking space.
 function flatOf(rows) {
-  if (rows[0].nature_mutation !== "Vente") return null;
+  const isNew = rows[0].nature_mutation === SOLD_NEW;
+  if (!isNew && rows[0].nature_mutation !== "Vente") return null;
   const others = rows.filter(({ type_local }) => type_local && type_local !== "Dépendance");
   // The same flat has several rows when it has several plots.
   const homes = new Set(
@@ -62,6 +62,7 @@ function flatOf(rows) {
     lon: Number(flat.longitude),
     code: flat.code_commune,
     town: flat.nom_commune,
+    isNew,
   };
 }
 
@@ -113,12 +114,12 @@ const metersFrom = ([lat, lon]) => {
 };
 
 // `bySquare` holds the sales of a range of sizes.
-function pricesAt([row, column], bySquare) {
-  const metersTo = metersFrom(middleOfSquare([row, column]));
+function pricesAt([row, column], bySquare, { side, meters: furthest }) {
+  const metersTo = metersFrom(middleOfSquare([row, column], side));
   let near = [];
   // Wider and wider, as there are thousands of sales within 1 km in Paris.
-  for (const meters of [250, 500, MAX_METERS]) {
-    const reach = Math.ceil(meters / 190);
+  for (const meters of [furthest / 4, furthest / 2, furthest]) {
+    const reach = Math.ceil(meters / (190 * side));
     near = [];
     for (let i = -reach; i <= reach; i++) {
       for (let j = -reach; j <= reach; j++) {
@@ -163,7 +164,28 @@ function trendsOf(sales, middle) {
   );
 }
 
-export const PRICE_FILES = ["prices", ...DEPARTMENTS.map((d) => `prices-${d}`)];
+const MARKET_FILES = Object.entries(MARKETS).flatMap(([market, { prefix }]) =>
+  DEPARTMENTS.map((department) => ({ market, department, name: `${prefix}-${department}` }))
+);
+export const PRICE_FILES = ["prices", ...MARKET_FILES.map(({ name }) => name)];
+
+// The squares of a department to give prices for: each one with a sale and those around, with
+// the town of the nearest square.
+function townsOf(sales, side) {
+  const towns = new Map();
+  const own = Map.groupBy(sales, ({ lat, lon }) => squareKey(squareOf(lat, lon, side)));
+  for (const [key, [{ code }]] of own) towns.set(key, code);
+  for (const [key, [{ code }]] of own) {
+    const [row, column] = key.split("_").map(Number);
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const around = squareKey([row + i, column + j]);
+        if (!towns.has(around)) towns.set(around, code);
+      }
+    }
+  }
+  return towns;
+}
 
 // The content of PRICE_FILES, from the last two years of sales.
 /** @returns {Record<string, any>} */
@@ -171,43 +193,39 @@ export function pricesOf(allSales, source = "") {
   const until = allSales.reduce((last, { month }) => (month > last ? month : last), "");
   const from = monthsBefore(until, 23);
   const sales = allSales.filter(({ month }) => month >= from);
-  const trends = trendsOf(sales, monthsBefore(until, 11));
-  const keyOf = ({ lat, lon }) => squareKey(squareOf(lat, lon));
-  const bySizes = SIZES.map((size) =>
-    Map.groupBy(
-      sales.filter(({ surface }) => surface >= size.from && surface < size.to),
-      keyOf
-    )
+  const { old = [], new: ofNew = [] } = Object.groupBy(sales, ({ isNew }) => (isNew ? "new" : "old"));
+  const trends = trendsOf(old, monthsBefore(until, 11));
+  const bySizes = Object.fromEntries(
+    Object.entries({ old, new: ofNew }).map(([market, list]) => [
+      market,
+      SIZES.map((size) =>
+        Map.groupBy(
+          list.filter(({ surface }) => surface >= size.from && surface < size.to),
+          ({ lat, lon }) => squareKey(squareOf(lat, lon, MARKETS[market].side))
+        )
+      ),
+    ])
   );
 
   const files = { prices: { from, until, source } };
-  for (const department of DEPARTMENTS) {
-    const inDepartment = sales.filter(({ code }) => code.startsWith(department));
-    // Each square with a sale and those around, with the town of the nearest square.
-    const towns = new Map();
-    const own = Map.groupBy(inDepartment, keyOf);
-    for (const [key, [{ code }]] of own) towns.set(key, code);
-    for (const [key, [{ code }]] of own) {
-      const [row, column] = key.split("_").map(Number);
-      for (let i = -1; i <= 1; i++) {
-        for (let j = -1; j <= 1; j++) {
-          const around = squareKey([row + i, column + j]);
-          if (!towns.has(around)) towns.set(around, code);
-        }
-      }
-    }
+  for (const { market, department, name } of MARKET_FILES) {
+    // New flats are for sale where only old ones were sold so far.
+    const inDepartment = (market === "old" ? old : sales).filter(({ code }) => code.startsWith(department));
     const list = [];
     const squares = {};
-    for (const [key, code] of towns) {
+    for (const [key, code] of townsOf(inDepartment, MARKETS[market].side)) {
       const square = key.split("_").map(Number);
-      const prices = bySizes.map((bySquare) => pricesAt(square, bySquare));
+      const prices = bySizes[market].map((bySquare) => pricesAt(square, bySquare, MARKETS[market]));
       if (prices.every((price) => price === 0)) continue;
-      const trend = trends.get(code);
-      let index = list.findIndex(([name]) => name === trend[0]);
-      if (index < 0) index = list.push(trend) - 1;
+      let index = 0;
+      if (market === "old") {
+        const trend = trends.get(code);
+        index = list.findIndex(([town]) => town === trend[0]);
+        if (index < 0) index = list.push(trend) - 1;
+      }
       squares[key] = [index, ...prices];
     }
-    files[`prices-${department}`] = { trends: list, squares };
+    files[name] = { trends: list, squares };
   }
   return files;
 }
