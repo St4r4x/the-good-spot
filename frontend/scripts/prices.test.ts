@@ -1,7 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { SIZES, squareKey, squareOf } from "../lib/price-grid";
-import { priceFiles, pricesOf, PRICE_FILES, salesOf } from "./prices.mjs";
+import { priceFiles, pricesOf, PRICE_FILES, salesOf, spellTowns } from "./prices.mjs";
 
 const COLUMNS =
   "id_mutation,date_mutation,nature_mutation,valeur_fonciere,adresse_numero,adresse_nom_voie,code_commune,nom_commune,id_parcelle,lot1_numero,lot1_surface_carrez,lot2_surface_carrez,type_local,surface_reelle_bati,longitude,latitude".split(",");
@@ -138,6 +138,17 @@ describe("pricesOf", () => {
     const text = JSON.stringify(pricesOf(many(40, (i) => ({ price: 8001 + i }))));
     expect(text).not.toMatch(/80[0-4]\d/);
     expect(text).not.toContain("48.85");
+  });
+});
+
+describe("spellTowns", () => {
+  it("takes the names of the schools, as those of the sales have no accents", () => {
+    const prices = { "prices-92": { trends: [["Ville-les-Pres", 2], ["Hauts-de-Seine", 1]], squares: { a: [0] } } };
+    const schools = { "schools-92": { "0920001A": { town: "Ville-les-Prés" } }, "sectors-92": { primary: [] } };
+    expect(spellTowns(prices, schools)).toEqual({
+      "prices-92": { trends: [["Ville-les-Prés", 2], ["Hauts-de-Seine", 1]], squares: { a: [0] } },
+    });
+    expect(spellTowns(prices, {})).toEqual(prices);
   });
 });
 

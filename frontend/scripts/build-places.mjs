@@ -19,7 +19,7 @@ import * as turf from "@turf/turf";
 import { GROUPS, groupsOfTags, OLD_GROUPS } from "../../supabase/functions/api/groups.ts";
 import { detailsFile, detailsOf, positionOf } from "./details.mjs";
 import { addContacts, addPlaces, overturePlaces } from "./overture.mjs";
-import { PRICE_FILES, priceFiles } from "./prices.mjs";
+import { PRICE_FILES, priceFiles, spellTowns } from "./prices.mjs";
 import { addSchools, SCHOOL_FILES, schoolFiles } from "./schools.mjs";
 
 const SOURCE = process.env.PLACES_SOURCE ?? "https://download.geofabrik.de/europe/france";
@@ -201,7 +201,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     schoolFiles(published, warn).catch(keepPublished("Schools", SCHOOL_FILES)),
     priceFiles(published).catch(keepPublished("Prices", PRICE_FILES)),
   ]);
-  files = { ...addSchools(files, schools), ...prices };
+  files = { ...addSchools(files, schools), ...spellTowns(prices, schools) };
   await mkdir(OUTPUT, { recursive: true });
   for (const [name, content] of Object.entries(files)) {
     const text = JSON.stringify(content);

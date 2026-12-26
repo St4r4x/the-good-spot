@@ -4,6 +4,7 @@
 // 2.0. Its conditions forbid telling who sold what: no sale is published, only what 30 of
 // them have in common.
 import { middleOfSquare, SALES, SIZES, squareKey, squareOf } from "../lib/price-grid.ts";
+import { townKey } from "../lib/street.ts";
 import { DEPARTMENTS } from "./schools.mjs";
 
 const DATASET =
@@ -209,6 +210,22 @@ export function pricesOf(allSales, source = "") {
     files[`prices-${department}`] = { trends: list, squares };
   }
   return files;
+}
+
+// The sales have no accents: the names are those of the files of the schools, where they are
+// the same otherwise.
+export function spellTowns(prices, schools) {
+  const names = new Map(
+    Object.entries(schools)
+      .filter(([name]) => name.startsWith("schools-"))
+      .flatMap(([, sheets]) => Object.values(sheets).map(({ town }) => [townKey(town), town]))
+  );
+  return Object.fromEntries(
+    Object.entries(prices).map(([file, content]) => {
+      const trends = content.trends?.map(([name, percent]) => [names.get(townKey(name)) ?? name, percent]);
+      return [file, trends ? { ...content, trends } : content];
+    })
+  );
 }
 
 async function download(url) {
