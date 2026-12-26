@@ -22,6 +22,9 @@ export type HousingMarker = {
   placeTrips: PlaceTrips;
 };
 
+// All that is needed to look for what is around.
+export type Home = Pick<HousingMarker, "lat" | "lon" | "resolvedAddress">;
+
 // The outline of the zone is a few minutes off, a trip is not: the outline only
 // decides when the trips are outdated.
 function isInZone(

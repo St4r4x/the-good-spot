@@ -86,7 +86,7 @@ export function parseDetailsForm(
   if (form.price.trim()) {
     details.price = parseNumber(form.price);
     if (!Number.isInteger(details.price) || details.price < 0 || details.price > MAX_PRICE) {
-      return { error: "Le prix doit être un nombre entier d'euros, par exemple 1250." };
+      return { error: "Le prix doit être un nombre entier d'euros, par exemple 350000." };
     }
   }
   if (form.surface.trim()) {

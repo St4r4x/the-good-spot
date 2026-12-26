@@ -5,6 +5,15 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-26
+
+### Added
+- « Est-ce un bon achat ? » dans la fiche d'un logement. En Île-de-France, le prix au m² d'un
+  appartement est comparé à 30 ventes voisines de taille semblable, avec l'évolution des prix
+  de la ville en un an.
+- Les étiquettes énergie connues à l'adresse, et celle d'un logement de la même surface quand
+  il y en a une.
+
 ## [2.7.0] - 2026-12-26
 
 ### Added

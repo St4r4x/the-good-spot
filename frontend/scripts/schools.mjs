@@ -432,7 +432,7 @@ async function townAreas(source, directory) {
   return areas;
 }
 
-const DEPARTMENTS = ["75", "77", "78", "91", "92", "93", "94", "95"];
+export const DEPARTMENTS = ["75", "77", "78", "91", "92", "93", "94", "95"];
 
 export const SCHOOL_FILES = DEPARTMENTS.flatMap((d) => [`schools-${d}`, `sectors-${d}`]);
 

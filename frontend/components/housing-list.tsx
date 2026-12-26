@@ -6,6 +6,7 @@ import { ItineraryLines, ItinerarySteps } from "@/components/itineraries";
 import type { ShownPlace } from "@/components/map/isochrone-map";
 import { MyPlaceTimes } from "@/components/my-place-times";
 import { NearestPlaces } from "@/components/nearest-places";
+import { PurchaseCheck } from "@/components/purchase-check";
 import { TripSummary } from "@/components/trip-diagram";
 import {
   gapMinutes,
@@ -275,6 +276,7 @@ export function HousingList({
                   detailed={isOpen}
                   onShow={(poi) => onShowPlace({ poi, housing: h })}
                 />
+                {isOpen && <PurchaseCheck housing={h} />}
                 {isOpen && (
                   <HomeSchools
                     housing={h}
