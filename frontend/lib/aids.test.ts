@@ -94,7 +94,9 @@ describe("the PTZ of a new flat", () => {
     for (const lastOwned of ["recently", "still"] as const) {
       expect(ptz({ answers: { lastOwned } })).toMatchObject({
         kind: "no",
-        details: "Il ne faut pas avoir été propriétaire de sa résidence principale ces 2 dernières années.",
+        details: expect.stringContaining(
+          "Il ne faut pas avoir été propriétaire de sa résidence principale ces 2 dernières années."
+        ),
       });
       expect(ptz({ answers: { lastOwned, isExempt: true } }).kind).toBe("here");
     }
@@ -174,6 +176,16 @@ describe("the other aids", () => {
     expect(aid("Prêt d'accession sociale", { answers: { income: 73_501 } })?.kind).toBe("no");
   });
 
+  it("tells a couple that only those who borrow must not be owners", () => {
+    const details = (options: Options) => aid("Prêt à taux zéro", options)!.details;
+    const alone = "si l'un de vous peut emprunter seul, répondez pour cette personne";
+    expect(details({ answers: { lastOwned: "still", people: 2 } })).toContain(alone);
+    expect(details({ answers: { lastOwned: "still", people: 1 } })).not.toContain(alone);
+    // It would not help them.
+    expect(details({ isNew: false, answers: { lastOwned: "still", people: 2 } })).not.toContain(alone);
+    expect(details({ answers: { lastOwned: "still", people: 2, income: 500_000 } })).not.toContain(alone);
+  });
+
   it("adds the PTZ to a shared lease only for those who can have one", () => {
     const lease = (answers: Partial<BuyerAnswers>) => aid("Bail réel solidaire", { answers })!.details;
     expect(lease({})).toContain("Cumulable avec le PTZ.");
@@ -184,7 +196,11 @@ describe("the other aids", () => {
   it("does not promise lower fees to someone who owned their home recently", () => {
     const fees = (answers: Partial<BuyerAnswers>) => aid("Frais de notaire", { isNew: false, answers });
     expect(fees({ lastOwned: "over_2_years" })?.kind).toBe("here");
-    expect(fees({ lastOwned: "recently", isExempt: true })?.kind).toBe("no");
+    expect(fees({ lastOwned: "recently" })?.kind).toBe("no");
+    expect(fees({ lastOwned: "recently", isExempt: true })?.kind).toBe("here");
+    const share = "En indivision, celui qui remplit cette condition en profite pour sa part.";
+    expect(fees({ lastOwned: "still", people: 2 })?.details).toContain(share);
+    expect(fees({ lastOwned: "still", people: 1 })?.details).not.toContain(share);
     expect(aid("Frais de notaire", { isNew: false, price: null })?.value).toBe("0,5 % du prix");
   });
 

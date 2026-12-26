@@ -265,6 +265,7 @@ describe("PurchaseCheck, the aids", () => {
     const help = document.getElementById(question.getAttribute("aria-describedby")!)!;
     expect(help.textContent).toContain("pas l'année de l'achat");
     expect(help.textContent).toContain("Un logement que vous louez à d'autres ne compte pas.");
+    expect(help.textContent).toContain("Répondez pour ceux qui emprunteront");
   });
 
   it("gives the amounts, then each aid", async () => {

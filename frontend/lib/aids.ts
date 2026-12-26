@@ -12,7 +12,7 @@ import { townKey } from "./street";
 // - https://www.service-public.gouv.fr/particuliers/vosdroits/F10871 for the PTZ, which has
 //   31 500 € where the first one has 31 150 €;
 // - https://www.actionlogement.fr/le-pret-accession;
-// - https://bofip.impots.gouv.fr/bofip/14771-PGP for the registration fees.
+// - https://bofip.impots.gouv.fr/bofip/3311-PGP, from § 106, for the registration fees.
 export const RULES_DATE = "26 décembre 2026";
 
 export type Zone = "Abis" | "A" | "B1" | "B2" | "C";
@@ -120,16 +120,26 @@ const tooMuch = (ceiling: number, count: number) =>
 const notOwnerFor = (years: number) =>
   `Il ne faut pas avoir été propriétaire de sa résidence principale ces ${years} dernières années.`;
 
-const canHavePtz = ({ lastOwned, isExempt }: BuyerAnswers) =>
+const isFirstTimeBuyer = ({ lastOwned, isExempt }: BuyerAnswers) =>
   !isRecentOwner(lastOwned) || isExempt;
 
 const ptzZone = (zone: Zone): PtzZone => (zone === "Abis" ? "A" : zone);
 
-function ptz(answers: BuyerAnswers, { price, isNew }: Housing, zone: PtzZone): Aid {
+// The condition is only for those who borrow, not for all those who will live there:
+// https://www.ecologie.gouv.fr/politiques-publiques/pret-taux-zero-ptz
+const BORROW_ALONE =
+  "Seuls ceux qui empruntent sont concernés : si l'un de vous peut emprunter seul, répondez pour cette personne.";
+
+function ptz(answers: BuyerAnswers, housing: Housing, zone: PtzZone): Aid {
+  const { price, isNew } = housing;
   const name = "Prêt à taux zéro (PTZ)";
   const count = answers.people;
   const ceiling = atMost(PTZ_INCOME[zone], count);
-  if (!canHavePtz(answers)) return no(name, notOwnerFor(2));
+  if (!isFirstTimeBuyer(answers)) {
+    const couldBorrowAlone =
+      count > 1 && ptz({ ...answers, lastOwned: "over_10_years" }, housing, zone).kind === "here";
+    return no(name, couldBorrowAlone ? `${notOwnerFor(2)} ${BORROW_ALONE}` : notOwnerFor(2));
+  }
   if (answers.income > ceiling) return no(name, tooMuch(ceiling, count));
   if (!isNew && (zone === "A" || zone === "B1")) {
     return no(
@@ -219,9 +229,12 @@ function lowerVat({ income, people: count }: BuyerAnswers, { zone, districtMeter
       };
 }
 
-function lowerFees({ lastOwned }: BuyerAnswers, { price }: Housing): Aid {
+function lowerFees(answers: BuyerAnswers, { price }: Housing): Aid {
   const name = "Frais de notaire réduits";
-  if (isRecentOwner(lastOwned)) return no(name, notOwnerFor(2));
+  if (!isFirstTimeBuyer(answers)) {
+    const share = " En indivision, celui qui remplit cette condition en profite pour sa part.";
+    return no(name, notOwnerFor(2) + (answers.people > 1 ? share : ""));
+  }
   return {
     name,
     kind: "here",
@@ -270,12 +283,12 @@ function landLease(answers: BuyerAnswers, zone: Zone): Aid {
     value: "ouvert à vous",
     details:
       "Un logement souvent neuf, vendu moins cher car le terrain est loué. Le prix de revente est encadré." +
-      (canHavePtz(answers) && income <= atMost(PTZ_INCOME[ptzZone(zone)], count) ? " Cumulable avec le PTZ." : ""),
+      (isFirstTimeBuyer(answers) && income <= atMost(PTZ_INCOME[ptzZone(zone)], count) ? " Cumulable avec le PTZ." : ""),
   };
 }
 
 function ownSocialHousing(answers: BuyerAnswers, zone: PtzZone): Aid {
-  const hasPtz = canHavePtz(answers) && answers.income <= atMost(PTZ_INCOME[zone], answers.people);
+  const hasPtz = isFirstTimeBuyer(answers) && answers.income <= atMost(PTZ_INCOME[zone], answers.people);
   return {
     name: "Votre logement social",
     kind: "elsewhere",

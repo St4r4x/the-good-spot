@@ -78,7 +78,7 @@ export function BuyerForm({ answers, onSave, onCancel }: BuyerFormProps) {
       />
       <Choice
         title="Depuis quand n'êtes-vous plus propriétaires de votre résidence principale ?"
-        help="Comptez depuis que vous l'avez vendue ou quittée : pas l'année de l'achat. Un logement que vous louez à d'autres ne compte pas. Si vos réponses diffèrent, choisissez la plus récente."
+        help="Comptez depuis que vous l'avez vendue ou quittée : pas l'année de l'achat. Un logement que vous louez à d'autres ne compte pas. Répondez pour ceux qui emprunteront : si vos réponses diffèrent, choisissez la plus récente."
         isHelpFirst
         options={LAST_OWNED}
         columns={1}

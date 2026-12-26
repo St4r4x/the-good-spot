@@ -42,6 +42,10 @@ fichiers font 7 à 32 ko par département une fois compressés.
 - **La question porte sur la fin, pas sur l'achat.** « J'ai acheté en 2019 » ne dit pas si l'on a
   droit au prêt à taux zéro : on y a droit si l'on a vendu ou quitté ce logement depuis 2 ans, ou
   s'il a toujours été loué à d'autres. L'aide est donc placée avant les réponses.
+- **Elle porte sur ceux qui empruntent**, pas sur tous ceux qui habiteront le logement : dans un
+  couple où un seul remplit la condition, cette personne peut avoir le prêt à taux zéro en
+  empruntant seule. La fiche le dit quand c'est la seule chose qui manque. Les revenus et le
+  nombre de personnes restent ceux de tous les occupants.
 - **L'année des revenus est calculée** : l'avant-dernière avant le prêt, supposé demandé dans les
   trois mois.
 - **Un montant n'est donné que s'il se calcule** : sans le prix, c'est « jusqu'à ».
