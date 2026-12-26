@@ -1,0 +1,130 @@
+// Builds public/places/: the places of Île-de-France, one file for each type. The site
+// does it when it is published (.github/workflows/web.yml). By hand, with osmium-tool
+// installed:
+//   node scripts/build-places.mjs
+//
+// Source: OpenStreetMap contributors, ODbL, from the extracts of Geofabrik.
+import { execFileSync, spawn } from "node:child_process";
+import { createWriteStream } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { fileURLToPath } from "node:url";
+import { GROUPS, groupsOfTags, OLD_GROUPS } from "../../supabase/functions/api/groups.ts";
+
+const SOURCE = process.env.PLACES_SOURCE ?? "https://download.geofabrik.de/europe/france";
+const OUTPUT = fileURLToPath(new URL("../public/places/", import.meta.url));
+
+const TYPES = Object.keys(GROUPS).filter((group) => !OLD_GROUPS.includes(group));
+
+// Around 1 m.
+const round = (n) => Math.round(n * 1e5) / 1e5;
+
+// The middle of the rectangle around a shape, as [lat, lon].
+function centreOf({ coordinates }) {
+  const numbers = coordinates.flat(Infinity);
+  const [min, max] = [[Infinity, Infinity], [-Infinity, -Infinity]];
+  numbers.forEach((n, i) => {
+    min[i % 2] = Math.min(min[i % 2], n);
+    max[i % 2] = Math.max(max[i % 2], n);
+  });
+  return [round((min[1] + max[1]) / 2), round((min[0] + max[0]) / 2)];
+}
+
+// Osmium writes a closed way twice: as a line, then as an area with twice its number. The
+// areas of relations have odd numbers.
+function objectOf(id) {
+  const number = Number(id.slice(1));
+  return id[0] === "a" && number % 2 === 0 ? `w${number / 2}` : id;
+}
+
+// `lines` holds one GeoJSON feature each. Gives [lat, lon, name, sport] by type.
+export async function placesOf(lines) {
+  const places = Object.fromEntries(TYPES.map((type) => [type, []]));
+  const seen = new Set();
+  for await (const line of lines) {
+    const { id, geometry, properties: tags } = JSON.parse(line);
+    const groups = groupsOfTags(tags, TYPES);
+    if (!groups.length || seen.has(objectOf(id))) continue;
+    seen.add(objectOf(id));
+    const place = [...centreOf(geometry), tags.name ?? null];
+    for (const group of groups) {
+      places[group].push(group === "sport" && tags.sport ? [...place, tags.sport] : place);
+    }
+  }
+  return places;
+}
+
+// The outline used to cut the extract, as a closed ring of [lon, lat].
+export function areaOf(poly) {
+  const [, first, ...others] = poly.split(/^END$/m)[0].split("\n").map((line) => line.trim());
+  if (!first || poly.match(/^END$/gm)?.length !== 2) throw new Error("Outline in several pieces");
+  const ring = others.filter(Boolean).map((line) => line.split(/\s+/).map((n) => round(Number(n))));
+  return [...ring, ring[0]];
+}
+
+async function download(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return response;
+}
+
+const osmium = (...args) => execFileSync("osmium", args, { encoding: "utf8" }).trim();
+
+// The content of each file, from the extract.
+async function build(folder) {
+  const [extract, filtered] = [join(folder, "all.osm.pbf"), join(folder, "places.osm.pbf")];
+  const area = areaOf(await (await download(`${SOURCE}/ile-de-france.poly`)).text());
+  const { body } = await download(`${SOURCE}/ile-de-france-latest.osm.pbf`);
+  await pipeline(Readable.fromWeb(body), createWriteStream(extract));
+
+  const tags = TYPES.flatMap((type) => GROUPS[type].tags);
+  const filters = tags.map(([key, value]) => `nwr/${key}${value ? `=${value}` : ""}`);
+  osmium("tags-filter", "--no-progress", "-o", filtered, extract, ...new Set(filters));
+  const exported = spawn(
+    "osmium",
+    ["export", filtered, "-f", "geojsonseq", "-x", "print_record_separator=false", "-u", "type_id"],
+    { stdio: ["ignore", "pipe", "inherit"] }
+  );
+  const ended = new Promise((resolve, reject) => {
+    exported.on("error", reject);
+    exported.on("close", (code) => (code ? reject(new Error(`osmium: ${code}`)) : resolve()));
+  });
+  const [places] = await Promise.all([placesOf(createInterface({ input: exported.stdout })), ended]);
+
+  const empty = TYPES.filter((type) => !places[type].length);
+  if (empty.length) throw new Error(`Nothing found for ${empty}`);
+  const date = osmium("fileinfo", "-g", "header.option.osmosis_replication_timestamp", extract);
+  return { index: { date: date.slice(0, 10), area }, ...places };
+}
+
+// The files that are already published.
+async function online() {
+  const names = ["index", ...TYPES];
+  const url = (name) => `${process.env.NEXT_PUBLIC_SITE_URL}/places/${name}.json`;
+  const files = await Promise.all(names.map(async (name) => (await download(url(name))).json()));
+  return Object.fromEntries(names.map((name, i) => [name, files[i]]));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const folder = await mkdtemp(join(tmpdir(), "places-"));
+  let files;
+  try {
+    files = await build(folder);
+  } catch (error) {
+    // Shown by GitHub on the page of the task.
+    console.log(`::warning::Places not updated, the published ones are kept: ${error.message}`);
+    files = await online();
+  } finally {
+    await rm(folder, { recursive: true });
+  }
+  await mkdir(OUTPUT, { recursive: true });
+  for (const [name, content] of Object.entries(files)) {
+    const text = JSON.stringify(content);
+    await writeFile(join(OUTPUT, `${name}.json`), text);
+    console.log(`${name}: ${name === "index" ? content.date : content.length}, ${text.length} characters`);
+  }
+}
