@@ -39,7 +39,7 @@ Les valeurs vivent dans `frontend/app/globals.css` et `frontend/lib/map-colors.t
 ### Les trois couleurs
 - **Bleu, personne 1** (`#5fc3ee`, foncé `#0b6396`) : sa zone, sa pastille, son trajet.
 - **Jaune, personne 2** (`#ffdf4a`, foncé `#b07a00`) : idem. Les versions foncées servent aux traits fins sur fond blanc.
-- **Vert** (`#0f6b45`) : actions, liens, focus, « Dans la zone ». Sur la carte, la zone commune est `#4fa03c` avec un contour `#0b4a30`.
+- **Vert** (`#0f6b45`) : actions, liens, focus, « Dans la zone ». Sur la carte, la zone commune est `#4fa03c` avec un contour `#0b4a30`. Les zones sont translucides et ne se superposent pas : les rues restent lisibles dessous.
 
 ### Neutral
 - **Blanc** (`#ffffff`) : fond principal. **Voile** (`#f1f5f2`) : sections et fiche ouverte.
@@ -104,7 +104,14 @@ de fausses ombres décoratives.
 - **Lieux de travail :** pastille avec initiale et prénom. **Logements :** maison, verte et pleine dans la zone, blanche hors zone.
 - **Légende :** « Vert : à 30 min max pour vous deux », toujours visible avec la zone.
 
+### Lignes et gares
+- **Lignes :** traits fins aux couleurs officielles, liseré blanc. C'est la seule exception aux trois couleurs : un trait est une ligne de transport, un aplat bleu ou jaune est une personne.
+- **Gares :** point blanc cerclé d'encre, plus grand pour les correspondances. Nom en zoomant, jamais deux noms l'un sur l'autre.
+- **Fiche d'une gare :** le mode est écrit (« Métro », « RER »), la couleur de la pastille ne porte jamais seule l'information.
+- **Sources :** toujours visibles sur la carte ; sur mobile, juste au-dessus du panneau.
+
 ### POI Markers
+- **Échelle:** sans filtre choisi, commerces et parcs seulement, à partir du zoom 15.
 - **Neutral Style:** fond carte inchangé, bordure légère (Border Mist), icône `muted-foreground` — jamais de couleur fonctionnelle spécifique par groupe.
 - **Clustering:** cercle encre, texte blanc ; remplace les couleurs par défaut de leaflet.markercluster.
 - **Visual Hierarchy:** distinction entre groupes POI (éducation, sport, santé, etc.) par icône uniquement, pas par couleur — la carte porte ses couleurs fonctionnelles de personnes et de zone.

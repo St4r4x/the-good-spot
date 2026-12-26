@@ -56,8 +56,9 @@ créer `frontend/.env.local` avec :
 Le cache des points d'intérêt (réduit fortement la consommation du quota
 Geoapify) est activé par défaut en local : `docker compose up --build`
 démarre aussi un Postgres local (`db`), avec la migration
-`supabase/migrations/0001_poi_cache_tiles.sql` appliquée automatiquement au
-premier démarrage. `DATABASE_URL` est déjà pointé dessus dans
+`supabase/migrations/0005_poi_cache.sql` appliquée automatiquement au premier
+démarrage (sur une base locale plus ancienne, l'appliquer à la main ou repartir
+d'un volume vide avec `docker compose down -v`). `DATABASE_URL` est déjà pointé dessus dans
 `docker-compose.yml` — rien à configurer.
 
 Pour peupler ce cache local avec les POI Overpass (OSM) de toute
@@ -77,12 +78,20 @@ sur les exécutions ultérieures.
 
 Hors Docker (ex. déploiement prod), pointer `DATABASE_URL` vers un Postgres
 distant (ex. le pooler Supabase, Project Settings → Database → Connection
-string) après y avoir appliqué la même migration. Sans `DATABASE_URL`,
+string) après y avoir appliqué la même migration (`0005_poi_cache.sql`). Sans `DATABASE_URL`,
 `/pois` continue de fonctionner sans cache (comportement précédent).
 
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://wgfcywjykimvxkwpgdob.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_Kqhf3XYt3o0uQNFe52mojQ_4Ev4NOxu
+```
+
+Les lignes et gares d'Île-de-France affichées sur la carte viennent de
+`frontend/public/transit-idf.json`, généré depuis les données ouvertes
+d'Île-de-France Mobilités (sans clé). À relancer à l'ouverture d'une ligne :
+
+```bash
+cd frontend && node scripts/build-transit.mjs
 ```
 
 La connexion Google nécessite en plus des identifiants OAuth configurés
@@ -118,9 +127,11 @@ mettre à jour si le positionnement ou le style visuel changent.
 - `GET /pois?bbox=lon1,lat1,lon2,lat2&groups=education,sport,commerce,health,parks,catering,public_transport,culture`
   → retourne les points d'intérêt dans le rectangle englobant, fusionnés
   depuis Geoapify et Overpass (OpenStreetMap) et dédupliqués, groupés par
-  catégorie (`name` peut être `null`). Résultats mis en cache par tuile
-  géographique (~1km, 30 jours) si `DATABASE_URL` est configuré — le quota
-  Geoapify n'est décompté que lorsqu'au moins une tuile n'est pas en cache.
+  catégorie (`name` peut être `null`). Seuls les groupes demandés sont cherchés.
+  `partial: true` quand Overpass n'a pas répondu : la liste est alors incomplète.
+  Résultats mis en cache par tuile géographique (~1km) et par groupe, 30 jours,
+  si `DATABASE_URL` est configuré — le quota Geoapify n'est décompté que
+  lorsqu'au moins une tuile n'est pas en cache.
 - `/zone`, `/housing`, `/pois` exigent un JWT Supabase valide en en-tête
   `Authorization: Bearer <token>` (401 sinon), et sont limités à 200 req/jour
   par compte, cumulés sur les trois endpoints.

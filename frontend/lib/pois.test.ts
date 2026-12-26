@@ -1,7 +1,7 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 import type { Poi } from "./api";
-import { filterBySport, nearestPoi, poiBbox, poiLabel, poisInZone, sportLabel, sportLabels, sportsInZone } from "./pois";
+import { filterBySport, shownPoiGroups, nearestPoi, poiBbox, poiLabel, poisInZone, sportLabel, sportLabels, sportsInZone } from "./pois";
 
 const square = (cx: number, cy: number, half: number) =>
   turf.polygon([
@@ -34,6 +34,23 @@ describe("poisInZone", () => {
     const inside = poi({ lat: 0, lon: 0 });
     const outside = poi({ lat: 10, lon: 10 });
     expect(poisInZone([inside, outside], zone)).toEqual([inside]);
+  });
+});
+
+describe("shownPoiGroups", () => {
+  it("shows the chosen filters at every zoom", () => {
+    expect(shownPoiGroups(["health"], false)).toEqual(["health"]);
+    expect(shownPoiGroups(["health"], true)).toEqual(["health"]);
+  });
+
+  it("without a filter, shows shops and parks once close to a neighbourhood", () => {
+    expect(shownPoiGroups([], false)).toEqual([]);
+    expect(shownPoiGroups([], true)).toEqual(["commerce", "parks"]);
+  });
+
+  it("returns the same array for the same answer, so nothing is fetched again", () => {
+    expect(shownPoiGroups([], true)).toBe(shownPoiGroups([], true));
+    expect(shownPoiGroups([], false)).toBe(shownPoiGroups([], false));
   });
 });
 

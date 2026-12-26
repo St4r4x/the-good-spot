@@ -1,10 +1,15 @@
 import math
 import unicodedata
+from collections import defaultdict
 from difflib import SequenceMatcher
+from itertools import product
 
 DUPLICATE_DISTANCE_METERS = 30
 DUPLICATE_NAME_SIMILARITY = 0.8
 EARTH_RADIUS_METERS = 6_371_000
+# Wider than DUPLICATE_DISTANCE_METERS both ways up to 70 degrees of latitude, so
+# duplicates are always in the same cell or in one that touches it.
+CELL_SIZE_DEG = 0.001
 
 
 def normalize_name(name: str | None) -> str:
@@ -52,18 +57,61 @@ def _is_duplicate(poi_a: dict, poi_b: dict) -> bool:
     return similarity >= DUPLICATE_NAME_SIMILARITY
 
 
+def _osm_key(poi: dict) -> tuple | None:
+    if poi["osm_id"] is None or poi["osm_type"] is None:
+        return None
+    return poi["group"], poi["osm_id"], poi["osm_type"][:1].lower()
+
+
+def _cell(poi: dict) -> tuple[int, int]:
+    return math.floor(poi["lat"] / CELL_SIZE_DEG), math.floor(poi["lon"] / CELL_SIZE_DEG)
+
+
+class _Index:
+    """Positions of the kept POIs that a new one could duplicate.
+
+    Only narrows the search: _is_duplicate still decides, so positions left
+    behind by a replaced POI are harmless.
+    """
+
+    def __init__(self) -> None:
+        self._by_osm: dict[tuple, list[int]] = defaultdict(list)
+        self._by_cell: dict[tuple, list[int]] = defaultdict(list)
+
+    @staticmethod
+    def _kind(poi: dict) -> tuple[str, bool]:
+        return poi["group"], poi["osm_id"] is None
+
+    def add(self, position: int, poi: dict) -> None:
+        if key := _osm_key(poi):
+            self._by_osm[key].append(position)
+        self._by_cell[(*self._kind(poi), *_cell(poi))].append(position)
+
+    def candidates(self, poi: dict) -> list[int]:
+        found = set(self._by_osm.get(_osm_key(poi), ()))
+        # Two POIs that both have an OSM id are only compared by id.
+        kinds = [True] if poi["osm_id"] is not None else [True, False]
+        x, y = _cell(poi)
+        for kind, dx, dy in product(kinds, (-1, 0, 1), (-1, 0, 1)):
+            found.update(self._by_cell.get((poi["group"], kind, x + dx, y + dy), ()))
+        return sorted(found)
+
+
 def dedupe_pois(pois: list[dict]) -> list[dict]:
     kept: list[dict] = []
+    index = _Index()
     for poi in pois:
         duplicate_index = next(
-            (i for i, existing in enumerate(kept) if _is_duplicate(existing, poi)),
+            (i for i in index.candidates(poi) if _is_duplicate(kept[i], poi)),
             None,
         )
         if duplicate_index is None:
+            index.add(len(kept), poi)
             kept.append(poi)
         elif (
             poi["source"] == "geoapify"
             and kept[duplicate_index]["source"] != "geoapify"
         ):
+            index.add(duplicate_index, poi)
             kept[duplicate_index] = poi
     return kept

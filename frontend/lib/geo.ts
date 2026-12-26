@@ -9,6 +9,14 @@ export function computeIntersection(
   return turf.intersect(turf.featureCollection([polygon1, polygon2])) ?? null;
 }
 
+// What is only in the first polygon. Null when the second one covers it all.
+export function computeDifference(
+  polygon1: PolygonFeature,
+  polygon2: PolygonFeature
+): PolygonFeature | null {
+  return turf.difference(turf.featureCollection([polygon1, polygon2]));
+}
+
 export function computeUnion(polygons: PolygonFeature[]): PolygonFeature {
   if (polygons.length === 1) return polygons[0];
   return turf.union(turf.featureCollection(polygons)) ?? polygons[0];

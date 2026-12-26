@@ -14,8 +14,8 @@ import os
 
 import httpx
 
-from overpass import fetch_overpass_pois
-from poi_cache import create_pool, upsert_tiles
+from overpass import OVERPASS_GROUPS, fetch_overpass_pois
+from poi_cache import CacheKey, create_pool, upsert_pois
 from poi_tiles import tile_for_point
 
 IDF_BBOX = "1.45,48.12,3.56,49.24"
@@ -25,13 +25,25 @@ async def _fetch_with_retry(
     client: httpx.AsyncClient, bbox: str, attempts: int = 3, delay: float = 5
 ) -> list[dict]:
     for attempt in range(1, attempts + 1):
-        pois = await fetch_overpass_pois(client, bbox)
+        pois = await fetch_overpass_pois(client, bbox, list(OVERPASS_GROUPS))
         if pois:
             return pois
         if attempt < attempts:
             print(f"  (empty response, retrying in {delay}s, attempt {attempt}/{attempts})")
             await asyncio.sleep(delay)
     return []
+
+
+def by_cache_key(pois: list[dict]) -> dict[CacheKey, list[dict]]:
+    # Every group of a tile was searched, so the ones without any POI are cached
+    # as empty instead of being fetched again later.
+    result: dict[CacheKey, list[dict]] = {}
+    for poi in pois:
+        tile = tile_for_point(poi["lat"], poi["lon"])
+        for group in OVERPASS_GROUPS:
+            result.setdefault((*tile, group), [])
+        result[(*tile, poi["group"])].append(poi)
+    return result
 
 
 async def main() -> None:
@@ -52,13 +64,9 @@ async def main() -> None:
             print(f"[{i}/{len(cells)}] fetching {cell}...")
             pois = await _fetch_with_retry(client, cell)
 
-            pois_by_tile: dict[tuple[int, int], list[dict]] = {}
-            for poi in pois:
-                tile = tile_for_point(poi["lat"], poi["lon"])
-                pois_by_tile.setdefault(tile, []).append(poi)
-
-            await upsert_tiles(pool, pois_by_tile)
-            print(f"  -> {len(pois)} POIs across {len(pois_by_tile)} tiles")
+            pois_by_key = by_cache_key(pois)
+            await upsert_pois(pool, pois_by_key)
+            print(f"  -> {len(pois)} POIs across {len({k[:2] for k in pois_by_key})} tiles")
 
             if i < len(cells):
                 await asyncio.sleep(3)

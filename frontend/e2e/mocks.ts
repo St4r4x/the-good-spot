@@ -1,5 +1,5 @@
 import type { Page, Route } from "@playwright/test";
-import type { HousingResult, IsochroneResult, Poi } from "../lib/api";
+import type { HousingResult, IsochroneResult, PoiSearch } from "../lib/api";
 
 export const ADDRESS_1 = "10 Rue de Rivoli, 75001 Paris";
 export const ADDRESS_2 = "20 Avenue Foch, 75116 Paris";
@@ -67,6 +67,6 @@ export async function installApiMocks(page: Page): Promise<void> {
   await page.route("**/api/housing**", (route: Route) => route.fulfill({ json: HOUSING_RESULT }));
 
   await page.route("**/api/pois**", (route: Route) =>
-    route.fulfill({ json: { pois: [] satisfies Poi[] } })
+    route.fulfill({ json: { pois: [], partial: false } satisfies PoiSearch })
   );
 }

@@ -1,3 +1,4 @@
+import itertools
 import os
 import time
 from dataclasses import dataclass
@@ -61,7 +62,7 @@ class _FakeCacheRecord(dict):
 
 class _FakeCachePool:
     def __init__(self) -> None:
-        self.rows: dict[tuple[int, int], dict] = {}
+        self.rows: dict[tuple[int, int, str], dict] = {}
 
     def acquire(self):
         return _FakeCacheConnection(self)
@@ -77,15 +78,18 @@ class _FakeCacheConnection:
     async def __aexit__(self, *exc: object) -> None:
         return None
 
-    async def fetch(self, query: str, tile_xs: list[int], tile_ys: list[int]):
+    async def fetch(
+        self, query: str, tile_xs: list[int], tile_ys: list[int], groups: list[str]
+    ):
         records = []
-        for x, y in zip(tile_xs, tile_ys):
-            row = self._pool.rows.get((x, y))
+        for (x, y), group in itertools.product(zip(tile_xs, tile_ys), groups):
+            row = self._pool.rows.get((x, y, group))
             if row is not None:
                 records.append(
                     _FakeCacheRecord(
                         tile_x=x,
                         tile_y=y,
+                        poi_group=group,
                         pois=row["pois"],
                         fetched_at=row["fetched_at"],
                     )
@@ -93,8 +97,11 @@ class _FakeCacheConnection:
         return records
 
     async def executemany(self, query: str, args: list[tuple]) -> None:
-        for tile_x, tile_y, pois, fetched_at in args:
-            self._pool.rows[(tile_x, tile_y)] = {"pois": pois, "fetched_at": fetched_at}
+        for tile_x, tile_y, group, pois, fetched_at in args:
+            self._pool.rows[(tile_x, tile_y, group)] = {
+                "pois": pois,
+                "fetched_at": fetched_at,
+            }
 
 
 @pytest.fixture

@@ -23,6 +23,18 @@ export const POI_GROUPS_ORDER: PoiGroup[] = [
   "culture",
 ];
 
+// From this zoom, a neighbourhood fills the screen: shops and parks are shown
+// even when no filter was chosen.
+export const CLOSE_UP_ZOOM = 15;
+
+const CLOSE_UP_GROUPS: PoiGroup[] = ["commerce", "parks"];
+const NO_GROUPS: PoiGroup[] = [];
+
+export function shownPoiGroups(selected: PoiGroup[], isCloseUp: boolean): PoiGroup[] {
+  if (selected.length > 0) return selected;
+  return isCloseUp ? CLOSE_UP_GROUPS : NO_GROUPS;
+}
+
 export const POI_GROUP_LABELS: Record<PoiGroup, string> = {
   education: "Éducation",
   sport: "Sport",
