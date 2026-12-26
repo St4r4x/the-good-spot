@@ -42,6 +42,60 @@ describe("placesOf", () => {
   });
 });
 
+describe("placesOf, for the popups", () => {
+  it("puts apart what a popup shows, by position", async () => {
+    const files = await placesOf([
+      at("n1", {
+        shop: "bakery",
+        name: "Pain",
+        opening_hours: "Mo-Su 07:00-20:00",
+        "contact:phone": "+33 1 02 03 04 05",
+        website: "pain.example",
+        "addr:housenumber": "3",
+        "addr:street": "Rue du Lac",
+      }),
+      at("n2", { shop: "bakery", name: "Autre", phone: "0102030406" }, [2.36, 48.85]),
+      at("n3", { shop: "bakery", name: "Rien", "addr:housenumber": "5" }, [2.37, 48.85]),
+    ]);
+    expect(files.bakery).toEqual([
+      [48.85, 2.35, "Pain"],
+      [48.85, 2.36, "Autre"],
+      [48.85, 2.37, "Rien"],
+    ]);
+    expect(files["details-bakery"]).toEqual({
+      "48.85,2.35": {
+        hours: [["Tous les jours", expect.stringMatching(/^7.h.–.20.h$/)]],
+        phone: "01 02 03 04 05",
+        web: "https://pain.example/",
+        address: "3 Rue du Lac",
+      },
+      "48.85,2.36": { phone: "01 02 03 04 06" },
+    });
+  });
+
+  it("keeps the sport and the code of a school in the main file", async () => {
+    const files = await placesOf([
+      at("n1", { leisure: "pitch", sport: "tennis", phone: "0102030405" }),
+      at("n2", { amenity: "school", name: "Lac", "ref:UAI": "0920001A", phone: "0102030405" }),
+      at("n3", { public_transport: "platform", name: "Lac", phone: "0102030405" }),
+    ]);
+    expect(files.sport).toEqual([[48.85, 2.35, null, "tennis"]]);
+    expect(files["details-sport"]).toEqual({ "48.85,2.35": { phone: "01 02 03 04 05" } });
+    // Schools have their own sheet, and there is nothing to say of a bus stop.
+    expect(files.school).toEqual([[48.85, 2.35, "Lac", "0920001A"]]);
+    expect(files).not.toHaveProperty("details-school");
+    expect(files).not.toHaveProperty("details-public_transport");
+  });
+
+  it("says nothing of two places of one type at the same point", async () => {
+    const files = await placesOf([
+      at("n1", { shop: "bakery", name: "Pain", phone: "0102030405" }),
+      at("n2", { shop: "bakery", name: "Autre" }),
+    ]);
+    expect(files["details-bakery"]).toEqual({});
+  });
+});
+
 describe("areaOf", () => {
   it("reads the outline of the region", () => {
     const poly = "ile-de-france\n1\n   1.4E+00   4.8E+01\n   3.5   48.1\n   2.5   49.2\nEND\nEND\n";

@@ -23,8 +23,9 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    loyer ou prix, surface, lien de l'annonce, notes), et la liste se trie par
    trajet total, écart entre les deux trajets ou prix.
 5. Choisis les lieux qui comptent (école, parc, marché, épicerie, padel, sport…) :
-   ils s'affichent sur la carte, et chaque logement testé indique le plus proche de
-   chaque type, à vol d'oiseau.
+   ils s'affichent sur la carte, avec leurs horaires, leur téléphone et leur site quand ils
+   sont connus, et chaque logement testé indique le plus proche de chaque type, à vol
+   d'oiseau.
 6. Ajoute tes propres lieux (un club, une crèche, des proches), cinq au plus : chaque
    logement testé donne le temps pour y aller, à pied jusqu'à 20 min de marche, au plus
    rapide entre la marche et les transports au-delà.
@@ -65,7 +66,7 @@ Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
 - **Lieux d'Île-de-France** : un extrait mensuel d'OpenStreetMap, préparé par
   [Geofabrik](https://download.geofabrik.de/europe/france/ile-de-france.html), publié avec
   l'application et lu par le navigateur. [Overture Maps](https://overturemaps.org) y ajoute
-  les padels, salles de sport et piscines qui manquent.
+  les padels, salles de sport et piscines qui manquent, et des téléphones et sites.
 - **Écoles d'Île-de-France** : [ministère de l'Éducation nationale](https://data.education.gouv.fr)
   (Licence Ouverte), publiées de la même façon. Secteurs des maternelles et élémentaires :
   villes de [Paris](https://data.iledefrance.fr/explore/dataset/secteurs-scolaires/) (ODbL),

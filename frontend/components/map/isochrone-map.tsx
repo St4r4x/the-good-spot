@@ -7,6 +7,7 @@ import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import "leaflet.markercluster";
 import { useEffect, useRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { PlaceCard } from "@/components/place-card";
 import { SchoolCard } from "@/components/school-card";
 import { useTransitLayer } from "@/components/map/use-transit-layer";
 import { computeDifference, type PolygonFeature } from "@/lib/geo";
@@ -21,11 +22,10 @@ import {
   filterBySport,
   nearestLabel,
   POI_GROUP_ICONS,
-  poiLabel,
-  sportLabel,
   type NearestPlace,
 } from "@/lib/pois";
 import type { Person } from "@/lib/people";
+import { placeDetails } from "@/lib/place-details";
 import { schoolSheet, type KnownSchool } from "@/lib/schools";
 import { tripTimes, tripVerdict } from "@/lib/trip";
 import { House, Star } from "lucide-react";
@@ -117,24 +117,22 @@ function myPlacePopup(place: MyPlace, onEdit: () => void, onRemove: () => void):
   return popup;
 }
 
-const SCHOOL_POPUP: L.PopupOptions = { minWidth: 240 };
+const CARD_POPUP: L.PopupOptions = { minWidth: 240 };
 
 const schoolHtml = (school: KnownSchool) => renderToStaticMarkup(<SchoolCard school={school} />);
 
+// The rest of what is known, once loaded.
+async function cardHtml(poi: Poi): Promise<string> {
+  const school = poi.schoolId ? await schoolSheet(poi.schoolId).catch(() => null) : null;
+  if (school) return schoolHtml(school);
+  return renderToStaticMarkup(<PlaceCard poi={poi} details={await placeDetails(poi)} />);
+}
+
 function poiMarker(poi: Poi): L.Marker {
-  const type = poi.name ? `<br>${escapeHtml(sportLabel(poi))}` : "";
-  const { schoolId } = poi;
-  const marker = L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) }).bindPopup(
-    `<strong>${escapeHtml(poiLabel(poi))}</strong>${type}`,
-    schoolId ? SCHOOL_POPUP : undefined
-  );
-  if (schoolId) {
-    marker.on("popupopen", async () => {
-      // Its name is enough when the rest does not load.
-      const school = await schoolSheet(schoolId).catch(() => null);
-      if (school) marker.setPopupContent(schoolHtml(school));
-    });
-  }
+  const marker = L.marker([poi.lat, poi.lon], { icon: poiDivIcon(poi.group) });
+  // Written when it opens: there are thousands of them.
+  marker.bindPopup(() => renderToStaticMarkup(<PlaceCard poi={poi} />), CARD_POPUP);
+  marker.on("popupopen", async () => marker.setPopupContent(await cardHtml(poi)));
   return marker;
 }
 
@@ -355,7 +353,7 @@ export function IsochroneMap({
     if (!map || !shownSchool) return;
     const { school } = shownSchool;
     map.setView([school.lat, school.lon], Math.max(map.getZoom(), 15), { animate: false });
-    L.popup(SCHOOL_POPUP).setLatLng([school.lat, school.lon]).setContent(schoolHtml(school)).openOn(map);
+    L.popup(CARD_POPUP).setLatLng([school.lat, school.lon]).setContent(schoolHtml(school)).openOn(map);
   }, [shownSchool]);
 
   useEffect(() => {
