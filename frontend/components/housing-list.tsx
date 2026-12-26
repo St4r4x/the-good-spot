@@ -6,7 +6,7 @@ import { ItineraryLines, ItinerarySteps } from "@/components/itineraries";
 import type { ShownPlace } from "@/components/map/isochrone-map";
 import { MyPlaceTimes } from "@/components/my-place-times";
 import { NearestPlaces } from "@/components/nearest-places";
-import { PurchaseCheck } from "@/components/purchase-check";
+import { PurchaseCheck, type Buyer } from "@/components/purchase-check";
 import { TripSummary } from "@/components/trip-diagram";
 import {
   gapMinutes,
@@ -40,6 +40,8 @@ type HousingListProps = {
   onShowPlace: (place: ShownPlace) => void;
   onRecompute: (index: number) => void;
   onSaveDetails: (id: string, details: Details) => Promise<boolean>;
+  onSaveIsNew: (id: string, isNew: boolean) => Promise<boolean>;
+  buyer: Buyer;
   hasZone: boolean;
   isLoading: boolean;
 };
@@ -89,6 +91,8 @@ export function HousingList({
   onShowPlace,
   onRecompute,
   onSaveDetails,
+  onSaveIsNew,
+  buyer,
   hasZone,
   isLoading,
 }: HousingListProps) {
@@ -276,7 +280,13 @@ export function HousingList({
                   detailed={isOpen}
                   onShow={(poi) => onShowPlace({ poi, housing: h })}
                 />
-                {isOpen && <PurchaseCheck housing={h} />}
+                {isOpen && (
+                  <PurchaseCheck
+                    housing={h}
+                    buyer={buyer}
+                    onSaveIsNew={(isNew) => onSaveIsNew(h.id!, isNew)}
+                  />
+                )}
                 {isOpen && (
                   <HomeSchools
                     housing={h}

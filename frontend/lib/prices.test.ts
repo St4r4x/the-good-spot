@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadPlacesFile } from "./places";
-import { middleOfSquare, squareKey, squareOf } from "./price-grid";
-import { comparePrice, neighboursOf, pricesAround } from "./prices";
+import { MARKETS, middleOfSquare, squareKey, squareOf } from "./price-grid";
+import { comparePrice, neighboursOf, newPriceLabel, pricesAround } from "./prices";
 
 vi.mock("./places", () => ({ loadPlacesFile: vi.fn() }));
 
@@ -35,6 +35,19 @@ describe("pricesAround", () => {
     expect(neighboursOf(area, 65)).toBeNull();
   });
 
+  it("gives those of the new flats, in wider squares", async () => {
+    const { side } = MARKETS.new;
+    const square = squareOf(LAT, LON, side);
+    const [lat, lon] = middleOfSquare(square, side);
+    files["prices-new-92"] = {
+      trends: [],
+      squares: { [squareKey(square)]: [0, 0, 0, [1000, 1100, 1200, 140], 0, 0] },
+    };
+    const area = (await pricesAround({ ...HOME, lat, lon }, "new"))!;
+    expect(area.trend).toBeNull();
+    expect(neighboursOf(area, 50)).toEqual({ low: 10000, middle: 11000, high: 12000, meters: 1400 });
+  });
+
   it("does not claim that the sales are nearer than they can be", async () => {
     const area = (await pricesAround({ ...HOME, lat: LAT + 0.0008 }))!;
     // 120 m from the middle of the square, which is 89 m away.
@@ -64,6 +77,11 @@ describe("comparePrice", () => {
     expect(verdict(455_000)).toMatchObject({ byMeter: 9100, label: "Au prix des ventes voisines" });
   });
 
+  it("says when they are new ones", () => {
+    const { label } = comparePrice(500_000, 50, neighbours, "new");
+    expect(label).toBe("11\u00a0% au-dessus des ventes neuves voisines");
+  });
+
   it("places a price among the others, from 0 to 100, whatever it is", () => {
     expect(verdict(450_000).positions).toEqual({ low: 37.5, middle: 50, high: 62.5, home: 50 });
     const { low, middle, high, home } = verdict(2_000_000).positions;
@@ -71,5 +89,13 @@ describe("comparePrice", () => {
     expect(home).toBeLessThan(95);
     expect(low < middle && middle < high && high < home).toBe(true);
     expect(verdict(100_000).positions.home).toBeGreaterThan(5);
+  });
+});
+
+describe("newPriceLabel", () => {
+  it("compares new flats with old ones", () => {
+    expect(newPriceLabel(6990, 5650)).toBe("Le neuf coûte ici 24\u00a0% de plus.");
+    expect(newPriceLabel(5000, 5650)).toBe("Le neuf coûte ici 12\u00a0% de moins.");
+    expect(newPriceLabel(5700, 5650)).toBe("Le neuf est ici au même prix.");
   });
 });

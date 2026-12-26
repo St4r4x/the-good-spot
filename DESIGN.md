@@ -90,6 +90,11 @@ de fausses ombres décoratives.
 - **Style:** fond blanc, contour de champ 1px, coins 8px, 44px de haut.
 - **Focus:** bordure verte + ring léger, jamais de glow décoratif.
 
+### Choix entre quelques réponses
+- **Réponses courtes :** des cases côte à côte sur un fond gris ; celle choisie est blanche et
+  à l'encre. **Phrases :** une par ligne, avec un bouton rond vert. Toutes hautes de 44px.
+- Rien n'est coché d'avance dans un questionnaire : une réponse oubliée se verrait trop tard.
+
 ### Panneau de `/app`
 - **Bureau :** un seul panneau flottant de 380px : résumé de la recherche, logement à tester, liste.
 - **Mobile :** une barre en haut (la recherche) et une feuille en bas ; la liste y est repliée pour laisser voir la zone.
@@ -141,6 +146,10 @@ de fausses ombres décoratives.
   l'énergie. Sur une ligne grise, la partie foncée est la moitié des ventes voisines, le trait
   leur milieu, et la maison encadrée le logement. Encre et gris seulement : ni rouge ni vert, ni
   les couleurs habituelles des étiquettes énergie. L'écart est toujours écrit en toutes lettres.
+- **« Nos aides à l'achat » :** s'ouvre dans ce bloc, sous la ligne « Aides ». Une ligne par
+  aide, le montant à droite et une phrase en gris dessous ; un refus a toujours sa raison, sans
+  rouge ni croix. Les aides sont rangées par ce que l'on peut en faire : pour ce logement, pas
+  accessible, à chercher ailleurs.
 - **Pas de note, d'étoile ni de couleur de jugement** sur une école. L'indice social est
   toujours accompagné de ce qu'il décrit.
 

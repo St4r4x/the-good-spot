@@ -31,6 +31,7 @@ const housing = (id: string | undefined, placeTrips: PlaceTrips = {}): HousingMa
   timeToWork2Minutes: 20,
   itineraries: [null, null],
   details: NO_DETAILS,
+  isNew: false,
   placeTrips,
 });
 

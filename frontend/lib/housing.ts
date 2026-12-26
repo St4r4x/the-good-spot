@@ -18,6 +18,8 @@ export type HousingMarker = {
   // tested: its travel times no longer describe the current situation.
   timesOutdated?: boolean;
   details: HousingDetails;
+  // Sold before anyone lived in it.
+  isNew: boolean;
   // To the places this person added.
   placeTrips: PlaceTrips;
 };
@@ -50,6 +52,7 @@ export function buildHousingMarker(
     timeToWork2Minutes: result.time_to_work2_minutes,
     itineraries: [result.trip_to_work1, result.trip_to_work2] as HousingMarker["itineraries"],
     details: NO_DETAILS,
+    isNew: false,
     placeTrips: {},
   };
   return { ...marker, inZone: isInZone(marker, intersection, limits) };

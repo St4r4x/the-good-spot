@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
+import { aidPlace } from "@/lib/aids";
+import type { BuyerAnswers, SavedAnswers } from "@/lib/buyer";
 import { energyLabels, type EnergyLabel } from "@/lib/energy";
 import { NO_DETAILS } from "@/lib/housing-details";
 import { pricesAround, type AreaPrices } from "@/lib/prices";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PurchaseCheck } from "./purchase-check";
 
 vi.mock("@/lib/prices", async (original) => ({
   ...(await original<typeof import("@/lib/prices")>()),
   pricesAround: vi.fn(),
+}));
+vi.mock("@/lib/aids", async (original) => ({
+  ...(await original<typeof import("@/lib/aids")>()),
+  aidPlace: vi.fn(),
 }));
 vi.mock("@/lib/energy", async (original) => ({
   ...(await original<typeof import("@/lib/energy")>()),
@@ -31,13 +37,39 @@ const label = (over: Partial<EnergyLabel> = {}): EnergyLabel => ({
   ...over,
 });
 
+const NEW_AREA: AreaPrices = {
+  ...AREA,
+  trend: null,
+  sizes: [0, 0, [1240, 1300, 1390, 80], 0, 0],
+};
+const COUPLE: BuyerAnswers = {
+  people: 2,
+  lastOwned: "over_10_years",
+  isExempt: false,
+  income: 55_000,
+  isPrivateEmployee: true,
+  isSocialTenant: false,
+};
+
 beforeEach(() => {
-  vi.mocked(pricesAround).mockResolvedValue(AREA);
+  vi.mocked(pricesAround).mockImplementation(async (_, market) => (market === "new" ? NEW_AREA : AREA));
+  vi.mocked(aidPlace).mockResolvedValue({ zone: "Abis", districtMeters: 1676 });
   vi.mocked(energyLabels).mockResolvedValue([label(), label({ letter: "C", surface: 30 })]);
 });
 afterEach(cleanup);
 
-async function show(price: number | null, surface: number | null) {
+type Options = { isNew?: boolean; answers?: SavedAnswers; isSaved?: boolean };
+
+const onSave = vi.fn();
+const onSaveIsNew = vi.fn();
+
+async function show(
+  price: number | null,
+  surface: number | null,
+  { isNew = false, answers = "none", isSaved = true }: Options = {}
+) {
+  onSave.mockReset().mockResolvedValue(isSaved);
+  onSaveIsNew.mockReset().mockResolvedValue(isSaved);
   const housing = {
     lat: 48.8,
     lon: 2.25,
@@ -47,9 +79,12 @@ async function show(price: number | null, surface: number | null) {
     timeToWork2Minutes: 20,
     itineraries: [null, null] as [null, null],
     details: { ...NO_DETAILS, price, surface },
+    isNew,
     placeTrips: {},
   };
-  const { container } = render(<PurchaseCheck housing={housing} />);
+  const { container } = render(
+    <PurchaseCheck housing={housing} buyer={{ answers, onSave }} onSaveIsNew={onSaveIsNew} />
+  );
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   // Numbers are written with narrow spaces.
   return () => container.textContent!.replace(/[\u00a0\u202f]/g, " ");
@@ -134,12 +169,153 @@ describe("PurchaseCheck, what is missing", () => {
 
   it("shows only what is known at the address, or nothing", async () => {
     vi.mocked(pricesAround).mockResolvedValue(null);
+    vi.mocked(aidPlace).mockResolvedValue(null);
     const text = await show(720_000, 58);
     expect(text()).not.toContain("€/m²");
     expect(text()).not.toContain("DGFiP");
     expect(text()).toContain("ADEME");
+    expect(text()).not.toContain("Aides");
     cleanup();
     vi.mocked(energyLabels).mockResolvedValue(null);
     expect((await show(720_000, 58))()).toBe("");
+  });
+});
+
+describe("PurchaseCheck, a new flat", () => {
+  it("compares it with the new ones, then tells what the old ones cost", async () => {
+    const text = await show(778_000, 58, { isNew: true });
+    expect(text()).toContain("13 410 €/m²");
+    expect(text()).toContain("3 % au-dessus des ventes neuves voisines");
+    expect(text()).toContain("La moitié des 30 ventes neuves voisines, de taille semblable");
+    expect(text()).toContain("à moins de 850 m");
+    expect(text()).toContain("À côté, l'ancien se vend 11 170 €/m². Le neuf coûte ici 16 % de plus.");
+    expect(text()).not.toContain("en un an");
+    expect(text()).toContain("TVA comprise");
+  });
+
+  it("still tells what the old ones cost when too few new ones were sold", async () => {
+    vi.mocked(pricesAround).mockImplementation(async (_, market) =>
+      market === "new" ? { ...NEW_AREA, sizes: [] } : AREA
+    );
+    const text = await show(778_000, 58, { isNew: true });
+    expect(text()).toContain("Pas assez de ventes d'appartements neufs de cette taille à moins de 3 km");
+    expect(text()).toContain("À côté, l'ancien se vend 11 170 €/m².");
+    expect(text()).not.toContain("Le neuf coûte ici");
+  });
+
+  it("has no energy label yet", async () => {
+    const text = await show(778_000, 58, { isNew: true });
+    expect(text()).toContain("Étiquette connue à la livraison");
+    expect(text()).not.toContain("à cette adresse");
+  });
+
+  it("is chosen in the sheet", async () => {
+    await show(720_000, 58);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Ancien" }).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "Neuf" }));
+    expect(onSaveIsNew).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("says when the choice could not be saved", async () => {
+    await show(720_000, 58, { isSaved: false });
+    fireEvent.click(screen.getByRole("radio", { name: "Neuf" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("n'a pas pu être enregistré");
+  });
+});
+
+describe("PurchaseCheck, the aids", () => {
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const pick = (question: RegExp, name: string) =>
+    fireEvent.click(within(screen.getByRole("group", { name: question })).getByRole("radio", { name }));
+
+  it("asks a few questions, then saves the answers", async () => {
+    const text = await show(420_000, 58, { isNew: true });
+    click("Trouver nos aides");
+    expect(document.activeElement?.textContent).toBe("Nos aides à l'achat");
+    click("Voir nos aides");
+    expect(screen.getByRole("alert").textContent).toBe("Répondez à toutes les questions.");
+    pick(/Combien serez-vous/, "2");
+    pick(/propriétaires/, "Depuis plus de 10 ans, ou jamais propriétaires");
+    fireEvent.change(screen.getByLabelText(/revenus fiscaux/), { target: { value: "55 000" } });
+    pick(/entreprise privée/, "Oui");
+    pick(/logement social/, "Non");
+    expect(text()).toContain("dans votre compte");
+    click("Voir nos aides");
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(COUPLE));
+    await waitFor(() => expect(screen.queryByLabelText(/revenus fiscaux/)).toBeNull());
+  });
+
+  it("asks recent owners about the exceptions only", async () => {
+    await show(420_000, 58);
+    click("Trouver nos aides");
+    const exceptions = () => screen.queryByRole("group", { name: /l'un de ces cas/ });
+    pick(/propriétaires/, "Depuis 2 à 10 ans");
+    expect(exceptions()).toBeNull();
+    for (const answer of ["Nous le sommes encore", "Depuis moins de 2 ans"]) {
+      pick(/propriétaires/, answer);
+      expect(exceptions()).toBeTruthy();
+    }
+  });
+
+  it("explains that the year of the purchase does not matter", async () => {
+    await show(420_000, 58);
+    click("Trouver nos aides");
+    const question = screen.getByRole("group", { name: /propriétaires/ });
+    const help = document.getElementById(question.getAttribute("aria-describedby")!)!;
+    expect(help.textContent).toContain("pas l'année de l'achat");
+    expect(help.textContent).toContain("Un logement que vous louez à d'autres ne compte pas.");
+  });
+
+  it("gives the amounts, then each aid", async () => {
+    const text = await show(420_000, 58, { isNew: true, answers: COUPLE });
+    expect(text()).toContain("Prêt à taux zéro (PTZ) : 90 000 €");
+    expect(text()).toContain("Prêt Action Logement : jusqu'à 30 000 €");
+    expect(text()).not.toContain("Pour ce logement");
+    click("Voir le détail de nos aides");
+    expect(text()).toContain("Appartement neuf à 420 000 €, 2 personnes");
+    for (const title of ["Pour ce logement", "Pas accessible", "À chercher ailleurs"]) {
+      expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    }
+    expect(text()).toContain("Le plus proche est à 1,7 km.");
+    expect(screen.getByRole("link", { name: "conseiller ADIL" })).toBeTruthy();
+    click("Fermer");
+    expect(text()).not.toContain("Pour ce logement");
+  });
+
+  it("lets them change or erase the answers", async () => {
+    const text = await show(420_000, 58, { answers: COUPLE });
+    click("Voir le détail de nos aides");
+    click("Modifier nos réponses");
+    expect(screen.getByLabelText<HTMLInputElement>(/revenus fiscaux/).value).toBe("55000");
+    click("Annuler");
+    expect(text()).toContain("Pour ce logement");
+    click("Modifier nos réponses");
+    click("Effacer nos réponses");
+    expect(onSave).toHaveBeenCalledWith(null);
+    await waitFor(() => expect(text()).not.toContain("Nos aides à l'achat"));
+  });
+
+  it("keeps what was typed when it could not be saved", async () => {
+    await show(420_000, 58, { answers: COUPLE, isSaved: false });
+    click("Voir le détail de nos aides");
+    click("Modifier nos réponses");
+    fireEvent.change(screen.getByLabelText(/revenus fiscaux/), { target: { value: "60000" } });
+    click("Voir nos aides");
+    expect((await screen.findByRole("alert")).textContent).toContain("n'ont pas pu être enregistrées");
+    expect(screen.getByLabelText<HTMLInputElement>(/revenus fiscaux/).value).toBe("60000");
+  });
+
+  it("says when the answers or the rules could not be loaded", async () => {
+    await show(420_000, 58, { answers: "error" });
+    expect(screen.getByRole("alert").textContent).toContain("Vos réponses n'ont pas pu être chargées");
+    cleanup();
+    vi.mocked(aidPlace).mockRejectedValue(new Error("HTTP 503"));
+    await show(420_000, 58, { answers: COUPLE });
+    expect(screen.getByRole("alert").textContent).toBe("Les aides n'ont pas pu être chargées.");
+  });
+
+  it("is not for a rent", async () => {
+    expect((await show(1250, 58, { answers: COUPLE }))()).not.toContain("Aides");
   });
 });

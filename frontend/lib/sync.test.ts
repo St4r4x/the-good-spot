@@ -123,6 +123,7 @@ describe("housingSearchRowToMarker", () => {
       timeToWork2Minutes: 30,
       itineraries: [null, null],
       details: NO_DETAILS,
+      isNew: false,
       placeTrips: {},
     });
   });
@@ -131,6 +132,11 @@ describe("housingSearchRowToMarker", () => {
     const trips = { "48.9,2.3": { minutes: 12, mode: "walk" as const }, "48.8,2.3": null };
     const row = { id: "h1", created_at: "2026-07-11T00:00:00Z", place_trips: trips };
     expect(housingSearchRowToMarker(row as unknown as HousingSearchRow).placeTrips).toEqual(trips);
+  });
+
+  it("tells a new flat, never tested as one before", () => {
+    const row = { id: "h1", created_at: "2026-07-11T00:00:00Z", is_new: true };
+    expect(housingSearchRowToMarker(row as unknown as HousingSearchRow).isNew).toBe(true);
   });
 
   it("reads the housing's details and drops a link that is not a web link", () => {
@@ -176,6 +182,7 @@ describe("housing updates", () => {
       timeToWork2Minutes: 6,
       itineraries: [null, null],
       details: NO_DETAILS,
+      isNew: false,
       placeTrips: {},
     });
     expect(update).toEqual({
@@ -203,6 +210,7 @@ describe("markerToHousingSearchInsert", () => {
       timeToWork2Minutes: 30,
       itineraries: [null, null],
       details: NO_DETAILS,
+      isNew: false,
       placeTrips: {},
     };
     expect(markerToHousingSearchInsert(marker, "u1")).toEqual({
@@ -400,6 +408,7 @@ describe("itineraries", () => {
       timeToWork2Minutes: 2,
       itineraries: [drive, null] as HousingMarker["itineraries"],
       details: NO_DETAILS,
+      isNew: false,
       placeTrips: {},
     };
     const row = markerToHousingSearchInsert(marker, "u1");

@@ -1,19 +1,28 @@
-// Prices of flats are published by squares of about 200 m and by sizes. Shared by
+// Prices of flats are published by squares of about 200 m or more, and by sizes. Shared by
 // scripts/prices.mjs, which writes the files, and lib/prices.ts, which reads them.
 
 // In degrees, at the latitude of Paris.
 const STEP = { lat: 0.0018, lon: 0.0027 };
 
+// How many of these steps a square has on each side, and how far to look for sales: further,
+// it is another neighbourhood. New flats are sold in fewer places. `prefix` names the files.
+export const MARKETS = {
+  old: { prefix: "prices", side: 1, meters: 1000 },
+  new: { prefix: "prices-new", side: 2, meters: 3000 },
+};
+
+export type Market = keyof typeof MARKETS;
+
 export type Square = [row: number, column: number];
 
-export const squareOf = (lat: number, lon: number): Square => [
-  Math.floor(lat / STEP.lat),
-  Math.floor(lon / STEP.lon),
+export const squareOf = (lat: number, lon: number, side = 1): Square => [
+  Math.floor(lat / STEP.lat / side),
+  Math.floor(lon / STEP.lon / side),
 ];
 
-export const middleOfSquare = ([row, column]: Square): [lat: number, lon: number] => [
-  (row + 0.5) * STEP.lat,
-  (column + 0.5) * STEP.lon,
+export const middleOfSquare = ([row, column]: Square, side = 1): [lat: number, lon: number] => [
+  (row + 0.5) * STEP.lat * side,
+  (column + 0.5) * STEP.lon * side,
 ];
 
 export const squareKey = (square: Square) => square.join("_");
@@ -36,7 +45,8 @@ export const SIZES = [
 export type SquarePrices = [trend: number, ...sizes: ([number, number, number, number] | 0)[]];
 
 export type PricesFile = {
-  // Change of the price in a year, in percent, for a town or its department.
+  // Change of the price in a year, in percent, for a town or its department. None for the new
+  // flats.
   trends: [name: string, percent: number][];
   squares: Record<string, SquarePrices>;
 };
