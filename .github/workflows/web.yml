@@ -5,9 +5,10 @@ name: Site
 on:
   # From another branch, builds without publishing.
   workflow_dispatch:
-  # For the places, which change with time.
+  # For the places, which change with time. Twice a month: their source sometimes refuses the
+  # machine that GitHub gives.
   schedule:
-    - cron: "23 4 2 * *"
+    - cron: "23 4 2,16 * *"
   push:
     branches: [main]
     paths: [frontend/**, supabase/functions/api/groups.ts, .github/workflows/web.yml]

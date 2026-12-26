@@ -110,9 +110,9 @@ cd frontend && node scripts/build-places.mjs
 ## Mettre en ligne
 
 - **L'application** : `.github/workflows/web.yml` la publie à chaque fusion dans `main`, et
-  le 2 de chaque mois pour mettre à jour les lieux. Si leur source ne répond pas, ceux qui
-  sont en ligne sont gardés, et la tâche affiche un avertissement. GitHub suspend cette tâche
-  mensuelle après 60 jours sans activité dans le dépôt.
+  le 2 et le 16 de chaque mois pour mettre à jour les lieux. Si leur source ne répond pas,
+  ceux qui sont en ligne sont gardés, et la tâche affiche un avertissement avec la raison.
+  GitHub suspend ces mises à jour après 60 jours sans activité dans le dépôt.
 - **La base et la fonction** : à la main, avant de fusionner ce qui en dépend. Passer
   la nouvelle migration dans l'éditeur SQL de Supabase, puis
   `supabase functions deploy api`.
