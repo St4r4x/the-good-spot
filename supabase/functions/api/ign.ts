@@ -1,11 +1,12 @@
 // Walking and driving times from the French mapping agency. No key needed.
-import { jsonOf, type Point, request, UpstreamError } from "./http.ts";
+import { jsonOf, type Path, type Point, request, UpstreamError } from "./http.ts";
 
 const API_URL = "https://data.geopf.fr/navigation";
 // The only two it has.
 const PROFILES = { walk: "pedestrian", drive: "car" };
 const COMMON = { resource: "bdtopo-valhalla", timeUnit: "minute" };
 const TIMEOUT = 15;
+const PATH_PRECISION = 5;
 
 export type IgnMode = keyof typeof PROFILES;
 
@@ -28,11 +29,11 @@ export async function fetchZone([lat, lon]: Point, minutes: number, mode: IgnMod
 }
 
 // Null when there is no route between the two points.
-export async function fetchSeconds(
+export async function fetchRoute(
   [homeLat, homeLon]: Point,
   [workLat, workLon]: Point,
   mode: IgnMode,
-): Promise<number | null> {
+): Promise<{ seconds: number; path: Path | null } | null> {
   const params = {
     ...COMMON,
     start: `${homeLon},${homeLat}`,
@@ -40,13 +41,17 @@ export async function fetchSeconds(
     profile: PROFILES[mode],
     optimization: "fastest",
     getSteps: false,
+    geometryFormat: "polyline",
   };
   const response = await request(`${API_URL}/itineraire`, { params, timeout: TIMEOUT });
   if (response.status === 404 && (await response.clone().text()).includes("No path found")) {
     await response.body?.cancel();
     return null;
   }
-  const { duration } = await jsonOf(response);
+  const { duration, geometry } = await jsonOf(response);
   if (typeof duration !== "number") throw new UpstreamError("Unexpected answer");
-  return duration * 60;
+  const path = typeof geometry === "string"
+    ? { points: geometry, precision: PATH_PRECISION }
+    : null;
+  return { seconds: duration * 60, path };
 }

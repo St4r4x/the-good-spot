@@ -25,7 +25,6 @@ import {
   shownPoiGroups,
   sportsInZone,
 } from "@/lib/pois";
-import type { KnownSchool } from "@/lib/schools";
 import { accountAccess } from "@/lib/profile";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -45,7 +44,7 @@ import {
 } from "@/lib/sync";
 import { usePlaceTrips } from "@/lib/use-place-trips";
 import { usePois } from "@/lib/use-pois";
-import type { HousingMarker, WorkResult } from "@/components/map/isochrone-map";
+import type { HousingMarker, ShownPlace, WorkResult } from "@/components/map/isochrone-map";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -91,7 +90,7 @@ export function IsochroneApp() {
   const [isLoadingHousing, setIsLoadingHousing] = useState(false);
   const [focus, setFocus] = useState<{ index: number; token: number } | null>(null);
   // A new object each time, so that asking twice for the same one shows it again.
-  const [shownSchool, setShownSchool] = useState<{ school: KnownSchool } | null>(null);
+  const [shownPlace, setShownPlace] = useState<ShownPlace | null>(null);
   const [poiGroups, setPoiGroups] = useState<PoiGroup[]>([]);
   const [isCloseUp, setIsCloseUp] = useState(false);
   const {
@@ -471,7 +470,7 @@ export function IsochroneApp() {
         intersection={intersection}
         housingMarkers={housingMarkers}
         focus={focus}
-        shownSchool={shownSchool}
+        shownPlace={shownPlace}
         // Without a shared zone, the list where they are changed is not there.
         myPlaces={(intersection && myPlaces) ?? NO_PLACES}
         placeFocus={placeFocus}
@@ -624,9 +623,9 @@ export function IsochroneApp() {
             onOpenChange={setIsListOpen}
             onRemove={handleRemoveHousing}
             onFocus={handleFocusHousing}
-            onShowSchool={(school) => {
+            onShowPlace={(place) => {
               foldPanelOverMap();
-              setShownSchool({ school });
+              setShownPlace(place);
             }}
             onRecompute={(index) =>
               testHousing(housingMarkers[index].resolvedAddress, housingMarkers[index])

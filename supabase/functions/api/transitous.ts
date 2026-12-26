@@ -4,11 +4,11 @@
 // only, requests that say who calls and how to reach them, a visible link to their
 // sources, and an agreement above 720 requests a day.
 import { useQuota } from "./database.ts";
-import { jsonOf, type Params, type Point, request, UpstreamError } from "./http.ts";
+import { jsonOf, type Params, type Path, type Point, request, UpstreamError } from "./http.ts";
 import { type MultiPolygon, reachOnFoot, zoneOf } from "./zone.ts";
 
 const API_URL = "https://api.transitous.org/api/v1";
-const HEADERS = { "User-Agent": "the-good-spot/2.3.0 (+https://github.com/St4r4x/the-good-spot)" };
+const HEADERS = { "User-Agent": "the-good-spot/2.7.0 (+https://github.com/St4r4x/the-good-spot)" };
 const TIMEOUT = 15;
 // Everyone together, a little below their threshold.
 const DAILY_LIMIT = 700;
@@ -59,6 +59,7 @@ type Leg = {
   routeShortName?: string;
   routeColor?: string;
   routeTextColor?: string;
+  legGeometry?: Path;
 };
 type Itinerary = {
   duration: number;
@@ -67,13 +68,19 @@ type Itinerary = {
   transfers: number;
   legs: Leg[];
 };
+type Step = Record<string, unknown> & { path: Path | null };
+// By public transport, each step has its own path instead.
 export type Trip = {
   mode: string;
   departure?: string;
   arrival?: string;
   transfers?: number;
-  legs: object[];
+  legs: Step[];
+  path?: Path | null;
 };
+
+// The database refuses a trip of 20,000 characters. Two hours in trains take 12,000.
+const MAX_CHARACTERS = 18_000;
 
 // "2027-01-05 08:31"
 const PARIS = new Intl.DateTimeFormat("sv-SE", {
@@ -163,8 +170,11 @@ function directionOf({ headsign, tripTo }: Leg): string | null {
   return (isUseful ? headsign : tripTo?.name || headsign) || null;
 }
 
-function stepsOf({ startTime, legs }: Itinerary): object[] {
-  const steps: object[] = [];
+const pathOf = ({ legGeometry }: Leg): Path | null =>
+  legGeometry ? { points: legGeometry.points, precision: legGeometry.precision } : null;
+
+function stepsOf({ startTime, legs }: Itinerary): Step[] {
+  const steps: Step[] = [];
   let previousEnd = startTime;
   for (const leg of legs) {
     const minutes = Math.round(leg.duration / 60);
@@ -179,13 +189,16 @@ function stepsOf({ startTime, legs }: Itinerary): object[] {
         to: leg.to.name,
         minutes,
         wait_minutes: Math.round((Date.parse(leg.startTime) - Date.parse(previousEnd)) / MINUTE),
+        path: pathOf(leg),
       });
     } else if (minutes) {
-      steps.push({ kind: "walk", minutes, to: leg.to.name === "END" ? null : leg.to.name });
+      const to = leg.to.name === "END" ? null : leg.to.name;
+      steps.push({ kind: "walk", minutes, to, path: pathOf(leg) });
     }
     previousEnd = leg.endTime;
   }
-  return steps;
+  if (JSON.stringify(steps).length <= MAX_CHARACTERS) return steps;
+  return steps.map((step) => ({ ...step, path: null }));
 }
 
 // The best trip. Null without any route.
@@ -215,7 +228,11 @@ export async function fetchTrip(
     (a, b) => a.duration - b.duration || a.transfers - b.transfers,
   );
   if (!best) return null;
-  const trip = best.legs.every((leg) => leg.mode === "WALK") ? { mode: "walk", legs: [] } : {
+  if (best.legs.every((leg) => leg.mode === "WALK")) {
+    const trip = { mode: "walk", legs: [], path: pathOf(best.legs[0]) };
+    return { seconds: best.duration, trip };
+  }
+  const trip = {
     mode: "transit",
     departure: parisTime(best.startTime),
     arrival: parisTime(best.endTime),

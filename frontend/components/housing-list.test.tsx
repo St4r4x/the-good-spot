@@ -5,12 +5,13 @@ import type { Itinerary } from "@/lib/itinerary";
 import type { MyPlace } from "@/lib/my-places";
 import { peopleOf } from "@/lib/people";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HousingList } from "./housing-list";
 
 afterEach(cleanup);
 
-const WALK: Itinerary = { mode: "walk", legs: [] };
+const WALK: Itinerary = { mode: "walk", legs: [], path: null };
 const METRO: Itinerary = {
   mode: "transit",
   departure: "08:31",
@@ -61,7 +62,8 @@ function renderList(
   items: HousingMarker[],
   onSaveDetails = vi.fn(async () => true),
   onRecompute: (index: number) => void = () => {},
-  myPlaces: MyPlace[] = []
+  myPlaces: MyPlace[] = [],
+  others: Partial<ComponentProps<typeof HousingList>> = {}
 ) {
   render(
     <HousingList
@@ -74,11 +76,12 @@ function renderList(
       myPlaces={myPlaces}
       onRemove={() => {}}
       onFocus={() => {}}
-      onShowSchool={() => {}}
+      onShowPlace={() => {}}
       onRecompute={onRecompute}
       onSaveDetails={onSaveDetails}
       hasZone
       isLoading={false}
+      {...others}
     />
   );
   return onSaveDetails;
@@ -105,6 +108,26 @@ describe("HousingList own places", () => {
       "Piscine : 14 min à pied (1,1 km à vol d'oiseau)",
       "Club à 2,2 km",
     ]);
+  });
+});
+
+describe("HousingList nearest places", () => {
+  it("shows one on the map from an open sheet", () => {
+    const shop = { lat: 1, lon: 2.001, name: "Primeur", group: "grocery" as const };
+    const onShowPlace = vi.fn();
+    const near = [
+      { group: "grocery" as const, poi: shop, meters: 110 },
+      { group: "padel" as const, poi: null, meters: 5000 },
+    ];
+    const home = housing("a");
+    renderList([home], undefined, undefined, [], { nearest: [near], onShowPlace });
+    expect(screen.queryByRole("button", { name: /Épicerie/ })).toBeNull();
+    open("a");
+    fireEvent.click(screen.getByRole("button", { name: "Épicerie à 110 m : Primeur" }));
+    expect(onShowPlace).toHaveBeenCalledWith({ poi: shop, housing: home });
+    // There is none to show.
+    expect(screen.queryByRole("button", { name: /Padel/ })).toBeNull();
+    expect(screen.getByText("Padel à plus de 5 km")).toBeTruthy();
   });
 });
 
@@ -193,6 +216,14 @@ describe("HousingList itineraries", () => {
     expect(screen.getByRole("heading", { name: /À pied, 20 min/ })).toBeTruthy();
   });
 
+  it("offers to draw the trips of a housing tested before they could be", () => {
+    const onRecompute = vi.fn();
+    const old: Itinerary = { mode: "walk", legs: [] };
+    renderList([housing("a"), { ...housing("b"), itineraries: [WALK, old] }], undefined, onRecompute);
+    fireEvent.click(screen.getByRole("button", { name: /^Dessiner les trajets/ }));
+    expect(onRecompute).toHaveBeenCalledWith(1);
+  });
+
   it("offers to look for an itinerary that is not known", () => {
     const onRecompute = vi.fn();
     renderList(
@@ -245,7 +276,7 @@ describe("HousingList sorting", () => {
         myPlaces={[]}
         onRemove={onRemove}
         onFocus={onFocus}
-        onShowSchool={() => {}}
+        onShowPlace={() => {}}
         onRecompute={() => {}}
         onSaveDetails={async () => true}
         hasZone

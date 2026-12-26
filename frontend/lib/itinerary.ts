@@ -12,6 +12,9 @@ export const RIDE_NAMES = {
   other: "Ligne",
 } as const;
 
+// An outline, in the encoding of Google. See `decodePath`.
+export type Path = { points: string; precision: number };
+
 export type Ride = {
   kind: keyof typeof RIDE_NAMES;
   line: string | null;
@@ -24,10 +27,11 @@ export type Ride = {
   minutes: number;
   // Between the previous step and the departure.
   wait_minutes: number;
+  path?: Path | null;
 };
 
 // `to` is null for the last one, to the workplace.
-type Walk = { kind: "walk"; minutes: number; to: string | null };
+type Walk = { kind: "walk"; minutes: number; to: string | null; path?: Path | null };
 
 export type Step = Ride | Walk;
 
@@ -39,6 +43,8 @@ export type Itinerary = {
   arrival?: string;
   transfers?: number;
   legs: Step[];
+  // Of the whole trip, when it has no steps.
+  path?: Path | null;
 };
 
 export function isRide(step: Step): step is Ride {

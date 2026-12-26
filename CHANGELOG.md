@@ -5,6 +5,20 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-26
+
+### Added
+- Toucher un logement dessine ses deux trajets sur la carte, avec les lignes à leurs couleurs et
+  la marche en pointillés. « Dessiner les trajets » les ajoute aux logements déjà testés.
+- Depuis la fiche d'un logement, toucher « Épicerie à 200 m » montre ce lieu sur la carte.
+
+### Changed
+- Les terrains de padel sans nom prennent celui du club, du stade ou du parc où ils sont, avec
+  ses informations : 78 terrains sur 100 ont un nom dans OpenStreetMap, contre 28 avant.
+- Une école ouverte depuis la fiche d'un logement est montrée avec ce logement.
+- La publication utilise les versions actuelles des outils de GitHub (`checkout` et
+  `setup-node` 6).
+
 ## [2.6.0] - 2026-12-26
 
 ### Added

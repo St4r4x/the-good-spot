@@ -266,7 +266,10 @@ Deno.test("says so when the Geoapify key is missing", async () => {
 });
 
 Deno.test("housing: the best trip of each person, with their own modes and hour", async () => {
-  const answers = { [URLS.plan]: { itineraries: [METRO] }, [URLS.ignRoute]: { duration: 15 } };
+  const answers = {
+    [URLS.plan]: { itineraries: [METRO] },
+    [URLS.ignRoute]: { duration: 15, geometry: "by road" },
+  };
   await withServices(answers, async ({ calls }) => {
     const { body } = await get("housing", {
       ...HOUSING,
@@ -276,7 +279,8 @@ Deno.test("housing: the best trip of each person, with their own modes and hour"
     });
     assertEquals([body.time_to_work1_minutes, body.time_to_work2_minutes], [20, 15]);
     assertEquals(body.trip_to_work1.legs[0].line, "13");
-    assertEquals(body.trip_to_work2, { mode: "drive", legs: [] });
+    const path = { points: "by road", precision: 5 };
+    assertEquals(body.trip_to_work2, { mode: "drive", legs: [], path });
     const asked = Object.fromEntries(
       calls(URLS.plan).map((c) => [c.params.toPlace, Number(c.params.time.slice(11, 13))]),
     );
@@ -292,7 +296,7 @@ Deno.test("housing: by bicycle, from Geoapify", async () => {
   await withServices({ [URLS.routing]: seconds(610) }, async ({ calls }) => {
     const { body } = await get("housing", { ...HOUSING, modes1: "bicycle", modes2: "bicycle" });
     assertEquals(body.time_to_work1_minutes, 10);
-    assertEquals(body.trip_to_work1, { mode: "bicycle", legs: [] });
+    assertEquals(body.trip_to_work1, { mode: "bicycle", legs: [], path: null });
     assertEquals(calls(URLS.routing)[0].params.waypoints, "48.855,2.359|48.85,2.35");
   });
 });
@@ -307,7 +311,7 @@ Deno.test("housing: keeps a duration when the steps are not known", async () => 
     await withServices(answers, async () => {
       const { body } = await get("housing", { ...HOUSING, modes1: "transit", modes2: "drive" });
       assertEquals([body.time_to_work1_minutes, body.trip_to_work1], [30, null]);
-      assertEquals(body.trip_to_work2, { mode: "drive", legs: [] });
+      assertEquals(body.trip_to_work2, { mode: "drive", legs: [], path: null });
     });
   }
 });

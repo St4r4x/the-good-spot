@@ -3,6 +3,7 @@
 import { HomeSchools } from "@/components/home-schools";
 import { HousingDetails } from "@/components/housing-details";
 import { ItineraryLines, ItinerarySteps } from "@/components/itineraries";
+import type { ShownPlace } from "@/components/map/isochrone-map";
 import { MyPlaceTimes } from "@/components/my-place-times";
 import { NearestPlaces } from "@/components/nearest-places";
 import { TripSummary } from "@/components/trip-diagram";
@@ -18,8 +19,8 @@ import type { HousingDetails as Details } from "@/lib/housing-details";
 import type { MyPlace } from "@/lib/my-places";
 import type { Person } from "@/lib/people";
 import type { NearestPlace } from "@/lib/pois";
-import type { KnownSchool } from "@/lib/schools";
 import { tripTimes, tripVerdict } from "@/lib/trip";
+import { isUntraced } from "@/lib/trip-lines";
 import { cn } from "@/lib/utils";
 import { ChevronDown, RefreshCw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -35,7 +36,7 @@ type HousingListProps = {
   onOpenChange: (open: boolean) => void;
   onRemove: (index: number) => void;
   onFocus: (index: number) => void;
-  onShowSchool: (school: KnownSchool) => void;
+  onShowPlace: (place: ShownPlace) => void;
   onRecompute: (index: number) => void;
   onSaveDetails: (id: string, details: Details) => Promise<boolean>;
   hasZone: boolean;
@@ -67,6 +68,13 @@ function Recompute({ text, label, onClick, disabled }: RecomputeProps) {
   );
 }
 
+// What asking for the trips again would bring.
+function missingTrips({ itineraries }: HousingMarker): string | null {
+  if (itineraries.includes(null)) return "Chercher l'itinéraire";
+  const isKnown = itineraries.every((trip) => trip && !isUntraced(trip));
+  return isKnown ? null : "Dessiner les trajets";
+}
+
 export function HousingList({
   items,
   nearest,
@@ -77,7 +85,7 @@ export function HousingList({
   onOpenChange,
   onRemove,
   onFocus,
-  onShowSchool,
+  onShowPlace,
   onRecompute,
   onSaveDetails,
   hasZone,
@@ -157,6 +165,7 @@ export function HousingList({
         {order.map((i) => {
           const h = items[i];
           const isOpen = h.id !== undefined && openId === h.id;
+          const lookupText = missingTrips(h);
           return (
             <li
               key={h.id ?? `${h.lat},${h.lon},${i}`}
@@ -247,10 +256,10 @@ export function HousingList({
                     ) : (
                       <ItineraryLines itineraries={h.itineraries} />
                     )}
-                    {hasZone && h.itineraries.includes(null) && (
+                    {hasZone && lookupText && (
                       <Recompute
-                        text="Chercher l'itinéraire"
-                        label={`Chercher l'itinéraire de ${h.resolvedAddress}`}
+                        text={lookupText}
+                        label={`${lookupText} de ${h.resolvedAddress}`}
                         onClick={() => onRecompute(i)}
                         disabled={isLoading}
                       />
@@ -261,8 +270,17 @@ export function HousingList({
                   </>
                 )}
                 <MyPlaceTimes places={myPlaces} housing={h} detailed={isOpen} />
-                <NearestPlaces places={nearest[i]} detailed={isOpen} />
-                {isOpen && <HomeSchools housing={h} onShow={onShowSchool} />}
+                <NearestPlaces
+                  places={nearest[i]}
+                  detailed={isOpen}
+                  onShow={(poi) => onShowPlace({ poi, housing: h })}
+                />
+                {isOpen && (
+                  <HomeSchools
+                    housing={h}
+                    onShow={(school) => onShowPlace({ school, housing: h })}
+                  />
+                )}
                 {h.id && (
                   <HousingDetails
                     id={`${id}-${h.id}`}

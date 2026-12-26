@@ -188,6 +188,7 @@ Deno.test("a trip describes each step in Paris time", async () => {
     to: "Champs-Élysées - Clemenceau",
     minutes: 5,
     wait_minutes: 0,
+    path: null,
   };
   assertEquals(await trip([itinerary(21, legs, 1)]), {
     seconds: 1260,
@@ -197,11 +198,11 @@ Deno.test("a trip describes each step in Paris time", async () => {
       arrival: "08:52",
       transfers: 1,
       legs: [
-        { kind: "walk", minutes: 2, to: "Liège" },
+        { kind: "walk", minutes: 2, to: "Liège", path: null },
         metro,
-        { kind: "walk", minutes: 3, to: "Champs-Élysées - Clemenceau" },
+        { kind: "walk", minutes: 3, to: "Champs-Élysées - Clemenceau", path: null },
         { ...metro, line: "1", minutes: 6, wait_minutes: 2 },
-        { kind: "walk", minutes: 3, to: null },
+        { kind: "walk", minutes: 3, to: null, path: null },
       ],
     },
   });
@@ -263,7 +264,31 @@ Deno.test("a trip that arrives long before is a last resort", async () => {
 Deno.test("people walk when it is as fast", async () => {
   const onFoot = itinerary(8, [walk("07:52", "08:00", 480)]);
   const result = await trip([itinerary(8, [ride("07:40", "07:48", 480)])], [onFoot]);
-  assertEquals(result, { seconds: 480, trip: { mode: "walk", legs: [] } });
+  assertEquals(result, { seconds: 480, trip: { mode: "walk", legs: [], path: null } });
+});
+
+Deno.test("a trip says where each step goes", async () => {
+  const path = (points: string) => ({ legGeometry: { points, precision: 7, length: 2 } });
+  const legs = [
+    { ...walk("07:31", "07:33", 120, "Liège"), ...path("on foot") },
+    ride("07:33", "07:38", 300, path("by metro")),
+  ];
+  const result = await trip([itinerary(7, legs)]);
+  assertEquals((result!.trip.legs as { path: unknown }[]).map((leg) => leg.path), [
+    { points: "on foot", precision: 7 },
+    { points: "by metro", precision: 7 },
+  ]);
+  const onFoot = itinerary(8, [{ ...walk("07:52", "08:00", 480), ...path("all the way") }]);
+  assertEquals((await trip([], [onFoot]))!.trip.path, { points: "all the way", precision: 7 });
+});
+
+Deno.test("a trip too long to be saved goes without its outline", async () => {
+  // The database refuses more than 20,000 characters, with the escaped ones.
+  const legs = [
+    ride("07:33", "07:38", 300, { legGeometry: { points: "\\".repeat(9_000), precision: 7 } }),
+  ];
+  const leg = await firstLeg([itinerary(5, legs)]);
+  assertEquals([leg.line, leg.path], ["13", null]);
 });
 
 Deno.test("there may be no trip at all", async () => {
