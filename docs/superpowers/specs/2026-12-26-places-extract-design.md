@@ -78,11 +78,39 @@ Une zone de 60 min contient plus de 20 000 restaurants, et autant d'arrêts. La 
 de centaines d'îlots : seuls ceux qui entourent un lieu sont examinés. Les repères sont posés
 par paquets de 1 000, et la page répond entre deux.
 
+## Ce qu'Overture Maps ajoute
+
+Des clubs récents manquent dans OpenStreetMap, à l'IGN et chez le ministère des Sports, alors
+qu'ils ont une page Facebook. [Overture Maps](https://overturemaps.org) publie chaque mois ces
+fiches d'établissements : c'est gratuit, sans clé, et chaque fiche a une note de confiance.
+`frontend/scripts/overture.mjs` n'en lit que l'Île-de-France, en une dizaine de secondes.
+
+Mesuré sur les 794 000 fiches de la région :
+
+- **Trois types seulement** : padel (+21), salle de sport (+270) et piscine (+24). Les crèches
+  contiennent des mairies et des écoles, les marchés des paniers de producteurs.
+- **Confiance d'au moins 0,8** : 87 % de ces piscines sont aussi dans OpenStreetMap, contre
+  46 % de celles qui ont une note plus basse.
+- **Le nom compte autant que la catégorie** : « Pompes Funèbres Alain Padel » n'est pas un club,
+  et beaucoup de « gym » sont des gymnases ou des clubs de gymnastique. Un nom ambigu est
+  refusé.
+- **Pas de doublons** : un lieu du même type à moins de 200 m est le même, ou à moins de 1 km si
+  un nom contient l'autre, car les adresses sont approximatives. OpenStreetMap a la priorité.
+  Deux salles de sport voisines peuvent donc n'en faire qu'une.
+- **Sans les fiches de Foursquare**, dont la licence (Apache 2.0) demande de joindre des
+  mentions. Elles n'auraient ajouté qu'un club de padel, et aucune n'atteint 0,8.
+
+Une des deux sources manque : les fichiers en ligne servent de base, et l'autre complète quand
+c'est possible. Relancer l'ajout sur des fichiers qui l'ont déjà reçu n'ajoute rien.
+
+Écarté : Google Maps, dont les conditions interdisent de montrer les lieux sur cette carte.
+
 ## Limites
 
 - Un nouveau lieu met jusqu'à un mois à apparaître. La liste des filtres donne la date.
 - GitHub suspend les tâches mensuelles d'un dépôt public resté 60 jours sans activité. Les
   lieux restent alors ceux de la dernière publication.
+- Une fiche d'Overture peut être périmée (club fermé) ou placée à une adresse imprécise.
 - Des lieux manquent dans OpenStreetMap : par exemple 7 des 13 terrains de padel et 19 des
   157 piscines que connaît l'IGN (dont des spas et des hôtels). L'inverse est vrai aussi.
 - Les rares lieux décrits par une relation `type=site`, sans contour, sont perdus.

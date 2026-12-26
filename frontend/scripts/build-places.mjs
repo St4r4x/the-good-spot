@@ -3,7 +3,8 @@
 // installed:
 //   node scripts/build-places.mjs
 //
-// Source: OpenStreetMap contributors, ODbL, from the extracts of Geofabrik.
+// Sources: OpenStreetMap contributors, ODbL, from the extracts of Geofabrik, and Overture
+// Maps for what they do not have (see overture.mjs).
 import { execFileSync, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -14,6 +15,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { GROUPS, groupsOfTags, OLD_GROUPS } from "../../supabase/functions/api/groups.ts";
+import { addPlaces, overturePlaces } from "./overture.mjs";
 
 const SOURCE = process.env.PLACES_SOURCE ?? "https://download.geofabrik.de/europe/france";
 const OUTPUT = fileURLToPath(new URL("../public/places/", import.meta.url));
@@ -101,8 +103,12 @@ async function build(folder) {
   return { index: { date: date.slice(0, 10), area }, ...places };
 }
 
-// The files that are already published.
-async function online() {
+// The files that are already published, when a source does not answer.
+async function online(error) {
+  // Shown by GitHub on the page of the task.
+  // `fetch` only gives its reason as the cause.
+  const reason = [error.message, error.cause?.code, error.cause?.message].filter(Boolean).join(", ");
+  console.log(`::warning::Places not updated, the published ones are kept: ${reason}`);
   const names = ["index", ...TYPES];
   const url = (name) => `${process.env.NEXT_PUBLIC_SITE_URL}/places/${name}.json`;
   const files = await Promise.all(names.map(async (name) => (await download(url(name))).json()));
@@ -111,18 +117,10 @@ async function online() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const folder = await mkdtemp(join(tmpdir(), "places-"));
-  let files;
-  try {
-    files = await build(folder);
-  } catch (error) {
-    // Shown by GitHub on the page of the task.
-    // `fetch` only gives its reason as the cause.
-    const reason = [error.message, error.cause?.code, error.cause?.message].filter(Boolean).join(", ");
-    console.log(`::warning::Places not updated, the published ones are kept: ${reason}`);
-    files = await online();
-  } finally {
-    await rm(folder, { recursive: true });
-  }
+  let files = await build(folder).catch(online);
+  await rm(folder, { recursive: true });
+  // Those already published may have some of them: they are not added twice.
+  files = await overturePlaces(files.index.area).then((places) => addPlaces(files, places), online);
   await mkdir(OUTPUT, { recursive: true });
   for (const [name, content] of Object.entries(files)) {
     const text = JSON.stringify(content);

@@ -158,6 +158,11 @@ export function PoiFilters({
             <p className="text-xs text-muted-foreground">
               Lieux d&apos;Île-de-France relevés sur OpenStreetMap le{" "}
               {new Date(date).toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "UTC" })}.
+              Padels, salles de sport et piscines complétés avec{" "}
+              <a href="https://overturemaps.org" className="underline underline-offset-2">
+                Overture Maps
+              </a>
+              .
             </p>
           )}
         </div>

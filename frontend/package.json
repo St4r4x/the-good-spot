@@ -1,6 +1,6 @@
 {
   "name": "the-good-spot-frontend",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -39,6 +39,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
+    "hyparquet": "^1.35.3",
     "jsdom": "^29.1.1",
     "tailwindcss": "^4",
     "typescript": "^5",
