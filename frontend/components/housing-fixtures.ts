@@ -27,9 +27,11 @@ export const housing = (
 
 export const COUPLE: BuyerAnswers = {
   people: 2,
+  isSingleBorrower: false,
   lastOwned: "over_10_years",
   isExempt: false,
   income: 55_000,
+  savings: 40_000,
   isPrivateEmployee: true,
   isSocialTenant: false,
 };

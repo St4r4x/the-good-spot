@@ -39,7 +39,7 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    le compare aux ventes voisines (en Île-de-France), et retrouve les étiquettes énergie
    connues à son adresse. Un appartement neuf est comparé au neuf, avec le prix de l'ancien à
    côté. Un repère, pas une estimation : l'étage, l'état ou une terrasse n'y sont pas comptés.
-9. Trouve vos aides à l'achat : cinq questions, posées une à la fois dès qu'un prix est connu,
+9. Trouve vos aides à l'achat : quelques questions, posées une à la fois dès qu'un prix est connu,
    donnent pour chaque logement le prêt à taux zéro et ses mensualités, le prêt Action
    Logement, les frais de notaire réduits, la TVA à 5,5 % ou le bail réel solidaire, et la
    raison de chaque refus.

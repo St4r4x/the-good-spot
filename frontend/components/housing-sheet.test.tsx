@@ -131,7 +131,7 @@ describe("the sheet of a housing", () => {
     await loaded();
     expect(screen.getByRole("region", { name: INVITE })).toBeTruthy();
     expect(screen.queryByText("Trouver nos aides")).toBeNull();
-    expect(screen.getByRole("link", { name: "Répondre à 5 questions" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Répondre à 7 questions" }).getAttribute("href")).toBe(
       "#logements/a/aides"
     );
     cleanup();
@@ -153,7 +153,7 @@ describe("the sheet of a housing", () => {
 
   it("goes on from the invitation when the questions were left", () => {
     show(housing("a", { price: 420_000 }), { answers: "none", closedTopic: "aides" });
-    expect(document.activeElement?.textContent).toBe("Répondre à 5 questions");
+    expect(document.activeElement?.textContent).toBe("Répondre à 7 questions");
   });
 
   it("does not speak of aids for a rent", async () => {

@@ -7,9 +7,11 @@ vi.mock("./places", () => ({ loadPlacesFile: vi.fn() }));
 
 const COUPLE: BuyerAnswers = {
   people: 2,
+  isSingleBorrower: false,
   lastOwned: "over_10_years",
   isExempt: false,
   income: 55_000,
+  savings: null,
   isPrivateEmployee: true,
   isSocialTenant: false,
 };
@@ -36,7 +38,7 @@ describe("the PTZ of a new flat", () => {
   it("is a share of the price, up to a limit, paid back later", () => {
     expect(ptz()).toMatchObject({ kind: "here", value: "90 000 €" });
     expect(ptz().details).toBe(
-      "40 % du prix, compté jusqu'à 225 000 €. Sans intérêts. Rien à rembourser pendant 2 ans, puis 577 € par mois pendant 13 ans. Au plus le montant de vos autres prêts."
+      "40 % du prix, compté jusqu'à 225 000 €. Sans intérêts. Rien à rembourser pendant 2 ans, puis 577 € par mois pendant 13 ans. Au plus le montant de vos autres prêts : ajoutez votre apport pour le vérifier."
     );
     expect(ptz({ price: 200_000 }).details).toMatch(/^40 % du prix\. Sans intérêts\./);
     expect(ptz({ price: 200_000 }).value).toBe("80 000 €");
@@ -77,6 +79,48 @@ describe("the PTZ of a new flat", () => {
   it("gives the most it can be before the price is known", () => {
     expect(ptz({ price: null })).toMatchObject({ value: "jusqu'à 90 000 €" });
     expect(ptz({ price: null }).details).toContain("Ajoutez le prix du logement pour le montant exact.");
+  });
+
+  it("tells what is left to borrow after the savings", () => {
+    const details = (savings: number) => ptz({ answers: { savings } }).details;
+    expect(ptz({ answers: { savings: 100_000 } }).value).toBe("90 000 €");
+    expect(details(100_000)).toMatch(/Avec 100 000 € d'apport, il resterait 230 000 € à emprunter\.$/);
+    expect(details(0)).toMatch(/Sans apport, il resterait 330 000 € à emprunter\.$/);
+    expect(details(0)).not.toContain("Au plus");
+  });
+
+  it("is not more than the other loans, which the savings make smaller", () => {
+    // 420 000 = 260 000 of savings, and two loans of 80 000.
+    expect(ptz({ answers: { savings: 260_000 } })).toMatchObject({ value: "80 000 €" });
+    expect(ptz({ answers: { savings: 260_000 } }).details).toBe(
+      "40 % du prix, compté jusqu'à 225 000 €, mais pas plus que vos autres prêts : votre apport le limite. Sans intérêts. Rien à rembourser pendant 2 ans, puis 513 € par mois pendant 13 ans. Avec 260 000 € d'apport, il resterait 80 000 € à emprunter."
+    );
+    expect(ptz({ answers: { savings: 240_000 } }).value).toBe("90 000 €");
+    expect(ptz({ answers: { savings: 420_000 } })).toMatchObject({
+      kind: "no",
+      details: "Il complète un autre prêt, et votre apport couvre déjà le prix.",
+    });
+  });
+
+  it("can be a quarter more than the other loans with the lowest income", () => {
+    // The example of service-public.gouv.fr: 50 000 € with at most 10 000 € of savings.
+    const value = (savings: number) =>
+      ptz({ price: 100_000, answers: { income: 20_000, people: 1, savings } }).value;
+    expect(value(10_000)).toBe("50 000 €");
+    expect(value(19_000)).toBe("45 000 €");
+  });
+
+  it("does not count the savings before the price is known", () => {
+    expect(ptz({ price: null, answers: { savings: 400_000 } })).toMatchObject({ value: "jusqu'à 90 000 €" });
+    expect(ptz({ price: null, answers: { savings: 400_000 } }).details).toContain(
+      "Au plus le montant de vos autres prêts. Ajoutez le prix"
+    );
+  });
+
+  it("tells someone who borrows alone what to have confirmed", () => {
+    const confirm = "Si l'autre personne achète aussi sans emprunter, faites confirmer ce montant par la banque";
+    expect(ptz({ answers: { isSingleBorrower: true } }).details).toContain(confirm);
+    expect(ptz({}).details).not.toContain("sans emprunter");
   });
 
   it("changes with the zone", () => {
@@ -179,9 +223,10 @@ describe("the other aids", () => {
 
   it("tells a couple that only those who borrow must not be owners", () => {
     const details = (options: Options) => aid("Prêt à taux zéro", options)!.details;
-    const alone = "si l'un de vous peut emprunter seul, répondez pour cette personne";
+    const alone = "si l'un de vous peut emprunter seul, changez la réponse à « Qui empruntera ? »";
     expect(details({ answers: { lastOwned: "still", people: 2 } })).toContain(alone);
     expect(details({ answers: { lastOwned: "still", people: 1 } })).not.toContain(alone);
+    expect(details({ answers: { lastOwned: "still", isSingleBorrower: true } })).not.toContain(alone);
     // It would not help them.
     expect(details({ isNew: false, answers: { lastOwned: "still", people: 2 } })).not.toContain(alone);
     expect(details({ answers: { lastOwned: "still", people: 2, income: 500_000 } })).not.toContain(alone);
@@ -203,6 +248,10 @@ describe("the other aids", () => {
     expect(fees({ lastOwned: "still", people: 2 })?.details).toContain(share);
     expect(fees({ lastOwned: "still", people: 1 })?.details).not.toContain(share);
     expect(aid("Frais de notaire", { isNew: false, price: null })?.value).toBe("0,5 % du prix");
+    // The one who does not borrow can be a buyer too.
+    const each = "Si l'autre achète aussi et a été propriétaire récemment, seulement pour votre part.";
+    expect(fees({ isSingleBorrower: true })?.details).toContain(each);
+    expect(fees({ isSingleBorrower: false })?.details).not.toContain(each);
   });
 
   it("lists what is left to those who still own their home", () => {

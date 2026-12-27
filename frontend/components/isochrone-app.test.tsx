@@ -785,9 +785,11 @@ describe("buying a home", () => {
   const answersRow = {
     user_id: "u1",
     people: 2,
+    is_single_borrower: false,
     last_owned: "over_10_years",
     is_exempt: false,
     income: 55000,
+    savings: 40000,
     is_private_employee: true,
     is_social_tenant: false,
   };
@@ -821,7 +823,7 @@ describe("buying a home", () => {
 
   it("saves the answers in the account, then erases them", async () => {
     await openAt("#logements/h1/aides");
-    expect(await screen.findByText("Appartement ancien à 420 000 €, 2 personnes")).toBeTruthy();
+    expect(await screen.findByText("Appartement ancien à 420 000 €, 2 personnes, 40 000 € d'apport")).toBeTruthy();
     follow("Modifier nos réponses");
     follow(/^Revenus fiscaux/);
     fireEvent.change(screen.getByLabelText(/^Revenus de/), { target: { value: "90000" } });
@@ -834,7 +836,7 @@ describe("buying a home", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Effacer nos réponses" }));
     await at("#logements/h1");
-    expect(await screen.findByRole("link", { name: "Répondre à 5 questions" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Répondre à 7 questions" })).toBeTruthy();
     expect(deletes()).toEqual([{ table: "buyer_answers", op: "delete", id: "u1" }]);
   });
 

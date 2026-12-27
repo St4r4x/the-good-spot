@@ -10,7 +10,10 @@ import { cn } from "@/lib/utils";
 function describe({ isNew, details: { price } }: HousingMarker, answers: BuyerAnswers): string {
   const flat = `Appartement ${isNew ? "neuf" : "ancien"}`;
   const cost = price === null ? "" : ` à ${price.toLocaleString("fr-FR")}\u00a0€`;
-  return `${flat}${cost}, ${peopleLabel(answers)}`;
+  const savings = answers.savings
+    ? `, ${answers.savings.toLocaleString("fr-FR")}\u00a0€ d'apport`
+    : "";
+  return `${flat}${cost}, ${peopleLabel(answers)}${savings}`;
 }
 
 type AidsDetailsProps = { housing: HousingMarker; answers: BuyerAnswers };
