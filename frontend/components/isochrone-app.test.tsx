@@ -207,8 +207,10 @@ const calls = (path: string) =>
 // Opens the app on a screen, once the zone of the saved search is known.
 const openAt = async (hash = "") => {
   window.history.replaceState(null, "", hash || "/app/");
-  render(<IsochroneApp />);
+  const { rerender } = render(<IsochroneApp />);
   await waitFor(() => expect(map.props.work2).not.toBeNull());
+  // What has just been drawn may not listen to a finger yet: drawing again waits for that.
+  rerender(<IsochroneApp />);
 };
 const onDesktop = (width = 1366) =>
   vi.stubGlobal("matchMedia", (query: string) => ({
