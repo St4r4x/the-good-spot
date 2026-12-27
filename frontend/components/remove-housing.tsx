@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionLine } from "@/components/action-line";
 import { FieldError } from "@/components/field-error";
 import { Button } from "@/components/ui/button";
 import { useFocus } from "@/lib/use-focus";
@@ -49,25 +50,19 @@ function Confirm({ onRemove, onKeep }: ConfirmProps) {
   );
 }
 
-// At the end of the sheet. There is no way back, so it asks before.
+// There is no way back, so it asks before.
 export function RemoveHousing({ onRemove }: { onRemove: OnRemove }) {
   const [step, setStep] = useState<"offered" | "asked" | "kept">("offered");
   const buttonRef = useFocus<HTMLButtonElement>(step === "kept");
+  if (step === "asked") return <Confirm onRemove={onRemove} onKeep={() => setStep("kept")} />;
   return (
-    <div className="border-b border-border md:border-t md:border-b-0">
-      {step === "asked" ? (
-        <Confirm onRemove={onRemove} onKeep={() => setStep("kept")} />
-      ) : (
-        <button
-          ref={buttonRef}
-          type="button"
-          onClick={() => setStep("asked")}
-          className="flex min-h-13 w-full cursor-pointer items-center gap-3.5 px-5 text-left text-[15px] font-semibold text-destructive outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-        >
-          <Trash2 aria-hidden className="size-5.5 shrink-0" />
-          Supprimer ce logement
-        </button>
-      )}
-    </div>
+    <ActionLine
+      Icon={Trash2}
+      ref={buttonRef}
+      onClick={() => setStep("asked")}
+      className="text-destructive"
+    >
+      Supprimer ce logement
+    </ActionLine>
   );
 }

@@ -20,11 +20,14 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    meilleur trajet réel (parmi les moyens de transport choisis) vers chacun des
    deux lieux de travail, avec les lignes à prendre et les correspondances, et dit
    si les deux durées conviennent. Touche un logement sur la carte pour y voir ses
-   deux trajets.
+   deux trajets, ou appuie longtemps n'importe où (clic droit sur ordinateur) pour savoir à qui
+   l'endroit convient et le tester.
 4. Suis tes recherches dans « Logements » : la liste se trie par trajet total, écart
    entre les deux trajets ou prix, et la fiche de chacun donne l'essentiel sur chaque
    sujet (trajets, prix, aides, écoles, lieux autour, annonce et notes), le détail à un
-   geste. Ce qui vaut pour tous est dans « Notre projet ».
+   geste. Ce qui vaut pour tous est dans « Notre projet ». Sur un téléphone, glisse un logement
+   vers la droite pour passer à l'étape suivante, vers la gauche pour l'écarter ; un appui long
+   ouvre ses actions, dont « Partager ».
 5. Choisis les lieux qui comptent (école, parc, marché, épicerie, padel, sport…) :
    ils s'affichent sur la carte, avec leurs horaires, leur téléphone et leur site quand ils
    sont connus, et chaque logement testé indique le plus proche de chaque type, à vol

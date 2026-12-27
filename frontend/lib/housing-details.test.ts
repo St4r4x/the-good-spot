@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   homeSummary,
+  nextStep,
   priceText,
   detailsToForm,
   NO_DETAILS,
@@ -96,5 +97,22 @@ describe("parseDetailsForm", () => {
         error: expect.stringMatching(/surface/i),
       });
     }
+  });
+});
+
+describe("nextStep", () => {
+  it("goes on until the application is sent", () => {
+    const labels = [null, "to_contact", "visit_planned", "visited"] as const;
+    expect(labels.map((status) => nextStep(status)?.label)).toEqual([
+      "À contacter",
+      "Visite prévue",
+      "Visité",
+      "Dossier déposé",
+    ]);
+    expect(nextStep("applied")).toBeNull();
+  });
+
+  it("takes a rejected one back, from the start", () => {
+    expect(nextStep("rejected")).toEqual({ status: null, label: "Reprendre" });
   });
 });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { currentView, go, goBackTo, goUp, parentOf, parseView, viewHash, type View } from "./view";
+import { currentView, go, goBackTo, goUp, leaveSheet, parentOf, parseView, viewHash, type View } from "./view";
 
 describe("viewHash", () => {
   it("goes both ways", () => {
@@ -84,6 +84,23 @@ describe("go", () => {
     // In place of the sheet: the map is still what comes before.
     expect(window.location.hash).toBe("#logements");
     expect(window.history.length).toBe(length);
+  });
+
+  it("leaves a sheet for the map when it was opened from there, for the list otherwise", async () => {
+    go({ space: "map", home: "h1" });
+    go({ space: "homes", home: "h1" });
+    go({ space: "homes", home: "h1", topic: "prix" });
+    let isBack = back();
+    goUp();
+    await isBack;
+    isBack = back();
+    leaveSheet();
+    await isBack;
+    expect(window.location.hash).toBe("#carte/h1");
+    go({ space: "project" });
+    go({ space: "homes", home: "h1" });
+    leaveSheet();
+    expect(window.location.hash).toBe("#logements");
   });
 
   it("leaves several screens at once, for the one they were reached through", async () => {

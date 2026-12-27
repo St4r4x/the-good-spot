@@ -121,6 +121,17 @@ export function goUp(): void {
   else go(parent, { replace: true });
 }
 
+// A sheet covers what it was opened from: the map, or the list.
+export function isSheetOverMap(): boolean {
+  const view = currentView();
+  return view.space === "homes" && trail().at(-1) === viewHash({ space: "map", home: view.home });
+}
+
+export function leaveSheet(): void {
+  if (isSheetOverMap()) window.history.back();
+  else goUp();
+}
+
 // Leaves all the screens opened since, so that Back does not go through them again.
 export function backToHash(hash: string): void {
   const known = trail();

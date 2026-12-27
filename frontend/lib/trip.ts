@@ -26,6 +26,14 @@ export function tripVerdict(
   return late < 0 ? "Hors zone" : `${excess[late]} min de trop pour ${people[late].inSentence}`;
 }
 
+// The same for a point on the map, from the outline of each person's zone.
+export function pointVerdict(isInside: Pair<boolean>, people: Pair<Person>): string {
+  if (isInside.every(Boolean)) return "Dans la zone";
+  if (!isInside.some(Boolean)) return "Trop loin pour vous deux";
+  const [near, far] = isInside[0] ? people : [people[1], people[0]];
+  return `Assez près pour ${near.inSentence}, trop loin pour ${far.inSentence}`;
+}
+
 // Room taken by the house and the person's badge, as a share of a side.
 const NEAREST = 0.16;
 

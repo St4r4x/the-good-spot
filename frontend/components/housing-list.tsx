@@ -1,6 +1,7 @@
 "use client";
 
 import { Recompute, type OnRecompute } from "@/components/recompute";
+import { SlideRow, wereSlidesShown } from "@/components/slide-row";
 import { PageTitle } from "@/components/sub-page";
 import { TripLine, Verdict } from "@/components/trip-diagram";
 import { buttonVariants } from "@/components/ui/button";
@@ -15,13 +16,22 @@ import {
   type HousingMarker,
   type HousingSort,
 } from "@/lib/housing";
-import { homeSummary, HOUSING_STATUS_LABELS, priceText } from "@/lib/housing-details";
+import {
+  homeSummary,
+  HOUSING_STATUS_LABELS,
+  nextStep,
+  priceText,
+  type HousingStatus,
+} from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
 import { priceLabel } from "@/lib/prices";
 import { useFocus } from "@/lib/use-focus";
+import { useGlide } from "@/lib/use-glide";
 import { useAids, usePrices } from "@/lib/use-home";
+import { useMedia } from "@/lib/use-media";
+import { isCalm } from "@/lib/use-touch";
 import { cn } from "@/lib/utils";
-import { Euro, HandCoins, Plus, type LucideIcon } from "lucide-react";
+import { Check, Euro, HandCoins, Plus, Undo2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type FactLineProps = { Icon: LucideIcon; isStrong?: boolean; children: ReactNode };
@@ -74,6 +84,12 @@ type RowProps = {
   // Where it is in the list, which can change while it is open.
   position: number;
   onRecompute: OnRecompute;
+  // What sliding it leads to.
+  onStatus: (housing: HousingMarker, status: HousingStatus | null) => void;
+  // What else there is to do with it.
+  onMenu: (id: string) => void;
+  isShowingSlides: boolean;
+  onSlidesShown: () => void;
 };
 
 function HousingRow({
@@ -87,6 +103,10 @@ function HousingRow({
   isJustClosed,
   position,
   onRecompute,
+  onStatus,
+  onMenu,
+  isShowingSlides,
+  onSlidesShown,
 }: RowProps) {
   const { id, resolvedAddress, details, isNew, timesOutdated } = housing;
   const { street, town } = splitHome(housing);
@@ -96,6 +116,8 @@ function HousingRow({
   const price = priceText(details, isForRent);
   const summary = homeSummary(details, isNew, town);
   const isKnown = details.price !== null && details.surface !== null;
+  const isRejected = details.status === "rejected";
+  const next = nextStep(details.status);
 
   // It can have been opened from the map, or moved by a new price.
   useEffect(() => {
@@ -103,12 +125,20 @@ function HousingRow({
   }, [isOpened, position]);
 
   return (
-    <li
+    <SlideRow
       ref={rowRef}
-      className={cn(
-        "relative flex flex-col gap-1.5 border-t border-border px-5 py-3.5 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none",
-        isOpened && "bg-muted"
-      )}
+      right={
+        next && {
+          label: next.label,
+          Icon: isRejected ? Undo2 : Check,
+          onSlide: () => onStatus(housing, next.status),
+        }
+      }
+      left={isRejected ? null : { label: "Écarter", Icon: X, onSlide: () => onStatus(housing, "rejected") }}
+      onHold={() => onMenu(id)}
+      isShowing={isShowingSlides}
+      onShown={onSlidesShown}
+      className={cn("flex flex-col gap-1.5 px-5 py-3.5 hover:bg-muted", isOpened && "bg-muted")}
     >
       <div className="flex items-baseline gap-3">
         {/* Its link covers the whole row. */}
@@ -116,10 +146,11 @@ function HousingRow({
           ref={linkRef}
           to={{ space: "homes", home: id }}
           title={resolvedAddress}
+          draggable={false}
           aria-current={isOpened || undefined}
           className={cn(
             "min-w-0 flex-1 font-bold outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset",
-            details.status === "rejected" && "text-muted-foreground"
+            isRejected && "text-muted-foreground"
           )}
         >
           {street}
@@ -156,12 +187,14 @@ function HousingRow({
       )}
       {isKnown && !isForRent && <PriceLine housing={housing} goal={goal} />}
       {typeof answers === "object" && <AidLine housing={housing} goal={goal} answers={answers} />}
-    </li>
+    </SlideRow>
   );
 }
 
-type HousingListProps = {
+type HousingListProps = Pick<RowProps, "onRecompute" | "onStatus" | "onMenu"> & {
   housings: HousingMarker[];
+  sort: HousingSort;
+  onSortChange: (sort: HousingSort) => void;
   // When those of before could not be loaded.
   error: string | null;
   people: [Person, Person];
@@ -172,8 +205,9 @@ type HousingListProps = {
   // Whose sheet is open, or was until now.
   openedId?: string;
   closedId?: string;
+  // Nothing covers it.
+  isShown: boolean;
   takesFocus: boolean;
-  onRecompute: OnRecompute;
   // With the form to test another one. Otherwise that is on another page.
   isBesideMap: boolean;
   children: ReactNode;
@@ -181,16 +215,27 @@ type HousingListProps = {
 
 export function HousingList({
   housings,
+  sort,
+  onSortChange,
   error,
   openedId,
   closedId,
+  isShown,
   takesFocus,
   isBesideMap,
   children,
   ...row
 }: HousingListProps) {
-  const [sort, setSort] = useState<HousingSort>("gap");
   const count = `${housings.length} logement${housings.length > 1 ? "s" : ""}`;
+  const listRef = useRef<HTMLUListElement>(null);
+  const sorted = housingOrder(housings, sort).map((i) => housings[i]);
+  const notePlaces = useGlide(listRef, sorted.map(({ id }) => id).join());
+  const isTouched = useMedia("(pointer: coarse)");
+  const [areSlidesKnown, setAreSlidesKnown] = useState(() => wereSlidesShown() || isCalm());
+  const showing =
+    isShown && isTouched && !areSlidesKnown
+      ? sorted.find(({ details: { status } }) => status !== "rejected" && nextStep(status))
+      : undefined;
 
   return (
     <>
@@ -223,7 +268,7 @@ export function HousingList({
           <span className="shrink-0">Trier par</span>
           <select
             value={sort}
-            onChange={(e) => setSort(e.target.value as HousingSort)}
+            onChange={(e) => onSortChange(e.target.value as HousingSort)}
             className="h-11 min-w-0 cursor-pointer rounded-lg bg-card font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {Object.entries(HOUSING_SORT_LABELS).map(([value, label]) => (
@@ -234,20 +279,23 @@ export function HousingList({
           </select>
         </label>
       )}
-      <ul className="border-b border-border empty:hidden">
-        {housingOrder(housings, sort).map((i, position) => {
-          const housing = housings[i];
-          return (
-            <HousingRow
-              key={housing.id}
-              housing={housing}
-              isOpened={housing.id === openedId}
-              isJustClosed={housing.id === closedId}
-              position={position}
-              {...row}
-            />
-          );
-        })}
+      <ul
+        ref={listRef}
+        onPointerDownCapture={notePlaces}
+        className="border-b border-border empty:hidden"
+      >
+        {sorted.map((housing, position) => (
+          <HousingRow
+            key={housing.id}
+            housing={housing}
+            isOpened={housing.id === openedId}
+            isJustClosed={housing.id === closedId}
+            position={position}
+            isShowingSlides={housing === showing}
+            onSlidesShown={() => setAreSlidesKnown(true)}
+            {...row}
+          />
+        ))}
       </ul>
     </>
   );

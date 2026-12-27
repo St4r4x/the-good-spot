@@ -1,5 +1,7 @@
+import { getJson } from "./get-json";
 import type { Home, NewHousing } from "./housing";
 import { NO_DETAILS, parseListingUrl } from "./housing-details";
+import { nearestAddress } from "./nearest-address";
 import { metersBetween } from "./pois";
 
 // What a listing says of a housing. Nothing else of it is kept.
@@ -24,8 +26,6 @@ export type ListingPlace = {
 
 // Not an official service: it can stop at any time, and the address is asked for instead.
 const LISTINGS = "https://www.bienici.com/realEstateAd.json";
-const GEOCODER = "https://data.geopf.fr/geocodage/reverse";
-const TIMEOUT = 10_000;
 
 // Further, the schools and the shops around would be those of another district.
 const MAX_METERS = 500;
@@ -61,14 +61,6 @@ export function findLink(text: string): string | null {
   return `https://www.bienici.com${new URL(link).pathname}`;
 }
 
-async function getJson(url: string, params: Record<string, string>) {
-  const response = await fetch(`${url}?${new URLSearchParams(params)}`, {
-    signal: AbortSignal.timeout(TIMEOUT),
-  });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response.json();
-}
-
 type Blur = { type: string; radius?: number; position?: { lat: number; lon: number } };
 
 // How far from its position it says the housing can be.
@@ -79,22 +71,14 @@ function blurMeters({ type, radius }: Blur): number {
 
 async function placeOf(blur: Blur | undefined): Promise<ListingPlace | null> {
   if (!blur?.position || blurMeters(blur) > MAX_METERS) return null;
-  const { lat, lon } = blur.position;
-  const { features } = await getJson(GEOCODER, {
-    lat: String(lat),
-    lon: String(lon),
-    index: "address",
-    limit: "1",
-  });
-  if (!features.length) return null;
-  const [{ geometry, properties }] = features;
-  const { type, name, postcode, city, distance } = properties;
-  if (type !== "housenumber" || distance > blurMeters(blur) + MAX_GAP) return null;
+  const found = await nearestAddress(blur.position.lat, blur.position.lon);
+  if (!found?.isNumbered || found.distance > blurMeters(blur) + MAX_GAP) return null;
+  const { address, lat, lon, distance } = found;
   const meters = Math.max(blurMeters(blur), distance);
   return {
-    address: `${name}, ${postcode} ${city}, France`,
-    lat: geometry.coordinates[1],
-    lon: geometry.coordinates[0],
+    address,
+    lat,
+    lon,
     meters: meters <= SAME_ADDRESS_METERS ? null : Math.ceil(meters / 10) * 10,
   };
 }

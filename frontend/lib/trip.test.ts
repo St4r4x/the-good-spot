@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { peopleOf } from "./people";
-import { tripPositions, tripVerdict, type HomeTrips } from "./trip";
+import { pointVerdict, tripPositions, tripVerdict, type HomeTrips } from "./trip";
 
 const housing = (t1: number, t2: number, inZone = false, timesOutdated = false): HomeTrips => ({
   inZone,
@@ -21,6 +21,17 @@ describe("tripVerdict", () => {
     [housing(40, 20, false, true), "Hors zone"],
   ])("explains %#", (h, expected) => {
     expect(tripVerdict(h, [30, 30], people)).toBe(expected);
+  });
+});
+
+describe("pointVerdict", () => {
+  it.each([
+    [[true, true], "Dans la zone"],
+    [[true, false], "Assez près pour Léa, trop loin pour le lieu 2"],
+    [[false, true], "Assez près pour le lieu 2, trop loin pour Léa"],
+    [[false, false], "Trop loin pour vous deux"],
+  ] as [[boolean, boolean], string][])("explains %s", (inside, expected) => {
+    expect(pointVerdict(inside, people)).toBe(expected);
   });
 });
 
