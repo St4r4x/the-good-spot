@@ -1,16 +1,22 @@
+import type { LucideIcon } from "lucide-react";
+
 // The national list of addresses, from the browser: it costs nothing and has no daily limit.
 const GEOCODER = "https://data.geopf.fr/geocodage/search";
 const PARIS = { lat: "48.8566", lon: "2.3522" };
 // It refuses fewer.
-const MIN_LETTERS = 3;
+export const MIN_LETTERS = 3;
 
 export type Suggestion = {
   name: string;
-  town: string;
+  // What tells it from another one of the same name.
+  detail: string;
   // What is written in the field once chosen.
   text: string;
   lat: number;
   lon: number;
+  // How to call it, for a place that has a name.
+  label?: string;
+  Icon?: LucideIcon;
 };
 
 type Feature = {
@@ -36,7 +42,7 @@ export async function suggestAddresses(query: string, signal?: AbortSignal): Pro
     const town = `${postcode} ${city}`;
     // Not every number is in the list: the one that was typed is not lost.
     const name = type === "street" && number ? `${number} ${known}` : known;
-    return { name, town, text: type === "municipality" ? town : `${name}, ${town}`, lat, lon };
+    return { name, detail: town, text: type === "municipality" ? town : `${name}, ${town}`, lat, lon };
   });
 }
 

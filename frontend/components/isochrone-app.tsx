@@ -38,6 +38,7 @@ import {
 import { keepDraft } from "@/lib/buyer-memory";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPlace, type PoiGroup } from "@/lib/api";
 import {
+  centreOf,
   computeIntersection,
   computeUnion,
   isPointInPolygon,
@@ -60,7 +61,13 @@ import {
   type HousingStatus,
 } from "@/lib/housing-details";
 import { isSameListing, withListing, type Listing } from "@/lib/listing";
-import { rowToMyPlace, type MyPlace, type MyPlaceRow, type PlaceTrips } from "@/lib/my-places";
+import {
+  rowToMyPlace,
+  type MyPlace,
+  type MyPlaceDraft,
+  type MyPlaceRow,
+  type PlaceTrips,
+} from "@/lib/my-places";
 import { peopleOf } from "@/lib/people";
 import {
   CLOSE_UP_ZOOM,
@@ -637,17 +644,12 @@ export function IsochroneApp() {
 
   // Resolves to what went wrong, if anything.
   async function handleSavePlace(
-    name: string,
-    address: string,
+    { name, address, at }: MyPlaceDraft,
     place: MyPlace | null
   ): Promise<string | null> {
     let location;
     try {
-      // A new name alone does not need the address to be found again.
-      location =
-        place?.address === address
-          ? { resolved_address: address, lat: place.lat, lon: place.lon }
-          : await fetchPlace(address);
+      location = at ? { resolved_address: address, ...at } : await fetchPlace(address);
     } catch (err) {
       return problemOf(err);
     }
@@ -729,9 +731,11 @@ export function IsochroneApp() {
   // Back from saying where the housing of a listing is, to give another one.
   const isFormNext = previous?.space === "test" && previous.isPlacing === true;
 
+  const zoneCentre = useMemo(() => intersection && centreOf(intersection), [intersection]);
   const editPlaces = {
     places: myPlaces,
     error: placesError,
+    near: zoneCentre,
     editing: editedPlace,
     onEditingChange: setEditedPlace,
     onSave: handleSavePlace,

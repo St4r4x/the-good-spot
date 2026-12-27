@@ -1,6 +1,6 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
-import { computeDifference, computeIntersection, computeUnion, isPointInPolygon } from "./geo";
+import { centreOf, computeDifference, computeIntersection, computeUnion, isPointInPolygon } from "./geo";
 
 const square = (cx: number, cy: number, half: number) =>
   turf.polygon([
@@ -63,5 +63,13 @@ describe("isPointInPolygon", () => {
   it("returns false for a point outside the polygon", () => {
     const a = square(0, 0, 1);
     expect(isPointInPolygon([10, 10], a)).toBe(false);
+  });
+});
+
+describe("centreOf", () => {
+  it("gives the middle of a zone", () => {
+    const { lat, lon } = centreOf(square(2.2, 48.1, 0.2));
+    expect(lat).toBeCloseTo(48.1);
+    expect(lon).toBeCloseTo(2.2);
   });
 });
