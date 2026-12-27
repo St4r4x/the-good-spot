@@ -51,14 +51,12 @@ const METRO: Itinerary = {
 
 type Options = Partial<HousingSheetProps> & {
   places?: MyPlace[];
-  onRemove?: () => Promise<boolean>;
 };
 
 function Topical({
   topic,
   housing: home,
   places = [],
-  onRemove = async () => true,
   onShowPlace,
   ...over
 }: Options & { topic: Topic; housing: HousingMarker; onShowPlace: () => void }) {
@@ -96,7 +94,6 @@ function Topical({
       }}
       onTypesChange={() => {}}
       onShowPlace={onShowPlace}
-      onRemove={onRemove}
     />
   );
 }
@@ -205,11 +202,5 @@ describe("the listing and the notes", () => {
     finish(false);
     expect((await screen.findByRole("alert")).textContent).toMatch(/pas enregistré/);
     expect(notes().value).toBe("Lumineux");
-  });
-
-  it("says when the housing could not be deleted", async () => {
-    open("annonce", housing("a"), { onRemove: async () => false });
-    fireEvent.click(screen.getByRole("button", { name: "Supprimer ce logement" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être supprimé/);
   });
 });

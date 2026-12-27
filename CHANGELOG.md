@@ -5,6 +5,12 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-27
+
+### Fixed
+- « Supprimer ce logement » est en bas de la fiche, au lieu d'être caché dans « Annonce et notes », et
+  demande une confirmation.
+
 ## [3.3.0] - 2026-12-27
 
 ### Added

@@ -83,8 +83,8 @@ test("login, compute a shared zone, and test a candidate housing address", async
   await expect(housings).toHaveCount(countBefore + 1);
 
   // Deleting must survive a reload (and leaves the test account clean).
-  await sheet.getByRole("link", { name: /^Annonce et notes/ }).click();
-  await page.getByRole("button", { name: "Supprimer ce logement" }).click();
+  await sheet.getByRole("button", { name: "Supprimer ce logement" }).click();
+  await sheet.getByRole("button", { name: "Supprimer", exact: true }).click();
   await expect(housings).toHaveCount(countBefore);
   await page.reload();
   await expect(project).toBeVisible();

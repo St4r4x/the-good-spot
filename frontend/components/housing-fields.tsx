@@ -172,57 +172,34 @@ export function PriceForm({ isAsking, onSaved, ...editable }: PriceFormProps) {
   );
 }
 
-type ListingFormProps = EditableHousing & {
-  // Resolves to false when it is still in the database.
-  onRemove: () => Promise<boolean>;
-};
-
-export function ListingForm({ onRemove, ...editable }: ListingFormProps) {
+export function ListingForm(editable: EditableHousing) {
   const { field, handleSubmit, isSaving, outcome } = useFields(LISTING_FIELDS, editable);
-  const [isKept, setIsKept] = useState(false);
   const [listingUrl, notes] = [field("listingUrl"), field("notes")];
   return (
-    <>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-5">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={listingUrl.id}>Lien de l&apos;annonce</Label>
-          <Input
-            {...listingUrl}
-            inputMode="url"
-            autoComplete="off"
-            autoCapitalize="none"
-            placeholder="https://"
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={notes.id}>Notes</Label>
-          <textarea
-            {...notes}
-            rows={6}
-            maxLength={MAX_NOTES_LENGTH}
-            className="w-full min-w-0 rounded-lg border border-input bg-card px-3 py-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
-          />
-        </div>
-        <Button type="submit" disabled={isSaving}>
-          {isSaving ? "Enregistrement…" : "Enregistrer"}
-        </Button>
-        {outcome}
-      </form>
-      <div className="mt-8 border-t border-border pt-3">
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={async () => setIsKept(!(await onRemove()))}
-          className="-ml-4 text-destructive hover:text-destructive"
-        >
-          Supprimer ce logement
-        </Button>
-        {isKept && (
-          <p role="alert" className="text-sm text-destructive">
-            Ce logement n&apos;a pas pu être supprimé. Réessayez.
-          </p>
-        )}
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-5">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={listingUrl.id}>Lien de l&apos;annonce</Label>
+        <Input
+          {...listingUrl}
+          inputMode="url"
+          autoComplete="off"
+          autoCapitalize="none"
+          placeholder="https://"
+        />
       </div>
-    </>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={notes.id}>Notes</Label>
+        <textarea
+          {...notes}
+          rows={6}
+          maxLength={MAX_NOTES_LENGTH}
+          className="w-full min-w-0 rounded-lg border border-input bg-card px-3 py-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
+        />
+      </div>
+      <Button type="submit" disabled={isSaving}>
+        {isSaving ? "Enregistrement…" : "Enregistrer"}
+      </Button>
+      {outcome}
+    </form>
   );
 }

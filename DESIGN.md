@@ -149,6 +149,8 @@ de fausses ombres décoratives.
 - **Une ligne = un sujet :** icône grise, sujet en petit et en gris, réponse en gras, précision en
   gris dessous, chevron à droite. Toute la ligne se touche. Pas de cartes, des filets.
 - **Ce qui reste à faire** est écrit en vert à la place de la réponse (« Trouver nos aides »).
+- **Supprimer** est la dernière ligne de la fiche, en rouge, jamais dans un sous-écran. La ligne devient
+  alors la question, avec « Garder » et « Supprimer » : on ne revient pas en arrière.
 - **Un lieu ou une école :** la même ligne, avec la distance en gras et une épingle verte à droite :
   elle le montre sur la carte.
 - **Dans la liste des logements :** l'adresse et le prix en gras, le prix à droite pour comparer

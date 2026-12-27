@@ -5,6 +5,7 @@ import { ApproximatePlace } from "@/components/approximate-place";
 import { hasListingDraft, hasPriceDraft, PriceForm, type EditableHousing } from "@/components/housing-fields";
 import { LineLink } from "@/components/line-link";
 import { Recompute, type OnRecompute } from "@/components/recompute";
+import { RemoveHousing, type OnRemove } from "@/components/remove-housing";
 import { PageTitle } from "@/components/sub-page";
 import { TripSummary, Verdict } from "@/components/trip-diagram";
 import { CloseLink, LINK_CLASS, UpLink, ViewLink } from "@/components/view-link";
@@ -129,10 +130,11 @@ export type HousingSheetProps = EditableHousing & {
 type Props = HousingSheetProps & {
   // The one that was open until now.
   closedTopic?: Topic;
+  onRemove: OnRemove;
 };
 
 // All that is known about a housing, on one screen. Each line opens the rest.
-export function HousingSheet({ closedTopic, ...sheet }: Props) {
+export function HousingSheet({ closedTopic, onRemove, ...sheet }: Props) {
   const { housing, draft, people, limits, hasZone, nearest, poiGroups, myPlaces, goal, answers, isToCheck } =
     sheet;
   const { id, details, isNew, timesOutdated } = housing;
@@ -305,6 +307,7 @@ export function HousingSheet({ closedTopic, ...sheet }: Props) {
           );
         })}
       </ul>
+      <RemoveHousing onRemove={onRemove} />
     </>
   );
 }

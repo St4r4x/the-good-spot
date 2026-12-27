@@ -471,10 +471,13 @@ describe("moving around", () => {
 
 describe("a housing", () => {
   const openListing = () => openAt("#logements/h1/annonce");
-  const remove = () => fireEvent.click(screen.getByRole("button", { name: "Supprimer ce logement" }));
+  const remove = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer ce logement" }));
+    fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+  };
 
   it("is really deleted from the database", async () => {
-    await openListing();
+    await openAt("#logements/h1");
     remove();
     await at("#logements");
     expect(screen.queryByRole("link", { name: "Logement A" })).toBeNull();
@@ -484,10 +487,10 @@ describe("a housing", () => {
 
   it("is kept when the deletion fails", async () => {
     db.responses["housing_searches.delete"] = failure;
-    await openListing();
+    await openAt("#logements/h1");
     remove();
     expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être supprimé/);
-    follow("Logements");
+    follow("Retour aux logements");
     expect(screen.getByRole("link", { name: "Logement A" })).toBeTruthy();
   });
 

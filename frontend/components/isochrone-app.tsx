@@ -886,10 +886,13 @@ export function IsochroneApp() {
                   myPlaces={editPlaces}
                   onTypesChange={handlePoiGroupsChange}
                   onShowPlace={handleShowPlace}
-                  onRemove={() => handleRemoveHousing(housing.id)}
                 />
               ) : (
-                <HousingSheet {...sheet} closedTopic={closedTopic} />
+                <HousingSheet
+                  {...sheet}
+                  closedTopic={closedTopic}
+                  onRemove={() => handleRemoveHousing(housing.id)}
+                />
               )}
             </section>
           )}
