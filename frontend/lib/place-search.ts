@@ -1,7 +1,17 @@
+import {
+  Building2,
+  GraduationCap,
+  House,
+  MapPin,
+  Signpost,
+  TrainFront,
+  type LucideIcon,
+} from "lucide-react";
 import { isPointInPolygon } from "./geo";
 import { getJson } from "./get-json";
 import type { HomePlace } from "./home-place";
 import { metersBetween } from "./pois";
+import { MIN_LETTERS } from "./suggestions";
 import { findTown, townName, type Town, type TownArea } from "./town";
 import { linesByMode, type Station, type Transit } from "./transit";
 
@@ -22,9 +32,7 @@ type TownFound = { kind: "town"; name: string; detail: string; town: Town };
 
 // The national lists of addresses and of places. See lib/suggestions.ts.
 const GEOCODER = "https://data.geopf.fr/geocodage/search";
-const PARIS = { lat: 48.8566, lon: 2.3522 };
-// It refuses fewer.
-export const MIN_LETTERS = 3;
+export const PARIS = { lat: 48.8566, lon: 2.3522 };
 const MOST = 8;
 // About as far as Île-de-France goes: many streets have the same name.
 const REGION_METERS = 90_000;
@@ -44,13 +52,17 @@ export const plain = (text: string) =>
 const NUMBER = /^\d{1,4}(?: ?(?:bis|ter|quater|[a-d]))? (?=[a-z])/;
 const STREET =
   /^(rue|avenue|av|ave|boulevard|bd|bld|bvd|allee|impasse|villa|chemin|passage|quai|place|pl|cours|sentier|route)\b/;
-const STATION = /^(metro|rer|tram|tramway|train|gare|station|arret)\b ?/;
+export const STATION = /^(metro|rer|tram|tramway|train|gare|station|arret)\b ?/;
 const LITTLE = new Set(["a", "au", "aux", "d", "de", "des", "du", "en", "et", "l", "la", "le", "les", "sur"]);
 
-const wordsOf = (text: string) => text.split(" ").filter((word) => word && !LITTLE.has(word));
+// Of a text without accents.
+export const wordsOf = (text: string) => text.split(" ").filter((word) => word && !LITTLE.has(word));
+
+// "5 rue…", "place…"
+export const isAddress = (text: string) => NUMBER.test(text) || STREET.test(text);
 
 // Whether each word that was typed starts one of these.
-function areIn(words: string[], ...names: string[]): boolean {
+export function areIn(words: string[], ...names: string[]): boolean {
   const known = names.flatMap((name) => plain(name).split(" "));
   return words.every((word) => known.some((name) => name.startsWith(word)));
 }
@@ -154,6 +166,15 @@ export function stationsOf(area: TownArea, transit: Transit): Spot[] {
     .map((station) => stationSpot(station, transit));
 }
 
+export const FOUND_ICONS: Record<Found["kind"], LucideIcon> = {
+  exact: House,
+  street: Signpost,
+  station: TrainFront,
+  school: GraduationCap,
+  place: MapPin,
+  town: Building2,
+};
+
 export const wholeTown = (town: Town): TownFound => ({
   kind: "town",
   name: town.name,
@@ -165,13 +186,13 @@ export const wholeTown = (town: Town): TownFound => ({
 async function townsNamed(query: string, { town }: TownArea): Promise<Found[]> {
   const text = plain(query);
   if (plain(town.name).startsWith(text)) return [wholeTown(town)];
-  if (NUMBER.test(text) || STREET.test(text) || STATION.test(text)) return [];
+  if (isAddress(text) || STATION.test(text)) return [];
   const other = await findTown(query, null);
   if (!other || other.code === town.code || plain(other.name) !== text) return [];
   return [{ ...wholeTown(other), detail: "Autre ville" }];
 }
 
-function isInRegion(found: Found): boolean {
+export function isInRegion(found: Found): boolean {
   const { lat, lon } = found.kind === "exact" ? found.place : found.kind === "town" ? found.town : found;
   return metersBetween([lon, lat], [PARIS.lon, PARIS.lat]) < REGION_METERS;
 }
@@ -179,7 +200,7 @@ function isInRegion(found: Found): boolean {
 async function searchIn(query: string, area: TownArea | null, transit: Transit | null): Promise<Found[]> {
   const text = plain(query);
   const town = area?.town ?? null;
-  const isStreet = NUMBER.test(text) || STREET.test(text);
+  const isStreet = isAddress(text);
   const isStation = STATION.test(text);
   const words = wordsOf(text.replace(STATION, ""));
   const known = transit

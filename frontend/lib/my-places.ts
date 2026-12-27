@@ -13,6 +13,14 @@ export type MyPlace = {
   lon: number;
 };
 
+// What is said of one to save it.
+export type MyPlaceDraft = {
+  name: string;
+  address: string;
+  // Null when the address was typed, and has to be found.
+  at: { lat: number; lon: number } | null;
+};
+
 export type PlaceTrip = { minutes: number; mode: "walk" | "transit" };
 
 // By coordinates of the place, so that changing its address voids the trips to the

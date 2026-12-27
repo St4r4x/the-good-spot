@@ -5,6 +5,23 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-27
+
+### Added
+- « Nos lieux » : un seul champ pour chercher un lieu par son nom (« piscine georges »), son type
+  (« crèche »), son type et sa ville (« tennis montrouge ») ou son adresse. Les plus proches de votre
+  zone viennent d'abord, avec leur adresse.
+- Choisir un lieu remplit son adresse et son nom, que vous pouvez changer. Pour une simple adresse, il
+  ne reste qu'à lui donner un nom.
+- Padels, salles de sport, piscines, clubs, crèches, écoles, parcs, culture, pharmacies et hôpitaux,
+  marchés, supermarchés et stations d'Île-de-France sont proposés.
+
+### Changed
+- Un lieu choisi dans la liste est enregistré à sa vraie position : les temps partent du bon endroit.
+
+### Fixed
+- « Où est ce logement ? » n'affiche plus « Rien de ce nom » pendant que la recherche est en cours.
+
 ## [3.5.1] - 2026-12-27
 
 ### Fixed

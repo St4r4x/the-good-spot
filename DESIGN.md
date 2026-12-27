@@ -116,6 +116,9 @@ de fausses ombres décoratives.
   la ville dessous. Choisie, l'adresse complète remplit le champ, avec une coche.
 - **Elle aide sans obliger :** ce qui est tapé reste valable s'il y a un code postal, ou si la liste ne
   propose rien. Sinon l'erreur dit quoi faire.
+- **Pour nos lieux**, la même liste propose aussi des clubs, des crèches, des stations : l'icône du type à
+  gauche, puis le type et l'adresse sous le nom. Choisir remplit aussi le nom, sauf s'il est déjà tapé.
+- **« Recherche… » avant « Rien de ce nom »** : on ne dit jamais qu'il n'y a rien avant de le savoir.
 
 ### Invitation
 - **Un seul bloc voile dans la fiche**, au moment où la réponse sert : une question en titre, une

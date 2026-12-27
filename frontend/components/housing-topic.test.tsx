@@ -87,6 +87,7 @@ function Topical({
       myPlaces={{
         places,
         error: null,
+        near: null,
         editing: null,
         onEditingChange: () => {},
         onSave: async () => null,

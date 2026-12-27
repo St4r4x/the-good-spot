@@ -16,6 +16,8 @@ type ComboboxOptions<T> = {
 export function useCombobox<T>({ id, ask, onChoose, takesFirst = false }: ComboboxOptions<T>) {
   // Null until there is an answer.
   const [found, setFound] = useState<T[] | null>(null);
+  // Until then, `found` is still about what was typed before.
+  const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const searchRef = useRef<{ timer: number; controller: AbortController } | null>(null);
@@ -32,11 +34,13 @@ export function useCombobox<T>({ id, ask, onChoose, takesFirst = false }: Combob
 
   function search(query: string, delay: number) {
     stop();
+    setIsSearching(true);
     const controller = new AbortController();
     const run = async () => {
       const options = await ask(query, controller.signal);
       if (controller.signal.aborted) return;
       searchRef.current = null;
+      setIsSearching(false);
       setFound(options);
       setActive(-1);
     };
@@ -45,6 +49,7 @@ export function useCombobox<T>({ id, ask, onChoose, takesFirst = false }: Combob
 
   function close() {
     stop();
+    setIsSearching(false);
     setIsOpen(false);
     setFound(null);
     setActive(-1);
@@ -63,14 +68,14 @@ export function useCombobox<T>({ id, ask, onChoose, takesFirst = false }: Combob
     else if (e.key === "ArrowUp") setActive((active <= 0 ? count : active) - 1);
     else if (e.key !== "Enter") return;
     else if (active >= 0) choose(found![active]);
-    // Otherwise the list is still about fewer letters.
-    else if (takesFirst && !searchRef.current) choose(found![0]);
+    else if (takesFirst) choose(found![0]);
     else return;
     e.preventDefault();
   }
 
   return {
     found,
+    isSearching,
     isOpen,
     type(query: string) {
       setIsOpen(true);
@@ -88,7 +93,11 @@ export function useCombobox<T>({ id, ask, onChoose, takesFirst = false }: Combob
       "aria-controls": isListed ? listId : undefined,
       "aria-activedescendant": isListed && active >= 0 ? optionId(active) : undefined,
       onBlur: () => setIsOpen(false),
-      onKeyDown: (e: KeyboardEvent) => isListed && handleKeyDown(e),
+      onKeyDown(e: KeyboardEvent) {
+        // The first one is not known yet, and a form would be sent without it.
+        if (e.key === "Enter" && takesFirst && isSearching && active < 0) e.preventDefault();
+        else if (isListed) handleKeyDown(e);
+      },
       // The one of the browser would cover the list.
       autoComplete: "off",
     }),

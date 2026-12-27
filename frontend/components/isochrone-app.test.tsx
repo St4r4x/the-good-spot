@@ -26,6 +26,7 @@ const { router, db, map, placeMap } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/places", () => ({
+  fromFiles: async () => [],
   placesDate: async () => "2026-12-02",
   loadPlacesFile: async (name: string) => {
     if (name !== "zones") throw new Error(`${name}.json: HTTP 404`);
@@ -167,8 +168,12 @@ beforeEach(() => {
           ? { price: 420000, surfaceArea: 58, newProperty: true, city: "Ville-sur-Lac", blurInfo: { type: "disk", radius: 50, position: { lat: 48.87, lon: 2.33 } } }
           : url.includes("/geocodage/reverse")
           ? { features: [{ geometry: { coordinates: [2.3301, 48.8701] }, properties: { type: "housenumber", name: "7 Rue du Lac", postcode: "92999", city: "Ville-sur-Lac", citycode: "92999", distance: 13 } }] }
+          : url.includes("/transit-idf.json")
+          ? { lines: [], stations: [] }
+          : url.includes("index=poi")
+          ? { features: [] }
           : url.includes("/geocodage/search")
-          ? { features: [{ geometry: { coordinates: [2.33, 48.87] }, properties: { type: "municipality", city: "Ville-sur-Lac", citycode: "92999" } }] }
+          ? { features: [{ geometry: { coordinates: [2.33, 48.87] }, properties: { type: "municipality", name: "Ville-sur-Lac", city: "Ville-sur-Lac", postcode: "92999", citycode: "92999", score: 0.9 } }] }
           : url.includes("/wfs/")
           ? { features: [] }
           : url.includes("/api/place")
@@ -1049,9 +1054,10 @@ describe("the places around", () => {
 });
 
 describe("their own places", () => {
+  const placeField = () => screen.getByRole<HTMLInputElement>("combobox", { name: "Lieu ou adresse" });
   const fill = (name: string, address: string) => {
     fireEvent.change(screen.getByLabelText("Nom"), { target: { value: name } });
-    fireEvent.change(screen.getByLabelText("Adresse"), { target: { value: address } });
+    fireEvent.change(placeField(), { target: { value: address } });
   };
   const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
   const withPlace = (over = {}) => {
@@ -1067,7 +1073,7 @@ describe("their own places", () => {
     db.responses["housing_searches.update"] = { data: housingRow("h1", "x", 1), error: null };
     await openAt("#projet");
     click("Ajouter un lieu");
-    fill(" Piscine ", "1 rue du bassin");
+    fill(" Piscine ", "1 rue du bassin, 92999");
     click("Ajouter ce lieu");
     await screen.findByText("Piscine");
     expect(screen.queryByLabelText("Nom")).toBeNull();
@@ -1078,7 +1084,7 @@ describe("their own places", () => {
     await at("#logements");
     follow("Logement B");
     expect(screen.getByText("Piscine : 25 min en transports")).toBeTruthy();
-    expect(calls("/api/place")).toEqual([{ address: "1 rue du bassin" }]);
+    expect(calls("/api/place")).toEqual([{ address: "1 rue du bassin, 92999" }]);
     expect(calls("/api/trips")).toEqual([{ homes: "48.87,2.33;48.87,3", places: "48.9,2.35" }]);
     expect(db.sent.find((r) => r.op === "insert")).toEqual({
       table: "my_places",
@@ -1095,6 +1101,26 @@ describe("their own places", () => {
       ["h1", { "48.9,2.35": { minutes: 12, mode: "walk" } }],
       ["h2", { "48.9,2.35": { minutes: 25, mode: "transit" } }],
     ]);
+  });
+
+  it("are saved where the one that was chosen is, without looking for it again", async () => {
+    db.responses["my_places.insert"] = { data: placeRow(), error: null };
+    await openAt("#projet");
+    click("Ajouter un lieu");
+    fireEvent.focus(placeField());
+    fireEvent.change(placeField(), { target: { value: "ville-sur" } });
+    fireEvent.click(await screen.findByRole("option", { name: /^Ville-sur-Lac/ }));
+    fireEvent.change(screen.getByLabelText("Nom"), { target: { value: "Piscine" } });
+    click("Ajouter ce lieu");
+    await screen.findByText("Piscine");
+    expect(calls("/api/place")).toEqual([]);
+    expect(db.sent.find((r) => r.op === "insert")!.payload).toEqual({
+      user_id: "u1",
+      name: "Piscine",
+      resolved_address: "Ville-sur-Lac",
+      lat: 48.87,
+      lon: 2.33,
+    });
   });
 
   it("only have the times that are not saved asked for", async () => {
@@ -1163,8 +1189,8 @@ describe("their own places", () => {
     await openAt();
     act(() => map.props.onEditPlace(map.props.myPlaces[0]));
     expect(window.location.hash).toBe("#projet");
-    expect((screen.getByLabelText("Adresse") as HTMLInputElement).value).toBe("9 Rue Ancienne");
-    fill("Piscine", "1 rue du bassin");
+    expect(placeField().value).toBe("9 Rue Ancienne");
+    fill("Piscine", "1 rue du bassin, 92999");
     click("Enregistrer");
     await waitFor(() =>
       expect(calls("/api/trips").map((c) => c.places)).toEqual(["48.8,2.35", "48.9,2.35"])
@@ -1175,14 +1201,14 @@ describe("their own places", () => {
     db.responses["my_places.insert"] = failure;
     await openAt("#projet");
     click("Ajouter un lieu");
-    fill("Piscine", "1 rue du bassin");
+    fill("Piscine", "1 rue du bassin, 92999");
     click("Ajouter ce lieu");
     expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être enregistré/);
     expect((screen.getByLabelText("Nom") as HTMLInputElement).value).toBe("Piscine");
     vi.mocked(fetch).mockResolvedValue({
       ok: false,
       status: 404,
-      json: async () => ({ detail: "Adresse introuvable : 1 rue du bassin" }),
+      json: async () => ({ detail: "Adresse introuvable : 1 rue du bassin, 92999" }),
     } as Response);
     click("Ajouter ce lieu");
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Adresse introuvable/));

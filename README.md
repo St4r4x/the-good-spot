@@ -33,9 +33,10 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    ils s'affichent sur la carte, avec leurs horaires, leur téléphone et leur site quand ils
    sont connus, et chaque logement testé indique le plus proche de chaque type, à vol
    d'oiseau. Depuis sa fiche, touche un lieu pour le voir sur la carte.
-6. Ajoute tes propres lieux (un club, une crèche, des proches), cinq au plus : chaque
-   logement testé donne le temps pour y aller, à pied jusqu'à 20 min de marche, au plus
-   rapide entre la marche et les transports au-delà.
+6. Ajoute tes propres lieux (un club, une crèche, des proches), cinq au plus, en les
+   cherchant par nom, par type ou par adresse : chaque logement testé donne le temps pour y
+   aller, à pied jusqu'à 20 min de marche, au plus rapide entre la marche et les transports
+   au-delà.
 7. Vois dans quelles écoles iraient tes enfants : la fiche d'un logement en Île-de-France
    donne le collège public de son secteur, et la maternelle et l'élémentaire dans les villes
    qui publient les leurs (les plus proches ailleurs). Chaque école a sa fiche : élèves par
@@ -113,7 +114,8 @@ aussi dans la liste « Partager » : une annonce partagée est testée directeme
 - **Adresses et lieux proposés pendant la saisie** : [IGN, Géoplateforme](https://geoservices.ign.fr)
   (Base Adresse Nationale et BD TOPO), à qui le navigateur envoie les lettres tapées. Pour dire où
   est un logement, il envoie aussi la ville où chercher et le point montré sur la carte ; le contour
-  de la ville vient d'ADMIN EXPRESS.
+  de la ville vient d'ADMIN EXPRESS. Pour « Nos lieux », il envoie la position des lieux proposés, pour
+  avoir leur adresse.
 - **Adresses, vélo et lieux des autres régions** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.

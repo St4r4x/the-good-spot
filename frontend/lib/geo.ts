@@ -22,6 +22,11 @@ export function computeUnion(polygons: PolygonFeature[]): PolygonFeature {
   return turf.union(turf.featureCollection(polygons)) ?? polygons[0];
 }
 
+export function centreOf(polygon: PolygonFeature): { lat: number; lon: number } {
+  const [lon, lat] = turf.centerOfMass(polygon).geometry.coordinates;
+  return { lat, lon };
+}
+
 export function isPointInPolygon(
   point: [number, number],
   polygon: PolygonFeature

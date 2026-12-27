@@ -31,7 +31,8 @@ const loadIndex = () => loadPlacesFile<Index>("index").catch(() => null);
 // When the places were recorded, as YYYY-MM-DD.
 export const placesDate = async () => (await loadIndex())?.date ?? null;
 
-async function fromFiles(groups: PoiGroup[]): Promise<Poi[]> {
+// All of them in the region, whatever the zone.
+export async function fromFiles(groups: PoiGroup[]): Promise<Poi[]> {
   const lists = await Promise.all(groups.map((group) => loadPlacesFile<Row[]>(group))).catch(() => {
     throw new ApiError("Les lieux n'ont pas pu être chargés. Vérifiez votre connexion.");
   });

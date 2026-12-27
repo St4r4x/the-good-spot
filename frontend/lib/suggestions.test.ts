@@ -22,7 +22,7 @@ const texts = async (query: string) => (await suggestAddresses(query)).map(({ te
 
 it("offers addresses while one is typed, those near Paris first", async () => {
   expect(await suggestAddresses(" rue du l ")).toEqual([
-    { name: "Rue du Lac", town: "92999 Ville-sur-Lac", text: "Rue du Lac, 92999 Ville-sur-Lac", lat: 48.87, lon: 2.33 },
+    { name: "Rue du Lac", detail: "92999 Ville-sur-Lac", text: "Rue du Lac, 92999 Ville-sur-Lac", lat: 48.87, lon: 2.33 },
   ]);
   const { searchParams } = asked[0];
   expect(searchParams.get("q")).toBe("rue du l");

@@ -1,32 +1,15 @@
 "use client";
 
 import { Input } from "@/components/ui/input";
-import { MIN_LETTERS, searchPlaces, stationsOf, wholeTown, type Found } from "@/lib/place-search";
+import { FOUND_ICONS, searchPlaces, stationsOf, wholeTown, type Found } from "@/lib/place-search";
+import { MIN_LETTERS } from "@/lib/suggestions";
 import { inTown, type TownArea } from "@/lib/town";
 import type { Transit } from "@/lib/transit";
 import { useCombobox } from "@/lib/use-combobox";
 import { useMedia } from "@/lib/use-media";
-import {
-  Building2,
-  GraduationCap,
-  House,
-  MapPin,
-  Search,
-  Signpost,
-  TrainFront,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useRef, useState } from "react";
 
-const ICONS: Record<Found["kind"], LucideIcon> = {
-  exact: House,
-  street: Signpost,
-  station: TrainFront,
-  school: GraduationCap,
-  place: MapPin,
-  town: Building2,
-};
 // Enough to know what can be typed.
 const FIRST_STATIONS = 8;
 
@@ -128,13 +111,13 @@ export function PlaceSearch({ id, value, onChange, onChoose, area, transit, offe
           {isEmpty && <p className="px-3.5 pt-3 pb-1.5 text-sm text-muted-foreground">Souvent cité dans une annonce</p>}
           {count === 0 && (
             <p role="status" className="px-3.5 py-3 text-[15px]">
-              {nothing}
+              {box.isSearching ? "Recherche…" : nothing}
             </p>
           )}
           {count > 0 && (
             <ul {...box.listProps} aria-label="Lieux proposés">
               {box.found!.map((found, i) => {
-                const Icon = ICONS[found.kind];
+                const Icon = FOUND_ICONS[found.kind];
                 return (
                   <li
                     key={i}
