@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  answerError,
   answersLabel,
   answersToForm,
   answersToRow,
+  formToAnswers,
   incomeYears,
   NO_ANSWERS,
-  parseBuyerForm,
+  QUESTIONS,
+  questionsFor,
   rowToAnswers,
   type BuyerAnswers,
+  type Question,
 } from "./buyer";
 
 const ANSWERS: BuyerAnswers = {
@@ -32,7 +36,7 @@ describe("the answers", () => {
       is_social_tenant: false,
     });
     expect(rowToAnswers(row)).toEqual(ANSWERS);
-    expect(parseBuyerForm(answersToForm(ANSWERS))).toEqual({ answers: ANSWERS });
+    expect(formToAnswers(answersToForm(ANSWERS))).toEqual(ANSWERS);
   });
 
   it("are told in a few words", () => {
@@ -44,30 +48,34 @@ describe("the answers", () => {
     );
   });
 
-  it("must all be given", () => {
-    const form = answersToForm(ANSWERS);
-    for (const name of ["people", "lastOwned", "income", "isPrivateEmployee", "isSocialTenant"] as const) {
-      expect(parseBuyerForm({ ...form, [name]: "" })).toHaveProperty("error");
-    }
-    expect(parseBuyerForm(NO_ANSWERS)).toEqual({ error: "Répondez à toutes les questions." });
+  it("must be given, with a word on what is wrong", () => {
+    const problem = (question: Question) => answerError(question, NO_ANSWERS);
+    expect(problem("personnes")).toBe("Choisissez une réponse.");
+    expect(problem("entreprise")).toBe("Choisissez une réponse.");
+    expect(problem("revenus")).toBe("Indiquez vos revenus.");
+    expect(QUESTIONS.map((question) => answerError(question, answersToForm(ANSWERS)))).toEqual(
+      QUESTIONS.map((question) => (question === "exceptions" ? "Choisissez une réponse." : null))
+    );
   });
 
-  it("ask for the exception only to recent owners", () => {
+  it("ask for the exceptions only to recent owners", () => {
     const form = { ...answersToForm(ANSWERS), isExempt: "yes" };
-    expect(parseBuyerForm(form)).toMatchObject({ answers: { isExempt: false } });
+    expect(questionsFor(form)).not.toContain("exceptions");
+    expect(formToAnswers(form)).toMatchObject({ isExempt: false });
     for (const lastOwned of ["recently", "still"]) {
-      expect(parseBuyerForm({ ...form, lastOwned })).toMatchObject({ answers: { lastOwned, isExempt: true } });
+      expect(questionsFor({ ...form, lastOwned })[2]).toBe("exceptions");
+      expect(formToAnswers({ ...form, lastOwned })).toMatchObject({ lastOwned, isExempt: true });
     }
-    expect(parseBuyerForm({ ...form, lastOwned: "recently", isExempt: "" })).toHaveProperty("error");
   });
 
   it("read the income as it is written", () => {
-    const income = (text: string) => parseBuyerForm({ ...answersToForm(ANSWERS), income: text });
-    expect(income("55 000 €")).toMatchObject({ answers: { income: 55_000 } });
-    expect(income("55\u202f000,40")).toMatchObject({ answers: { income: 55_000 } });
-    expect(income("0")).toMatchObject({ answers: { income: 0 } });
+    const form = (income: string) => ({ ...answersToForm(ANSWERS), income });
+    const read = (income: string) => formToAnswers(form(income)).income;
+    expect(["55 000 €", "55\u202f000,40", "0"].map(read)).toEqual([55_000, 55_000, 0]);
     for (const text of ["-1", "beaucoup", "99999999"]) {
-      expect(income(text)).toEqual({ error: "Les revenus doivent être un nombre d'euros, par exemple 55000." });
+      expect(answerError("revenus", form(text))).toBe(
+        "Les revenus doivent être un nombre d'euros, par exemple 55\u00a0000."
+      );
     }
   });
 });

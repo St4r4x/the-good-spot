@@ -82,7 +82,7 @@ function Topical({
         onRecompute: async () => null,
         ...over,
       }}
-      buyer={{ answers: "none", onSave: async () => true }}
+      buyer={{ userId: "u1", answers: "none", onSave: async () => true }}
       myPlaces={{
         places,
         error: null,

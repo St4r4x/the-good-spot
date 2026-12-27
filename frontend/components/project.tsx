@@ -6,7 +6,6 @@ import type { PoiGroup } from "@/lib/api";
 import { answersLabel, type SavedAnswers } from "@/lib/buyer";
 import type { Person } from "@/lib/people";
 import { POI_GROUP_ICONS, POI_GROUP_LABELS } from "@/lib/pois";
-import { supabase } from "@/lib/supabase/client";
 import type { TravelSettings } from "@/lib/sync";
 import type { ProjectPage } from "@/lib/view";
 import { LogOut } from "lucide-react";
@@ -45,6 +44,7 @@ type ProjectProps = {
   answers: SavedAnswers;
   poiGroups: PoiGroup[];
   myPlaces: ReactNode;
+  onSignOut: () => void;
 };
 
 // What is the same for all the housings.
@@ -56,6 +56,7 @@ export function Project({
   answers,
   poiGroups,
   myPlaces,
+  onSignOut,
 }: ProjectProps) {
   return (
     <>
@@ -77,7 +78,7 @@ export function Project({
         >
           <p className="text-sm text-muted-foreground">
             {answers === "none"
-              ? "Prêt à taux zéro, prêt Action Logement… Quelques questions suffisent."
+              ? "Prêt à taux zéro, prêt Action Logement… Cinq questions suffisent."
               : `${answersLabel(answers)}. Les montants sont sur la fiche de chaque logement.`}
           </p>
         </Section>
@@ -109,7 +110,7 @@ export function Project({
       <div className="border-y border-border md:border-b-0">
         <button
           type="button"
-          onClick={() => supabase?.auth.signOut()}
+          onClick={onSignOut}
           className="flex min-h-13 w-full cursor-pointer items-center gap-3 px-5 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
         >
           <LogOut aria-hidden className="size-5 shrink-0 text-muted-foreground" />

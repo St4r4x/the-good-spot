@@ -39,9 +39,10 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    le compare aux ventes voisines (en Île-de-France), et retrouve les étiquettes énergie
    connues à son adresse. Un appartement neuf est comparé au neuf, avec le prix de l'ancien à
    côté. Un repère, pas une estimation : l'étage, l'état ou une terrasse n'y sont pas comptés.
-9. Trouve vos aides à l'achat : quelques questions, posées une seule fois, donnent pour chaque
-   logement le prêt à taux zéro et ses mensualités, le prêt Action Logement, les frais de
-   notaire réduits, la TVA à 5,5 % ou le bail réel solidaire, et la raison de chaque refus.
+9. Trouve vos aides à l'achat : cinq questions, posées une à la fois dès qu'un prix est connu,
+   donnent pour chaque logement le prêt à taux zéro et ses mensualités, le prêt Action
+   Logement, les frais de notaire réduits, la TVA à 5,5 % ou le bail réel solidaire, et la
+   raison de chaque refus.
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail, l'historique des logements testés et les lieux ajoutés sont
@@ -91,7 +92,7 @@ Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
   [quartiers prioritaires](https://data.iledefrance.fr/explore/dataset/qp-politiquedelaville-shp/)
   (Région Île-de-France), en Licence Ouverte, sont publiés avec l'application. Le calcul est
   fait dans le navigateur ; les réponses, dont les revenus, sont dans le compte de la personne,
-  qui peut les effacer.
+  qui peut les effacer. Avant la dernière question, elles ne sont que dans l'onglet ouvert.
 - **Étiquettes énergie** : [ADEME](https://data.ademe.fr/datasets/dpe03existant) (Licence
   Ouverte). Ouvrir une fiche envoie l'adresse du logement à l'IGN, qui en donne le numéro, puis
   ce numéro à l'ADEME.
@@ -147,8 +148,9 @@ cd frontend && node scripts/build-places.mjs
 ## Mettre en ligne
 
 - **L'application** : `.github/workflows/web.yml` la publie à chaque fusion dans `main`, et
-  le 2 et le 16 de chaque mois pour mettre à jour les lieux, les écoles et les prix. Si une source ne répond
-  pas, ce qui est en ligne est gardé, et la tâche affiche un avertissement avec la raison.
+  le 2 et le 16 de chaque mois pour mettre à jour les lieux, les écoles et les prix. Si une
+  source ne répond pas, ou met plus de 3 minutes, ce qui est en ligne est gardé, et la tâche
+  affiche un avertissement avec la raison.
   GitHub suspend ces mises à jour après 60 jours sans activité dans le dépôt.
 - **La base et la fonction** : à la main, avant de fusionner ce qui en dépend. Passer
   la nouvelle migration dans l'éditeur SQL de Supabase, puis

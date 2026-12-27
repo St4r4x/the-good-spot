@@ -92,8 +92,26 @@ de fausses ombres décoratives.
 
 ### Choix entre quelques réponses
 - **Réponses courtes :** des cases côte à côte sur un fond gris ; celle choisie est blanche et
-  à l'encre. **Phrases :** une par ligne, avec un bouton rond vert. Toutes hautes de 44px.
+  à l'encre. Toutes hautes de 44px. **Phrases :** une par ligne, comme une question.
 - Rien n'est coché d'avance dans un questionnaire : une réponse oubliée se verrait trop tard.
+
+### Une question par écran
+- **Quand :** des réponses à donner une fois, dont une demande de chercher un papier.
+- **Où :** tout l'écran sur mobile, sans la barre du bas ; dans le panneau sur ordinateur.
+- **En haut :** « Question 3 sur 5 » et autant de traits, remplis à l'encre. La croix ferme et garde
+  les réponses.
+- **La question est le titre**, puis ce qui aide à répondre, puis les réponses : des lignes de 56px
+  avec leur rond, ou une grille de cases quand un chiffre suffit. Celle qui est choisie est cerclée
+  d'encre sur fond voile.
+- **En bas :** « Retour » et « Continuer », toujours au même endroit. Toucher une réponse ne fait pas
+  passer à la suite.
+- **L'erreur** est sous le champ, au moment de continuer. Le bouton n'est jamais grisé.
+- **Pour une donnée sensible**, un bloc voile dit où elle est gardée et comment l'effacer.
+
+### Invitation
+- **Un seul bloc voile dans la fiche**, au moment où la réponse sert : une question en titre, une
+  phrase, le bouton principal et « Plus tard ». Refusée une fois, elle ne revient pas : il reste sa
+  ligne en vert.
 
 ### Les trois espaces de `/app`
 - **Carte, Logements, Notre projet.** Sur mobile, une barre en bas, toujours là, et chaque espace

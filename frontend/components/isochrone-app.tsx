@@ -1,7 +1,6 @@
 "use client";
 
-import { ASKED_ONCE } from "@/components/aids-details";
-import { BuyerForm } from "@/components/buyer-form";
+import { AidsPages, isAsking } from "@/components/aids-pages";
 import { ChosenHousing } from "@/components/chosen-housing";
 import type { Draft } from "@/components/housing-fields";
 import { HousingForm } from "@/components/housing-form";
@@ -29,6 +28,7 @@ import {
   type BuyerAnswersRow,
   type SavedAnswers,
 } from "@/lib/buyer";
+import { keepDraft } from "@/lib/buyer-memory";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPlace, type PoiGroup } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
 import {
@@ -468,6 +468,11 @@ export function IsochroneApp() {
     return !error;
   }
 
+  function handleSignOut() {
+    keepDraft(user!.id, null);
+    supabase!.auth.signOut();
+  }
+
   // Resolves to what went wrong, if anything.
   async function handleSavePlace(
     name: string,
@@ -548,6 +553,7 @@ export function IsochroneApp() {
 
   const { previous } = trail;
   const topic = view.space === "homes" ? view.topic : undefined;
+  const step = "step" in view ? view.step : undefined;
   const isListShown = view.space === "homes" && !isSheetOpen;
   // Where to go on from in the list, unless it has just been removed.
   const closedId =
@@ -565,7 +571,10 @@ export function IsochroneApp() {
     onSave: handleSavePlace,
     onRemove: handleRemovePlace,
   };
-  const buyer = { answers: buyerAnswers, onSave: handleSaveAnswers };
+  const buyer = { userId: user?.id ?? "", answers: buyerAnswers, onSave: handleSaveAnswers };
+  const isQuestionShown =
+    (topic === "aides" || (view.space === "project" && view.page === "aides")) &&
+    isAsking(buyerAnswers, step);
   const sheet: HousingSheetProps | undefined = housing && {
     housing,
     draft: drafts[housing.id] ?? NO_DRAFT,
@@ -691,7 +700,10 @@ export function IsochroneApp() {
             aria-label={view.space === "project" ? "Notre projet" : "Logements"}
             data-map-panel={isDesktop || undefined}
             style={hiddenIf(isSheetOpen ? !isWide : view.space === "map")}
-            className="absolute inset-x-0 top-0 bottom-17 z-10 flex flex-col bg-card md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-93 md:overflow-hidden md:rounded-xl md:shadow-floating"
+            className={cn(
+              "absolute inset-x-0 top-0 z-10 flex flex-col bg-card md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-93 md:overflow-hidden md:rounded-xl md:shadow-floating",
+              isQuestionShown ? "bottom-0" : "bottom-17"
+            )}
           >
             {isDesktop && (
               <>
@@ -754,6 +766,7 @@ export function IsochroneApp() {
                       answers={buyerAnswers}
                       poiGroups={poiGroups}
                       myPlaces={<MyPlaces {...editPlaces} />}
+                      onSignOut={handleSignOut}
                     />
                   )}
                   {view.page === "trajets" && (
@@ -768,18 +781,13 @@ export function IsochroneApp() {
                     </SubPage>
                   )}
                   {view.page === "aides" && (
-                    <SubPage {...FROM_PROJECT} title="Nos aides à l'achat">
-                      <p className="pt-1 text-sm text-muted-foreground">{ASKED_ONCE}</p>
-                      <BuyerForm
-                        answers={typeof buyerAnswers === "object" ? buyerAnswers : null}
-                        onSave={async (answers) => {
-                          const isSaved = await handleSaveAnswers(answers);
-                          if (isSaved) goUp();
-                          return isSaved;
-                        }}
-                        onCancel={goUp}
-                      />
-                    </SubPage>
+                    <AidsPages
+                      base={{ space: "project", page: "aides" }}
+                      step={step}
+                      parentLabel={FROM_PROJECT.parentLabel}
+                      lastLabel="Enregistrer"
+                      buyer={buyer}
+                    />
                   )}
                   {view.page === "autour" && (
                     <SubPage {...FROM_PROJECT} title="Ce qui compte autour">
@@ -800,11 +808,15 @@ export function IsochroneApp() {
               key={`${housing.id} ${topic}`}
               aria-label="Fiche du logement"
               data-map-panel={isDesktop || undefined}
-              className="absolute inset-x-0 top-0 bottom-17 z-10 overflow-y-auto bg-card md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-93 md:rounded-xl md:shadow-floating xl:left-100"
+              className={cn(
+                "absolute inset-x-0 top-0 z-10 overflow-y-auto bg-card md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-93 md:rounded-xl md:shadow-floating xl:left-100",
+                isQuestionShown ? "bottom-0" : "bottom-17"
+              )}
             >
               {topic ? (
                 <HousingTopic
                   topic={topic}
+                  step={step}
                   sheet={sheet}
                   buyer={buyer}
                   myPlaces={editPlaces}
@@ -817,7 +829,7 @@ export function IsochroneApp() {
               )}
             </section>
           )}
-          {!isDesktop && <BottomNav shown={view.space} />}
+          {!isDesktop && !isQuestionShown && <BottomNav shown={view.space} />}
         </>
       ) : (
         <div className="absolute inset-x-0 bottom-0 z-10 rounded-t-2xl bg-card p-6 shadow-floating md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:w-93 md:rounded-xl">

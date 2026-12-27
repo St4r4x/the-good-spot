@@ -1,6 +1,8 @@
 "use client";
 
-import { AidsDetails, type Buyer } from "@/components/aids-details";
+import { AidsDetails } from "@/components/aids-details";
+import { AidsPages } from "@/components/aids-pages";
+import type { Buyer } from "@/components/buyer-questions";
 import { HomeSchools } from "@/components/home-schools";
 import { ListingForm } from "@/components/housing-fields";
 import type { HousingSheetProps } from "@/components/housing-sheet";
@@ -20,14 +22,13 @@ import { gapMinutes, totalMinutes, type HousingMarker } from "@/lib/housing";
 import { tripTimes } from "@/lib/trip";
 import { isUntraced } from "@/lib/trip-lines";
 import { cn } from "@/lib/utils";
-import type { Topic } from "@/lib/view";
+import type { AidsStep, Topic } from "@/lib/view";
 import { MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 
-const TITLES: Record<Topic, string> = {
+const TITLES: Record<Exclude<Topic, "aides">, string> = {
   trajets: "Trajets",
   prix: "Prix et énergie",
-  aides: "Nos aides à l'achat",
   ecoles: "Écoles",
   autour: "Autour",
   lieux: "Nos lieux",
@@ -68,6 +69,7 @@ function Trips({ housing, people, hasZone, onRecompute }: HousingSheetProps) {
 
 type HousingTopicProps = {
   topic: Topic;
+  step?: AidsStep;
   sheet: HousingSheetProps;
   buyer: Buyer;
   myPlaces: Omit<MyPlacesProps, "describe">;
@@ -79,6 +81,7 @@ type HousingTopicProps = {
 // The rest of what is known about a housing on one subject.
 export function HousingTopic({
   topic,
+  step,
   sheet,
   buyer,
   myPlaces,
@@ -87,10 +90,23 @@ export function HousingTopic({
   onRemove,
 }: HousingTopicProps) {
   const { housing, nearest, poiGroups } = sheet;
-  const content: Record<Topic, () => ReactNode> = {
+  const { street } = splitAddress(housing.resolvedAddress);
+  if (topic === "aides") {
+    return (
+      <AidsPages
+        base={{ space: "homes", home: housing.id, topic }}
+        step={step}
+        parentLabel={street}
+        lastLabel="Voir nos aides"
+        buyer={buyer}
+      >
+        {(answers) => <AidsDetails housing={housing} answers={answers} />}
+      </AidsPages>
+    );
+  }
+  const content: Record<typeof topic, () => ReactNode> = {
     trajets: () => <Trips {...sheet} />,
     prix: () => <PriceDetails {...sheet} />,
-    aides: () => <AidsDetails housing={housing} buyer={buyer} />,
     ecoles: () => <HomeSchools housing={housing} onShow={(school) => onShowPlace({ school, housing })} />,
     autour: () => (
       <>
@@ -117,7 +133,7 @@ export function HousingTopic({
   return (
     <SubPage
       parent={{ space: "homes", home: housing.id }}
-      parentLabel={splitAddress(housing.resolvedAddress).street}
+      parentLabel={street}
       title={TITLES[topic]}
     >
       {content[topic]()}

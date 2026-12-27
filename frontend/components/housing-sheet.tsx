@@ -1,12 +1,15 @@
 "use client";
 
+import { AidsInvite } from "@/components/aids-invite";
 import { hasListingDraft, hasPriceDraft, PriceForm, type EditableHousing } from "@/components/housing-fields";
+import { LineLink } from "@/components/line-link";
 import { Recompute, type OnRecompute } from "@/components/recompute";
 import { PageTitle } from "@/components/sub-page";
 import { TripSummary, Verdict } from "@/components/trip-diagram";
 import { CloseLink, LINK_CLASS, UpLink, ViewLink } from "@/components/view-link";
 import { splitAddress } from "@/lib/address";
 import type { SavedAnswers } from "@/lib/buyer";
+import { isInvitePutOff, putOffInvite } from "@/lib/buyer-memory";
 import type { PoiGroup } from "@/lib/api";
 import {
   aidsFact,
@@ -29,12 +32,10 @@ import type { Person } from "@/lib/people";
 import type { NearestPlace } from "@/lib/pois";
 import { schoolsOf } from "@/lib/schools";
 import { useAnswer, type Answer } from "@/lib/use-answer";
-import { useFocus } from "@/lib/use-focus";
 import { useAids, usePrices } from "@/lib/use-home";
 import { cn } from "@/lib/utils";
 import type { Topic } from "@/lib/view";
 import {
-  ChevronRight,
   Euro,
   ExternalLink,
   GraduationCap,
@@ -93,43 +94,6 @@ function StatusSelect({ housing, onSaveDetails }: EditableHousing) {
   );
 }
 
-type TopicLineProps = {
-  homeId: string;
-  topic: (typeof TOPICS)[number];
-  fact: Fact;
-  isUnsaved: boolean;
-  takesFocus: boolean;
-};
-
-function TopicLine({ homeId, topic: { topic, Icon, title }, fact, isUnsaved, takesFocus }: TopicLineProps) {
-  const ref = useFocus<HTMLAnchorElement>(takesFocus);
-  const more = isUnsaved ? "Saisie non enregistrée" : fact.more;
-  return (
-    <li className="border-t border-border">
-      <ViewLink
-        ref={ref}
-        to={{ space: "homes", home: homeId, topic }}
-        className="flex min-h-15 items-center gap-3.5 py-2 pr-3.5 pl-5 transition-colors duration-150 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset motion-reduce:transition-none"
-      >
-        <Icon aria-hidden className="size-5.5 shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[13px] leading-snug text-muted-foreground">{fact.title ?? title}</span>
-          <span
-            className={cn(
-              "line-clamp-2 text-[15px] leading-snug font-semibold",
-              fact.isToDo && "text-primary"
-            )}
-          >
-            {fact.value}
-          </span>
-          {more && <span className="line-clamp-2 text-[13px] leading-snug text-muted-foreground">{more}</span>}
-        </span>
-        <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-      </ViewLink>
-    </li>
-  );
-}
-
 // Null when there is nothing to say there.
 function factOf<T>(answer: Answer<T>, describe: (found: T) => Fact): Fact | null {
   if (answer === null) return null;
@@ -169,12 +133,21 @@ export function HousingSheet({ closedTopic, ...sheet }: Props) {
   const aids = useAids(housing, typeof answers === "object" ? answers : null);
   const schools = useAnswer(schoolsOf, housing);
   const [isPriceGiven, setIsPriceGiven] = useState(false);
+  const [wasPutOff] = useState(isInvitePutOff);
+  const [isPutOff, setIsPutOff] = useState(false);
 
   const { street, town } = splitAddress(housing.resolvedAddress);
   const price = priceText(details);
   const size = homeSummary(details, isNew);
   const isPriceUnknown = details.price === null && details.surface === null;
   const isCompared = details.price !== null && details.surface !== null;
+  const isInvited =
+    answers === "none" &&
+    details.price !== null &&
+    aids !== null &&
+    aids !== "error" &&
+    !wasPutOff &&
+    !isPutOff;
   const facts: Record<Topic, Fact | null> = {
     trajets: tripsFact(housing, people),
     prix:
@@ -184,7 +157,9 @@ export function HousingSheet({ closedTopic, ...sheet }: Props) {
     aides:
       answers === "error"
         ? { value: "Vos réponses n'ont pas pu être chargées" }
-        : factOf(aids, (found) => (answers === "none" ? ASK_FOR_AIDS : aidsFact(found))),
+        : isInvited
+          ? null
+          : factOf(aids, (found) => (answers === "none" ? ASK_FOR_AIDS : aidsFact(found))),
     ecoles: factOf(schools, schoolsFact),
     autour: aroundFact(nearest, poiGroups),
     lieux: placesFact(myPlaces, housing),
@@ -259,18 +234,33 @@ export function HousingSheet({ closedTopic, ...sheet }: Props) {
           <PriceForm {...sheet} isAsking onSaved={() => setIsPriceGiven(true)} />
         </section>
       )}
+      {isInvited && (
+        <AidsInvite
+          housing={housing}
+          takesFocus={closedTopic === "aides"}
+          onPutOff={() => {
+            putOffInvite();
+            setIsPutOff(true);
+          }}
+        />
+      )}
       <ul className="border-b border-border md:border-b-0">
-        {TOPICS.map((topic) => {
-          const fact = facts[topic.topic];
+        {TOPICS.map(({ topic, Icon, title }) => {
+          const fact = facts[topic];
           return (
             fact && (
-              <TopicLine
-                key={topic.topic}
-                homeId={id}
-                topic={topic}
-                fact={fact}
-                isUnsaved={isUnsaved(topic.topic)}
-                takesFocus={topic.topic === closedTopic || (topic.topic === "prix" && isPriceGiven)}
+              <LineLink
+                key={topic}
+                to={{ space: "homes", home: id, topic }}
+                Icon={Icon}
+                title={title}
+                {...fact}
+                {...(isUnsaved(topic) && { more: "Saisie non enregistrée" })}
+                takesFocus={
+                  topic === closedTopic ||
+                  (topic === "prix" && isPriceGiven) ||
+                  (topic === "aides" && isPutOff)
+                }
               />
             )
           );

@@ -6,6 +6,7 @@
 import * as turf from "@turf/turf";
 import { streetKey, townKey, words } from "../lib/street.ts";
 import { clean, phoneOf } from "./details.mjs";
+import { download } from "./source.mjs";
 
 // "0920001A" is in 92.
 export const departmentOf = (uai) => String(Number(uai.slice(0, 3)));
@@ -331,11 +332,7 @@ const TOWNS = [
   },
 ];
 
-async function fetchJson(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response.json();
-}
+const fetchJson = async (url) => (await download(url)).json();
 
 function ministryTable(name, where, fields) {
   const params = new URLSearchParams({ where, select: fields.join(",") });

@@ -54,6 +54,16 @@ export function answersToRow(answers: BuyerAnswers, userId: string): BuyerAnswer
   };
 }
 
+// Said from the day they sold or left it: the year of the purchase does not matter.
+export const LAST_OWNED_LABELS: Record<LastOwned, string> = {
+  still: "Nous le sommes encore",
+  recently: "Vendu ou quitté depuis moins de 2\u00a0ans",
+  over_2_years: "Vendu ou quitté depuis 2 à 10\u00a0ans",
+  over_10_years: "Jamais, ou il y a plus de 10\u00a0ans",
+};
+
+export const peopleOptionLabel = (people: number) => (people === 8 ? "8 ou +" : String(people));
+
 export const peopleLabel = ({ people }: BuyerAnswers) =>
   people === 8 ? "8\u00a0personnes ou plus" : `${people}\u00a0personne${people > 1 ? "s" : ""}`;
 
@@ -87,35 +97,62 @@ export function answersToForm(answers: BuyerAnswers): BuyerForm {
   return {
     people: String(answers.people),
     lastOwned: answers.lastOwned,
-    isExempt: yesOrNo(answers.isExempt),
-    income: String(answers.income),
+    // Never asked to the others.
+    isExempt: isRecentOwner(answers.lastOwned) ? yesOrNo(answers.isExempt) : "",
+    income: answers.income.toLocaleString("fr-FR"),
     isPrivateEmployee: yesOrNo(answers.isPrivateEmployee),
     isSocialTenant: yesOrNo(answers.isSocialTenant),
   };
 }
 
+// In the order they are asked, as written in the address of the page.
+export const QUESTIONS = [
+  "personnes",
+  "proprietaires",
+  "exceptions",
+  "revenus",
+  "entreprise",
+  "logement-social",
+] as const;
+export type Question = (typeof QUESTIONS)[number];
+
+export const QUESTION_FIELDS: Record<Question, keyof BuyerAnswers> = {
+  personnes: "people",
+  proprietaires: "lastOwned",
+  exceptions: "isExempt",
+  revenus: "income",
+  entreprise: "isPrivateEmployee",
+  "logement-social": "isSocialTenant",
+};
+
+export const questionsFor = ({ lastOwned }: Pick<BuyerForm, "lastOwned">): Question[] =>
+  QUESTIONS.filter((question) => question !== "exceptions" || isRecentOwner(lastOwned));
+
 // Same limit as the constraint of migration 0009.
 const MAX_INCOME = 10_000_000;
 
-export function parseBuyerForm(form: BuyerForm): { answers: BuyerAnswers } | { error: string } {
-  const isRecent = isRecentOwner(form.lastOwned);
-  const missing = Object.entries(form).some(
-    ([name, value]) => !value.trim() && (name !== "isExempt" || isRecent)
-  );
-  if (missing) return { error: "Répondez à toutes les questions." };
-  const income = Math.round(Number(form.income.replace(/[\s€]/g, "").replace(",", ".")));
-  if (!(income >= 0 && income <= MAX_INCOME)) {
-    return { error: "Les revenus doivent être un nombre d'euros, par exemple 55000." };
-  }
+const readIncome = (text: string) => Math.round(Number(text.replace(/[\s€]/g, "").replace(",", ".")));
+
+// What is wrong with an answer, if anything.
+export function answerError(question: Question, form: BuyerForm): string | null {
+  const isGiven = form[QUESTION_FIELDS[question]].trim() !== "";
+  if (question !== "revenus") return isGiven ? null : "Choisissez une réponse.";
+  if (!isGiven) return "Indiquez vos revenus.";
+  const income = readIncome(form.income);
+  return income >= 0 && income <= MAX_INCOME
+    ? null
+    : "Les revenus doivent être un nombre d'euros, par exemple 55\u00a0000.";
+}
+
+// Once there is nothing wrong with any of them.
+export function formToAnswers(form: BuyerForm): BuyerAnswers {
   return {
-    answers: {
-      people: Number(form.people),
-      lastOwned: form.lastOwned as LastOwned,
-      isExempt: isRecent && form.isExempt === "yes",
-      income,
-      isPrivateEmployee: form.isPrivateEmployee === "yes",
-      isSocialTenant: form.isSocialTenant === "yes",
-    },
+    people: Number(form.people),
+    lastOwned: form.lastOwned as LastOwned,
+    isExempt: isRecentOwner(form.lastOwned) && form.isExempt === "yes",
+    income: readIncome(form.income),
+    isPrivateEmployee: form.isPrivateEmployee === "yes",
+    isSocialTenant: form.isSocialTenant === "yes",
   };
 }
 

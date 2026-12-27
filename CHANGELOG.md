@@ -5,6 +5,23 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-27
+
+### Added
+- La fiche d'un logement propose de calculer vos aides dès que son prix est connu. « Plus tard »
+  retire cette invitation.
+- Les questions sur les aides viennent une à la fois, avec le bouton Retour du téléphone pour revenir
+  à la précédente. Les réponses déjà données sont gardées si l'on ferme, ou si l'on quitte
+  l'application pour chercher son avis d'impôt.
+- Le prêt à taux zéro dit d'où vient son montant : la part du prix, et jusqu'à quel prix elle compte.
+
+### Changed
+- « Modifier » donne la liste de vos réponses : en toucher une ne change qu'elle.
+- La question sur la propriété se lit à l'endroit : « Vendu ou quitté depuis moins de 2 ans ».
+
+### Fixed
+- Une source de données trop lente ne peut plus empêcher la mise en ligne du site.
+
 ## [3.0.0] - 2026-12-26
 
 ### Added
