@@ -61,23 +61,38 @@ export function PlaceMap({ aim, zone, outline, meters, onLift, onLand }: PlaceMa
   const mapRef = useRef<L.Map | null>(null);
   // Where it was last known to be.
   const lastRef = useRef<{ center: L.LatLng; zoom: number }>({ center: L.latLng(DEFAULT_CENTER), zoom: 12 });
-  // Whether it is going somewhere by itself.
+  // Whether it is going there by itself, or is moved by hand, or only takes its new size.
   const isGoingRef = useRef(false);
+  const isHeldRef = useRef(false);
+  const isFittingRef = useRef(false);
   const [isLifted, setIsLifted] = useState(false);
   const [view, setView] = useState({ lat: DEFAULT_CENTER[0], zoom: 12 });
 
+  // Leaflet tells it as a move.
+  const quietly = useEffectEvent((change: () => void) => {
+    isFittingRef.current = true;
+    change();
+    isFittingRef.current = false;
+  });
   const lift = useEffectEvent(() => {
-    if (isGoingRef.current) return;
+    if (isGoingRef.current || isFittingRef.current) return;
+    isHeldRef.current = true;
     setIsLifted(true);
     onLift();
   });
   const land = useEffectEvent((map: L.Map) => {
+    if (isFittingRef.current) return;
+    // What they see under the pin counts, even if the map took another size meanwhile.
+    if (isHeldRef.current) quietly(() => map.invalidateSize({ animate: false, pan: false }));
     const [center, zoom] = [map.getCenter(), map.getZoom()];
     const last = lastRef.current;
     const isMoved = map.project(center, zoom).distanceTo(map.project(last.center, zoom)) > SAME_PIXELS;
     const isSame = !isMoved && zoom === last.zoom;
     const wasGoing = isGoingRef.current;
+    // Only stopped on its way, to go on or somewhere else.
+    if (wasGoing && !isSame) return;
     isGoingRef.current = false;
+    isHeldRef.current = false;
     setIsLifted(false);
     setView({ lat: center.lat, zoom });
     if (isSame) {
@@ -90,8 +105,17 @@ export function PlaceMap({ aim, zone, outline, meters, onLift, onLand }: PlaceMa
     onLand({ lat: kept.lat, lon: kept.lng, zoom, isMoved });
   });
 
+  const fit = useEffectEvent((map: L.Map) => {
+    // Once it is put down.
+    if (isHeldRef.current) return;
+    const { center, zoom } = lastRef.current;
+    quietly(() => map.invalidateSize({ animate: false }).setView(center, zoom, { animate: false }));
+    if (isGoingRef.current) land(map);
+  });
+
   useEffect(() => {
-    const map = L.map(containerRef.current!, {
+    const container = containerRef.current!;
+    const map = L.map(container, {
       zoomControl: false,
       // Its own mention is too long here.
       attributionControl: false,
@@ -115,11 +139,16 @@ export function PlaceMap({ aim, zone, outline, meters, onLift, onLand }: PlaceMa
     map.on("dblclick dragstart zoomstart", forgetTap);
     map.on("movestart", () => lift());
     map.on("moveend", () => land(map));
+    // A hand stops it wherever it was going.
+    const stopGoing = () => void (isGoingRef.current = false);
+    const inputs = ["pointerdown", "wheel", "keydown"] as const;
+    for (const input of inputs) container.addEventListener(input, stopGoing, { capture: true, passive: true });
     // The card under it is not always as high.
-    const observer = new ResizeObserver(() => map.invalidateSize({ animate: false }));
-    observer.observe(containerRef.current!);
+    const observer = new ResizeObserver(() => fit(map));
+    observer.observe(container);
     return () => {
       forgetTap();
+      for (const input of inputs) container.removeEventListener(input, stopGoing, { capture: true });
       observer.disconnect();
       map.remove();
       mapRef.current = null;
@@ -129,10 +158,11 @@ export function PlaceMap({ aim, zone, outline, meters, onLift, onLand }: PlaceMa
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !aim) return;
-    map.invalidateSize({ animate: false });
+    quietly(() => map.invalidateSize({ animate: false }));
     const target = targetOf(map, aim);
     lastRef.current = target;
     isGoingRef.current = true;
+    isHeldRef.current = false;
     map.setView(target.center, target.zoom, { animate: !isCalm() });
   }, [aim]);
 

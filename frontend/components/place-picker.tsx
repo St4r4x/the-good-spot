@@ -109,7 +109,7 @@ export function PlacePicker({
     setArea(found);
     setSaid(found && isTownSaid ? found.town : null);
     // Unless they are already further.
-    if (found && where.kind === "start") setAim(aimAtTown(found));
+    if (found && where.kind === "start" && !isLifted) setAim(aimAtTown(found));
   });
   const [name, postcode] = [asked?.name, asked?.postcode ?? null];
   useEffect(() => {
