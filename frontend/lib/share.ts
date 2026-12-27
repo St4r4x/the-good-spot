@@ -1,7 +1,7 @@
 import { splitHome, type HousingMarker } from "./housing";
 import { homeSummary, priceText } from "./housing-details";
 import type { Person } from "./people";
-import { tripTimes } from "./trip";
+import { minutesLabel, tripTimes } from "./trip";
 
 export type Shared = { text: string; url?: string };
 
@@ -13,7 +13,7 @@ export function housingToShare(
 ): Shared {
   const { details, isNew, timesOutdated } = housing;
   const { street, town } = splitHome(housing);
-  const trips = tripTimes(housing).map((minutes, i) => `${people[i].label} : ${minutes} min`);
+  const trips = tripTimes(housing).map((minutes, i) => `${people[i].label} : ${minutesLabel(minutes, housing)}`);
   const lines = [
     [street, town].filter(Boolean).join(", "),
     [priceText(details, isForRent), homeSummary(details, isNew)].filter(Boolean).join(" · "),

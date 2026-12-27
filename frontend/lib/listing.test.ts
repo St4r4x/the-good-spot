@@ -10,6 +10,7 @@ const listing = (over: object = {}) => ({
   surfaceArea: 57.94,
   newProperty: false,
   city: "Ville-sur-Lac",
+  postalCode: "92990",
   blurInfo: disk(50),
   description: "Lumineux",
   ...over,
@@ -18,7 +19,7 @@ const address = (over: object = {}) => ({
   features: [
     {
       geometry: { coordinates: [2.2501, 48.8501] },
-      properties: { type: "housenumber", name: "7 Rue du Lac", postcode: "92999", city: "Ville-sur-Lac", distance: 13, ...over },
+      properties: { type: "housenumber", name: "7 Rue du Lac", postcode: "92999", city: "Ville-sur-Lac", citycode: "92999", distance: 13, ...over },
     },
   ],
 });
@@ -80,7 +81,14 @@ describe("readListing", () => {
       surface: 57.9,
       isNew: false,
       town: "Ville-sur-Lac",
-      place: { address: "7 Rue du Lac, 92999 Ville-sur-Lac, France", lat: 48.8501, lon: 2.2501, meters: 50 },
+      postcode: "92990",
+      place: {
+        address: "7 Rue du Lac, 92999 Ville-sur-Lac, France",
+        lat: 48.8501,
+        lon: 2.2501,
+        townCode: "92999",
+        meters: 50,
+      },
     });
     expect(asked.map(({ hostname }) => hostname)).toEqual(["www.bienici.com", "data.geopf.fr"]);
     expect(asked[0].searchParams.get("id")).toBe("agence-123");
@@ -108,8 +116,6 @@ describe("readListing", () => {
     ad = listing({ blurInfo: undefined });
     expect(await place()).toBeNull();
     ad = listing();
-    nearest = address({ type: "street" });
-    expect(await place()).toBeNull();
     nearest = { features: [] };
     expect(await place()).toBeNull();
     // The rest is still worth keeping when the other service does not answer.

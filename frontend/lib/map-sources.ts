@@ -6,7 +6,7 @@ export const MAP_SOURCES = {
   roads: { name: "IGN", url: "https://geoservices.ign.fr" },
 } as const;
 
-type MapSource = (typeof MAP_SOURCES)[keyof typeof MAP_SOURCES];
+export type MapSource = (typeof MAP_SOURCES)[keyof typeof MAP_SOURCES];
 
 export function attributionHtml({ name, url }: MapSource): string {
   return `&copy; <a href="${url}">${name}</a>`;

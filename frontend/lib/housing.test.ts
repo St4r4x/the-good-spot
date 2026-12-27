@@ -42,6 +42,15 @@ describe("splitHome", () => {
     const street = { resolvedAddress: "Rue du Lac, 92999 Ville-sur-Lac, France", locationMeters: 50 };
     expect(splitHome(street).street).toBe("Rue du Lac");
   });
+
+  it("only gives the town when nothing more is known", () => {
+    const resolvedAddress = "7 Rue du Lac, 92999 Ville-sur-Lac, France";
+    expect(splitHome({ resolvedAddress, locationMeters: 500 }).street).toBe("Près du 7 Rue du Lac");
+    expect(splitHome({ resolvedAddress, locationMeters: 1000 })).toEqual({
+      street: "Centre de Ville-sur-Lac",
+      town: null,
+    });
+  });
 });
 
 describe("buildHousingMarker", () => {

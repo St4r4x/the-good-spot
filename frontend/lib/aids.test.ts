@@ -213,7 +213,9 @@ describe("the other aids", () => {
     expect(vat(420)).toMatchObject({ kind: "here", value: "à vérifier" });
     expect(vat(501).kind).toBe("no");
     expect(vat(100, { income: 58_058 }).details).toContain("58 057 €");
-    expect(vat(null).kind).toBe("no");
+    // Only the town is known.
+    expect(vat(null)).toMatchObject({ kind: "here", value: "à vérifier" });
+    expect(vat(null).details).toContain("Précisez le lieu");
   });
 
   it("tells when the income is too high for the other homes", () => {
@@ -306,6 +308,7 @@ describe("aidPlace", () => {
     expect(place.districtMeters).toBeGreaterThan(355);
     expect(place.districtMeters).toBeLessThan(375);
     expect((await aidPlace({ ...HOME, lon: 2.257 }, true))?.districtMeters).toBe(0);
+    expect((await aidPlace({ ...HOME, lon: 2.257 }, true, true))?.districtMeters).toBeNull();
     expect((await aidPlace({ ...HOME, resolvedAddress: "7 Rue du Lac, 75004 Paris, France" }, true))?.zone).toBe("Abis");
   });
 

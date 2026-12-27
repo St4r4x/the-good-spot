@@ -103,30 +103,45 @@ describe("the sheet of a listing that was just read", () => {
   });
 
   it("says how far the place can be, until the address is given", async () => {
-    const onRecompute = vi.fn(async () => null as string | null);
-    show(read, { onRecompute });
+    show(read);
     await loaded();
     expect(screen.getByRole("heading", { name: "Près du 7 Rue du Lac a" })).toBeTruthy();
-    expect(screen.getByText("Lieu donné à 50 m près")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Préciser" }));
-    const field = screen.getByLabelText("Adresse exacte");
-    expect(document.activeElement).toBe(field);
-    onRecompute.mockResolvedValueOnce("Adresse introuvable");
-    fireEvent.change(field, { target: { value: "9 rue du Lac" } });
-    fireEvent.click(screen.getByRole("button", { name: "Recalculer" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Adresse introuvable");
-    expect(onRecompute).toHaveBeenCalledWith(read, "9 rue du Lac");
-    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Préciser" }));
+    expect(screen.getByText("Lieu à 50 m près")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Préciser" }).getAttribute("href")).toBe("#logements/a/adresse");
+  });
+
+  it("goes on from where it was left to say more", async () => {
+    const { unmount } = show(read, { wasPlacing: true });
+    await loaded();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Préciser" }));
+    unmount();
+    // Nothing more to say.
+    show(housing("a"), { wasPlacing: true });
+    await loaded();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "7 Rue du Lac a" }));
+  });
+
+  it("does not take the centre of a town for the housing", async () => {
+    show({ ...read, locationMeters: 1000 }, { isToCheck: false });
+    await loaded();
+    expect(screen.getByRole("heading", { name: "Centre de Ville-sur-Lac" })).toBeTruthy();
+    expect(screen.getByText("Seule la ville est connue")).toBeTruthy();
+    expect(screen.getByText("environ 10 min")).toBeTruthy();
+    expect(lines().filter((line) => line.includes("Une fois le lieu plus précis"))).toHaveLength(2);
+    for (const name of [/^Écoles/, /^Autour/]) {
+      expect(screen.getByRole("link", { name }).getAttribute("href")).toBe("#logements/a/adresse");
+    }
+    // The price of the listing is still worth knowing.
+    expect(screen.getByRole("link", { name: /^Prix/ }).getAttribute("href")).toBe("#logements/a/prix");
   });
 
   it("does not ask for more once the address is known, or before there is a zone", async () => {
     const { unmount } = show(housing("a"));
-    expect(screen.queryByText(/^Lieu donné/)).toBeNull();
+    expect(screen.queryByText(/^Lieu à/)).toBeNull();
     unmount();
     show(read, { hasZone: false });
-    expect(screen.getByText(/^Lieu donné/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Préciser" })).toBeNull();
+    expect(screen.getByText(/^Lieu à/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Préciser" })).toBeNull();
   });
 });
 

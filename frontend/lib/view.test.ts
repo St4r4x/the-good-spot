@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { currentView, go, goBackTo, goUp, leaveSheet, parentOf, parseView, viewHash, type View } from "./view";
+import { currentView, go, goBackTo, goInPlaceOf, goUp, leaveSheet, parentOf, parseView, viewHash, type View } from "./view";
 
 describe("viewHash", () => {
   it("goes both ways", () => {
@@ -15,6 +15,8 @@ describe("viewHash", () => {
       { space: "project", page: "aides" },
       { space: "homes", home: "h1", topic: "aides", step: "revenus" },
       { space: "project", page: "aides", step: "personnes" },
+      { space: "test", isPlacing: true },
+      { space: "homes", home: "h1", isPlacing: true },
     ];
     expect(views.map(viewHash)).toEqual([
       "#carte",
@@ -27,6 +29,8 @@ describe("viewHash", () => {
       "#projet/aides",
       "#logements/h1/aides/revenus",
       "#projet/aides/personnes",
+      "#tester/adresse",
+      "#logements/h1/adresse",
     ]);
     expect(views.map(viewHash).map(parseView)).toEqual(views);
   });
@@ -49,6 +53,8 @@ describe("parentOf", () => {
     expect(up("#logements/h1/prix")).toBe("#logements/h1");
     expect(up("#logements/h1")).toBe("#logements");
     expect(up("#tester")).toBe("#logements");
+    expect(up("#tester/adresse")).toBe("#tester");
+    expect(up("#logements/h1/adresse")).toBe("#logements/h1");
     expect(up("#carte/h1")).toBe("#carte");
     expect(up("#projet/aides")).toBe("#projet");
     expect(up("#projet/aides/revenus")).toBe("#projet/aides");
@@ -69,9 +75,7 @@ describe("go", () => {
     go({ space: "homes" });
     go({ space: "homes", home: "h1" });
     const length = window.history.length;
-    const isBack = back();
-    goUp();
-    await isBack;
+    await goUp();
     expect(window.location.hash).toBe("#logements");
     expect(window.history.length).toBe(length);
   });
@@ -116,6 +120,28 @@ describe("go", () => {
     const length = window.history.length;
     goBackTo({ space: "project" });
     expect(window.location.hash).toBe("#projet");
+    expect(window.history.length).toBe(length);
+  });
+
+  it("takes the place of several screens, so that Back does not go through them", async () => {
+    go({ space: "homes" });
+    go({ space: "test" });
+    go({ space: "test", isPlacing: true });
+    const seen: string[] = [];
+    const see = () => seen.push(window.location.hash);
+    window.addEventListener("popstate", see);
+    const isBack = back();
+    goInPlaceOf({ space: "test" }, { space: "homes", home: "h1" });
+    await isBack;
+    window.removeEventListener("popstate", see);
+    expect(seen).toEqual(["#logements/h1"]);
+    await goUp();
+    expect(window.location.hash).toBe("#logements");
+    // Opened from elsewhere: only this one is left.
+    go({ space: "test", isPlacing: true });
+    const length = window.history.length;
+    goInPlaceOf({ space: "test" }, { space: "homes", home: "h1" });
+    expect(window.location.hash).toBe("#logements/h1");
     expect(window.history.length).toBe(length);
   });
 

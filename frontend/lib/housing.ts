@@ -4,6 +4,7 @@ import { isPointInPolygon, type PolygonFeature } from "./geo";
 import { NO_DETAILS, type HousingDetails } from "./housing-details";
 import type { Itinerary } from "./itinerary";
 import type { PlaceTrips } from "./my-places";
+import { ofTown } from "./town";
 
 export type HousingMarker = {
   id: string;
@@ -21,7 +22,7 @@ export type HousingMarker = {
   details: HousingDetails;
   // Sold before anyone lived in it.
   isNew: boolean;
-  // How far from the address it can be, when it comes from a listing. Null for one that was given.
+  // How far from the address it can be. Null when it is that address.
   locationMeters: number | null;
   // To the places this person added.
   placeTrips: PlaceTrips;
@@ -33,12 +34,20 @@ export type NewHousing = Omit<HousingMarker, "id">;
 // All that is needed to look for what is around.
 export type Home = Pick<HousingMarker, "lat" | "lon" | "resolvedAddress">;
 
+// Further than that, the schools and the shops around would be those of another district: all that
+// is known is the town.
+export const MAX_METERS = 500;
+
+export const isTownOnly = ({ locationMeters }: Pick<HousingMarker, "locationMeters">) =>
+  locationMeters !== null && locationMeters > MAX_METERS;
+
 // How to name it. A listing seldom gives more than what is near.
 export function splitHome({
   resolvedAddress,
   locationMeters,
 }: Pick<HousingMarker, "resolvedAddress" | "locationMeters">): { street: string; town: string | null } {
   const { street, town } = splitAddress(resolvedAddress);
+  if (town && isTownOnly({ locationMeters })) return { street: `Centre ${ofTown(town)}`, town: null };
   const isNumbered = /^\d/.test(street);
   return { street: locationMeters !== null && isNumbered ? `Près du ${street}` : street, town };
 }

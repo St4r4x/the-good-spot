@@ -9,7 +9,8 @@ import {
   type EnergyLabel,
 } from "@/lib/energy";
 import { rentByMeter } from "@/lib/home-facts";
-import type { HousingMarker } from "@/lib/housing";
+import { isTownOnly, type HousingMarker } from "@/lib/housing";
+import type { HousingDetails } from "@/lib/housing-details";
 import { distanceLabel } from "@/lib/pois";
 import { MARKETS, SALES, type Market } from "@/lib/price-grid";
 import {
@@ -244,6 +245,18 @@ function Energy({ labels, surface, giver }: EnergyProps) {
   );
 }
 
+// The sales around the centre of the town would be those of other districts.
+function RoughPrice({ price, surface }: HousingDetails) {
+  return (
+    <Part title="Prix au m²">
+      {price !== null && surface !== null && (
+        <p className="font-heading text-3xl font-bold">{number(priceByMeter(price, surface))} €/m²</p>
+      )}
+      <p>Précisez le lieu sur la fiche pour comparer avec les ventes voisines.</p>
+    </Part>
+  );
+}
+
 // They are those of one building, not of the ones around.
 const useLabels = (housing: HousingMarker) =>
   useAnswer(housing.locationMeters === null ? energyLabels : noAnswer, housing);
@@ -313,6 +326,7 @@ function SaleDetails(editable: EditableHousing) {
       {area === null && labels === null && housing.locationMeters === null && (
         <p>Les prix et les étiquettes énergie ne sont pas connus à cette adresse.</p>
       )}
+      {isTownOnly(housing) && !isRent(housing.details) && <RoughPrice {...housing.details} />}
       {area !== null && (
         <Part title="Prix au m²">
           {area === "loading" && <PricesLoading />}

@@ -1,12 +1,13 @@
 "use client";
 
+import type { HomePlace } from "@/lib/home-place";
 import type { HousingMarker } from "@/lib/housing";
 import { cn } from "@/lib/utils";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 
-// From another address when there is one. Resolves to what went wrong, if anything.
-export type OnRecompute = (housing: HousingMarker, address?: string) => Promise<string | null>;
+// From another place when there is one. Resolves to what went wrong, if anything.
+export type OnRecompute = (housing: HousingMarker, place?: HomePlace) => Promise<string | null>;
 
 type RecomputeProps = {
   text: string;

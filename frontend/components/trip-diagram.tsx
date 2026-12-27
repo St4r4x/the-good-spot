@@ -1,6 +1,6 @@
 import { PersonBadge } from "@/components/person-badge";
 import type { Person } from "@/lib/people";
-import { tripPositions, tripTimes, tripVerdict, type HomeTrips } from "@/lib/trip";
+import { minutesLabel, tripPositions, tripTimes, tripVerdict, type HomeTrips } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 import { House } from "lucide-react";
 
@@ -58,18 +58,24 @@ type TripsProps = {
   people: [Person, Person];
 };
 
-function Time({ minutes, person }: { minutes: number; person: Person }) {
+function Time({ children, person }: { children: string; person: Person }) {
   return (
     <span className="shrink-0 font-bold whitespace-nowrap tabular-nums">
       <span className="sr-only">{person.label} : </span>
-      {minutes} min
+      {children}
     </span>
   );
 }
 
-export function Verdict({ housing, limits, people }: TripsProps) {
+export function Verdict({ housing, limits, people, className }: TripsProps & { className?: string }) {
   return (
-    <span className={cn("text-sm font-semibold", housing.inZone ? "text-primary" : "text-destructive")}>
+    <span
+      className={cn(
+        "text-sm font-semibold",
+        housing.inZone ? "text-primary" : "text-destructive",
+        className
+      )}
+    >
       {tripVerdict(housing, limits, people)}
     </span>
   );
@@ -80,10 +86,10 @@ export function TripLine({ housing, limits, people }: TripsProps) {
   const times = tripTimes(housing);
   return (
     <div className="relative flex items-center text-sm">
-      <Time minutes={times[0]} person={people[0]} />
+      <Time person={people[0]}>{`${times[0]} min`}</Time>
       {/* The badges are half outside. */}
       <TripDiagram times={times} limits={limits} people={people} className="px-5" />
-      <Time minutes={times[1]} person={people[1]} />
+      <Time person={people[1]}>{`${times[1]} min`}</Time>
     </div>
   );
 }
@@ -97,9 +103,9 @@ export function TripSummary({ housing, limits, people }: TripsProps) {
         <TripDiagram times={times} limits={limits} people={people} className="px-3" />
       </div>
       <p className="flex items-baseline justify-between gap-2">
-        <Time minutes={times[0]} person={people[0]} />
-        <Verdict housing={housing} limits={limits} people={people} />
-        <Time minutes={times[1]} person={people[1]} />
+        <Time person={people[0]}>{minutesLabel(times[0], housing)}</Time>
+        <Verdict housing={housing} limits={limits} people={people} className="text-center text-balance" />
+        <Time person={people[1]}>{minutesLabel(times[1], housing)}</Time>
       </p>
     </div>
   );
