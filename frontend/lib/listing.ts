@@ -1,8 +1,7 @@
 import { getJson } from "./get-json";
-import type { Home, NewHousing } from "./housing";
+import { placeNear, type HomePlace } from "./home-place";
+import { MAX_METERS, type NewHousing } from "./housing";
 import { NO_DETAILS, parseListingUrl } from "./housing-details";
-import { nearestAddress } from "./nearest-address";
-import { metersBetween } from "./pois";
 
 // What a listing says of a housing. Nothing else of it is kept.
 export type Listing = {
@@ -11,28 +10,13 @@ export type Listing = {
   surface: number | null;
   isNew: boolean;
   town: string | null;
-  // Null when it does not say where, or only roughly.
-  place: ListingPlace | null;
+  postcode: string | null;
+  // The address nearest to the point it gives. Null when it does not say where, or only roughly.
+  place: HomePlace | null;
 };
 
-// The address nearest to the point it gives.
-export type ListingPlace = {
-  address: string;
-  lat: number;
-  lon: number;
-  // How far from there the housing can be. Null when it is that address.
-  meters: number | null;
-};
-
-// Not an official service: it can stop at any time, and the address is asked for instead.
+// Not an official service: it can stop at any time, and they are asked where it is instead.
 const LISTINGS = "https://www.bienici.com/realEstateAd.json";
-
-// Further, the schools and the shops around would be those of another district.
-const MAX_METERS = 500;
-// How far the nearest address can be from the disk where the housing is.
-const MAX_GAP = 100;
-// Within a building.
-const SAME_ADDRESS_METERS = 15;
 
 const LINK = /(?:https?:\/\/|www\.|\bbienici\.com\/)[^\s<>"]+/i;
 const LISTING_PATH = /^\/annonce\/(?:.*\/)?([\w.~-]+)\/?$/;
@@ -69,18 +53,9 @@ function blurMeters({ type, radius }: Blur): number {
   return type === "disk" && typeof radius === "number" ? radius : Infinity;
 }
 
-async function placeOf(blur: Blur | undefined): Promise<ListingPlace | null> {
+async function placeOf(blur: Blur | undefined): Promise<HomePlace | null> {
   if (!blur?.position || blurMeters(blur) > MAX_METERS) return null;
-  const found = await nearestAddress(blur.position.lat, blur.position.lon);
-  if (!found?.isNumbered || found.distance > blurMeters(blur) + MAX_GAP) return null;
-  const { address, lat, lon, distance } = found;
-  const meters = Math.max(blurMeters(blur), distance);
-  return {
-    address,
-    lat,
-    lon,
-    meters: meters <= SAME_ADDRESS_METERS ? null : Math.ceil(meters / 10) * 10,
-  };
+  return placeNear(blur.position, blurMeters(blur));
 }
 
 // Several flats sold together have two prices: the least and the most.
@@ -96,26 +71,17 @@ export async function readListing(url: string): Promise<Listing> {
     surface: surface && Math.round(surface * 10) / 10,
     isNew: ad.newProperty === true,
     town: ad.city ?? null,
+    postcode: ad.postalCode ?? null,
     // The rest is worth keeping without it.
     place: await placeOf(ad.blurInfo).catch(() => null),
   };
 }
 
-// The server looks for the address again, and can take it for another one.
-export const isNearPlace = ({ lat, lon }: Home, place: ListingPlace) =>
-  metersBetween([lon, lat], [place.lon, place.lat]) <= MAX_GAP * 2 + (place.meters ?? 0);
-
 // What was tested, with what its listing says of it.
 export const withListing = (
   tested: NewHousing,
-  { url, price, surface, isNew }: Listing,
-  place: ListingPlace | null
-): NewHousing => ({
-  ...tested,
-  details: { ...NO_DETAILS, listingUrl: url, price, surface },
-  isNew,
-  locationMeters: place && place.meters,
-});
+  { url, price, surface, isNew }: Listing
+): NewHousing => ({ ...tested, details: { ...NO_DETAILS, listingUrl: url, price, surface }, isNew });
 
 export const unreadListing = (url: string): Listing => ({
   url,
@@ -123,5 +89,6 @@ export const unreadListing = (url: string): Listing => ({
   surface: null,
   isNew: false,
   town: null,
+  postcode: null,
   place: null,
 });

@@ -1,4 +1,4 @@
-import type { HousingMarker } from "./housing";
+import { isTownOnly, type HousingMarker } from "./housing";
 import type { Person } from "./people";
 
 type Pair<T> = [T, T];
@@ -6,11 +6,16 @@ type Pair<T> = [T, T];
 export type HomeTrips = Pick<
   HousingMarker,
   "timeToWork1Minutes" | "timeToWork2Minutes" | "timesOutdated" | "inZone"
->;
+> &
+  Partial<Pick<HousingMarker, "locationMeters">>;
 
 export function tripTimes(h: HomeTrips): Pair<number> {
   return [h.timeToWork1Minutes, h.timeToWork2Minutes];
 }
+
+// "environ 20 min" when it is from the centre of the town.
+export const minutesLabel = (minutes: number, { locationMeters = null }: HomeTrips) =>
+  `${isTownOnly({ locationMeters }) ? "environ " : ""}${minutes} min`;
 
 // Why a housing is in or out of the zone, in a few words.
 export function tripVerdict(
@@ -28,7 +33,7 @@ export function tripVerdict(
 
 // The same for a point on the map, from the outline of each person's zone.
 export function pointVerdict(isInside: Pair<boolean>, people: Pair<Person>): string {
-  if (isInside.every(Boolean)) return "Dans la zone";
+  if (isInside.every(Boolean)) return "Assez près pour vous deux";
   if (!isInside.some(Boolean)) return "Trop loin pour vous deux";
   const [near, far] = isInside[0] ? people : [people[1], people[0]];
   return `Assez près pour ${near.inSentence}, trop loin pour ${far.inSentence}`;

@@ -5,6 +5,25 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-27
+
+### Added
+- « Où est ce logement ? » : quand une annonce ne donne que la ville, l'app ne demande plus une adresse
+  que l'annonce cache. Une carte s'ouvre sur cette ville : cherchez la rue, le métro ou l'école dont
+  l'annonce parle, ou faites glisser la carte sous l'épingle.
+- Plus vous zoomez, plus le lieu est précis : un cercle le montre, et l'écran dit à combien de mètres
+  près, et pour qui c'est assez près.
+- « Je n'en sais pas plus » teste le logement depuis le centre de la ville. Ses trajets sont dits
+  « environ », et le prix des voisins, les écoles et les lieux autour attendent un lieu plus précis.
+- L'écran prévient quand l'endroit choisi n'est pas dans la ville de l'annonce.
+
+### Changed
+- « Préciser », dans la fiche, ouvre le même écran au lieu d'un champ d'adresse vide.
+- Pour les annonces des autres sites, on montre aussi l'endroit sur la carte ; le lien est gardé.
+
+### Fixed
+- Une adresse proche, donnée faute de mieux, n'est plus prise pour l'adresse exacte du logement.
+
 ## [3.4.0] - 2026-12-27
 
 ### Added

@@ -164,6 +164,22 @@ describe("what is around a housing", () => {
   });
 });
 
+describe("a housing whose town is all there is", () => {
+  const rough = housing("a", {}, { locationMeters: 1000 });
+
+  it.each(["ecoles", "autour"] as const)("does not give what is around the centre: %s", (topic) => {
+    open(topic, rough);
+    expect(screen.getByText("Seule la ville est connue.")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Préciser le lieu" });
+    expect(link.getAttribute("href")).toBe("#logements/a/adresse");
+  });
+
+  it("says where its trips start from", () => {
+    open("trajets", rough);
+    expect(screen.getByText("Temps calculés depuis le centre de la ville.")).toBeTruthy();
+  });
+});
+
 describe("the listing and the notes", () => {
   const notes = () => screen.getByLabelText("Notes") as HTMLTextAreaElement;
   const save = () => fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));

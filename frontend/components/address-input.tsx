@@ -2,13 +2,13 @@
 
 import { Input } from "@/components/ui/input";
 import { hasPostcode, suggestAddresses, type Suggestion } from "@/lib/suggestions";
+import { useCombobox } from "@/lib/use-combobox";
 import { cn } from "@/lib/utils";
 import { Check, MapPin } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
+import { useEffect, useRef, type ComponentProps } from "react";
 
-// Between two letters of someone who types.
-const PAUSE_MS = 200;
 const NOTHING: Suggestion[] = [];
+const ask = (query: string, signal: AbortSignal) => suggestAddresses(query, signal).catch(() => NOTHING);
 
 type AddressInputProps = {
   id: string;
@@ -20,57 +20,15 @@ type AddressInputProps = {
 
 // The list is a help: any address can be typed, whether it is there or not.
 export function AddressInput({ id, value, onChange, isChosen, ...props }: AddressInputProps) {
-  const [found, setFound] = useState(NOTHING);
-  const [isOpen, setIsOpen] = useState(false);
-  const [active, setActive] = useState(-1);
   const boxRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<{ timer: number; controller: AbortController } | null>(null);
-  const isListed = isOpen && !isChosen && found.length > 0;
-  const listId = `${id}-list`;
-  const optionId = (i: number) => `${id}-option-${i}`;
-
-  function stopSearch() {
-    if (!searchRef.current) return;
-    window.clearTimeout(searchRef.current.timer);
-    searchRef.current.controller.abort();
-    searchRef.current = null;
-  }
-  useEffect(() => stopSearch, []);
-
-  function search(query: string, delay: number) {
-    stopSearch();
-    const controller = new AbortController();
-    const ask = async () => {
-      const suggestions = await suggestAddresses(query, controller.signal).catch(() => NOTHING);
-      if (controller.signal.aborted) return;
-      setFound(suggestions);
-      setActive(-1);
-    };
-    searchRef.current = { timer: window.setTimeout(ask, delay), controller };
-  }
+  const box = useCombobox({ id, ask, onChoose: (chosen) => onChange(chosen.text, chosen) });
+  const found = box.found ?? NOTHING;
+  const isListed = box.isOpen && !isChosen && found.length > 0;
 
   // On a phone, the keyboard covers what is under the field.
   useEffect(() => {
     if (isListed) boxRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [isListed, found]);
-
-  function choose(suggestion: Suggestion) {
-    stopSearch();
-    setIsOpen(false);
-    setFound(NOTHING);
-    setActive(-1);
-    onChange(suggestion.text, suggestion);
-  }
-
-  function handleKeyDown(e: KeyboardEvent) {
-    if (!isListed) return;
-    if (e.key === "Escape") setIsOpen(false);
-    else if (e.key === "ArrowDown") setActive((active + 1) % found.length);
-    else if (e.key === "ArrowUp") setActive((active <= 0 ? found.length : active) - 1);
-    else if (e.key === "Enter" && active >= 0) choose(found[active]);
-    else return;
-    e.preventDefault();
-  }
 
   return (
     <div
@@ -83,26 +41,16 @@ export function AddressInput({ id, value, onChange, isChosen, ...props }: Addres
     >
       <Input
         {...props}
-        id={id}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={isListed}
-        aria-controls={isListed ? listId : undefined}
-        aria-activedescendant={isListed && active >= 0 ? optionId(active) : undefined}
+        {...box.inputProps(isListed)}
         value={value}
         onChange={(e) => {
           onChange(e.target.value, null);
-          setIsOpen(true);
-          search(e.target.value, PAUSE_MS);
+          box.type(e.target.value);
         }}
         onFocus={() => {
-          setIsOpen(true);
-          if (!found.length && !hasPostcode(value)) search(value, 0);
+          box.open();
+          if (!found.length && !hasPostcode(value)) box.searchNow(value);
         }}
-        onBlur={() => setIsOpen(false)}
-        onKeyDown={handleKeyDown}
-        // The one of the browser would cover the list.
-        autoComplete="off"
         className={cn(
           isChosen && "pr-11",
           isListed &&
@@ -117,16 +65,11 @@ export function AddressInput({ id, value, onChange, isChosen, ...props }: Addres
         />
       )}
       {isListed && (
-        <ul id={listId} role="listbox" aria-label="Adresses proposées">
+        <ul {...box.listProps} aria-label="Adresses proposées">
           {found.map((suggestion, i) => (
             <li
               key={`${suggestion.text} ${i}`}
-              id={optionId(i)}
-              role="option"
-              aria-selected={i === active}
-              // The field keeps the focus: losing it closes the list.
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(suggestion)}
+              {...box.optionProps(i)}
               className="flex min-h-13 cursor-pointer items-center gap-2.5 border-t border-border px-3 py-1.5 last:rounded-b-lg hover:bg-muted aria-selected:bg-muted"
             >
               <MapPin aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />

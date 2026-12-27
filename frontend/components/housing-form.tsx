@@ -3,7 +3,6 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { homeSummary, NO_DETAILS, priceText } from "@/lib/housing-details";
 import { findLink, isReadable, readListing, unreadListing, type Listing } from "@/lib/listing";
 import { takeShared } from "@/lib/shared-listing";
 import { useFocus } from "@/lib/use-focus";
@@ -16,21 +15,14 @@ type HousingFormProps = {
   onSubmit: (address: string, listing: Listing | null) => Promise<string | null>;
   // Opens the housing that was already added from this link, if any.
   onKnown: (link: string) => boolean;
+  // The listing does not say well enough where it is: that is asked on another screen. `problem` is
+  // what went wrong with the place it gives, if it gives one.
+  onPlace: (listing: Listing, problem: string | null) => void;
   // All there is on the page, with some help. Otherwise it is above a list.
   isPage: boolean;
+  // They come back to give another one.
+  takesFocus?: boolean;
 };
-
-// Why the address is asked for as well.
-function reasonFor({ url, town, price, surface, place }: Listing): string {
-  if (place) return `L'annonce donne ce lieu${place.meters ? ` à ${place.meters} m près` : ""}.`;
-  if (!isReadable(url)) {
-    return `Les annonces de ${new URL(url).hostname} ne se lisent pas d'ici. Donnez l'adresse, le lien sera gardé.`;
-  }
-  if (!town && price === null && surface === null) {
-    return "L'annonce n'a pas pu être lue. Donnez l'adresse, le lien sera gardé.";
-  }
-  return `L'annonce ne dit pas où${town ? `, à part ${town}` : ""}. Donnez l'adresse, ou une adresse proche.`;
-}
 
 function Help() {
   // Only an installed app is in the "Share" list, and only on Android.
@@ -49,56 +41,38 @@ function Help() {
         </ol>
       </section>
       <p className="text-sm text-muted-foreground">
-        Pour les autres sites, donnez l&apos;adresse, puis le prix et la surface.
+        Pour les autres sites, collez aussi le lien : vous montrerez l&apos;endroit sur une carte.
       </p>
     </>
   );
 }
 
 // Tests a housing from the link of its listing, or from its address.
-export function HousingForm({ onSubmit, onKnown, isPage }: HousingFormProps) {
+export function HousingForm({ onSubmit, onKnown, onPlace, isPage, takesFocus = isPage }: HousingFormProps) {
   const id = useId();
   const [text, setText] = useState("");
-  // Once it is known that a link is not enough.
-  const [listing, setListing] = useState<Listing | null>(null);
-  const [address, setAddress] = useState("");
-  const [wasChanged, setWasChanged] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isTesting, setIsTesting] = useState(false);
-  const textRef = useFocus<HTMLInputElement>(!listing && (isPage || wasChanged));
-  const addressRef = useFocus<HTMLInputElement>(listing !== null);
+  const ref = useFocus<HTMLInputElement>(takesFocus);
 
-  function clear() {
-    setText("");
-    setListing(null);
-    setAddress("");
-    setError(null);
-  }
-
-  // Resolves to what went wrong, if anything. What was typed is kept, to be corrected.
-  async function testLink(link: string): Promise<string | null> {
-    if (onKnown(link)) return null;
-    const read = isReadable(link)
+  async function testLink(link: string): Promise<void> {
+    if (onKnown(link)) return;
+    const listing = isReadable(link)
       ? await readListing(link).catch(() => unreadListing(link))
       : unreadListing(link);
-    const problem = read.place && (await onSubmit(read.place.address, read));
-    if (read.place && !problem) return null;
-    setListing(read);
-    setAddress(read.place?.address ?? "");
-    // Empty when the address is only still to be given.
-    return problem ?? "";
+    const problem = listing.place && (await onSubmit(listing.place.address, listing));
+    if (!listing.place || problem) onPlace(listing, problem);
   }
 
   async function test(pasted: string) {
     setError(null);
     setIsTesting(true);
-    const link = listing ? null : findLink(pasted);
-    const problem = await (link
-      ? testLink(link)
-      : onSubmit(listing ? address : pasted.trim(), listing));
+    const link = findLink(pasted);
+    // What was typed is kept, to be corrected.
+    const problem = link ? await testLink(link) : await onSubmit(pasted.trim(), null);
     setIsTesting(false);
-    if (problem === null) clear();
-    else setError(problem || null);
+    if (problem) setError(problem);
+    else setText("");
   }
 
   const testShared = useEffectEvent(() => {
@@ -111,14 +85,6 @@ export function HousingForm({ onSubmit, onKnown, isPage }: HousingFormProps) {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => testShared(), []);
 
-  const known = listing && { ...NO_DETAILS, price: listing.price, surface: listing.surface };
-  const facts = known && [priceText(known), homeSummary(known, listing.isNew)].filter(Boolean).join(" · ");
-  const button = (
-    <Button type="submit" disabled={isTesting} className={cn(isPage && "h-12")}>
-      {isTesting ? "Test…" : "Tester"}
-    </Button>
-  );
-
   return (
     <form
       onSubmit={(e) => {
@@ -127,63 +93,30 @@ export function HousingForm({ onSubmit, onKnown, isPage }: HousingFormProps) {
       }}
       className="flex flex-col gap-2"
     >
-      {listing && (
-        <div id={`${id}-reason`} className="pb-1 text-[15px]">
-          {facts && <p className="font-bold">{facts}</p>}
-          <p className="text-muted-foreground">{reasonFor(listing)}</p>
-        </div>
-      )}
       <Label htmlFor={id} className="font-semibold">
-        {listing ? "Adresse du logement" : "Lien ou adresse de l'annonce"}
+        Lien ou adresse de l&apos;annonce
       </Label>
       <div className={cn("flex gap-2", isPage && "flex-col gap-3")}>
-        {listing ? (
-          <Input
-            key="address"
-            ref={addressRef}
-            id={id}
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="Numéro, rue et ville"
-            autoComplete="off"
-            aria-describedby={`${id}-reason`}
-            required
-            className={cn(isPage && "h-12")}
-          />
-        ) : (
-          <Input
-            key="text"
-            ref={textRef}
-            id={id}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Collez le lien ou l'adresse"
-            autoComplete="off"
-            required
-            className={cn(isPage && "h-12")}
-          />
-        )}
-        {button}
+        <Input
+          ref={ref}
+          id={id}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Collez le lien ou l'adresse"
+          autoComplete="off"
+          required
+          className={cn(isPage && "h-12")}
+        />
+        <Button type="submit" disabled={isTesting} className={cn(isPage && "h-12")}>
+          {isTesting ? "Test…" : "Tester"}
+        </Button>
       </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
-      {listing && (
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => {
-            clear();
-            setWasChanged(true);
-          }}
-          className="-ml-4 self-start"
-        >
-          Changer d&apos;annonce
-        </Button>
-      )}
-      {isPage && !listing && <Help />}
+      {isPage && <Help />}
     </form>
   );
 }

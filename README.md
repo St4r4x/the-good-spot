@@ -16,9 +16,10 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    l'intersection des deux lieux sur la carte : c'est la zone où habiter satisfait
    les deux trajets.
 3. Teste un logement (« Tester ») : colle le lien d'une annonce Bien'ici, dont le prix, la
-   surface et le lieu approximatif se remplissent, ou donne une adresse. L'app calcule le
-   meilleur trajet réel (parmi les moyens de transport choisis) vers chacun des
-   deux lieux de travail, avec les lignes à prendre et les correspondances, et dit
+   surface et le lieu approximatif se remplissent, ou donne une adresse. Si l'annonce ne dit que
+   la ville, cherche la rue, le métro ou l'école dont elle parle, ou montre l'endroit sur une
+   carte. L'app calcule le meilleur trajet réel (parmi les moyens de transport choisis) vers
+   chacun des deux lieux de travail, avec les lignes à prendre et les correspondances, et dit
    si les deux durées conviennent. Touche un logement sur la carte pour y voir ses
    deux trajets, ou appuie longtemps n'importe où (clic droit sur ordinateur) pour savoir à qui
    l'endroit convient et le tester.
@@ -108,9 +109,11 @@ aussi dans la liste « Partager » : une annonce partagée est testée directeme
   quand la personne donne son lien. Seuls le prix, la surface, le neuf ou l'ancien et la position
   approximative sont gardés, avec le lien ; l'IGN donne l'adresse la plus proche. Ce n'est pas un
   service officiel, et leurs conditions demandent un accord pour réutiliser leur contenu : la
-  lecture peut s'arrêter à tout moment, et l'app demande alors l'adresse.
-- **Adresses proposées pendant la saisie** : [IGN, Géoplateforme](https://geoservices.ign.fr)
-  (Base Adresse Nationale), à qui le navigateur envoie les lettres tapées, sans rien d'autre.
+  lecture peut s'arrêter à tout moment, et l'app demande alors de montrer l'endroit.
+- **Adresses et lieux proposés pendant la saisie** : [IGN, Géoplateforme](https://geoservices.ign.fr)
+  (Base Adresse Nationale et BD TOPO), à qui le navigateur envoie les lettres tapées. Pour dire où
+  est un logement, il envoie aussi la ville où chercher et le point montré sur la carte ; le contour
+  de la ville vient d'ADMIN EXPRESS.
 - **Adresses, vélo et lieux des autres régions** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.

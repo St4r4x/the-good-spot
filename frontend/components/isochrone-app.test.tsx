@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComponentProps } from "react";
 import { IsochroneApp } from "./isochrone-app";
 import type { IsochroneMap } from "./map/isochrone-map";
+import type { PlaceMapProps } from "./map/place-map";
 import { searchPlaces } from "@/lib/places";
 import type { Outline } from "@/lib/pois";
 import { go } from "@/lib/view";
@@ -11,9 +12,10 @@ import { drag } from "./touch-fixtures";
 
 type Result = { data?: unknown; error: { message: string } | null };
 
-const { router, db, map } = vi.hoisted(() => ({
+const { router, db, map, placeMap } = vi.hoisted(() => ({
   // What the map was last asked to show.
   map: { props: {} as ComponentProps<typeof IsochroneMap> },
+  placeMap: { props: {} as PlaceMapProps },
   router: { push: vi.fn(), replace: vi.fn() },
   db: {
     responses: {} as Record<string, unknown>,
@@ -33,8 +35,9 @@ vi.mock("@/lib/places", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/dynamic", () => ({
-  default: () => (props: typeof map.props) => {
-    map.props = props;
+  default: () => (props: typeof map.props | PlaceMapProps) => {
+    if ("aim" in props) placeMap.props = props;
+    else map.props = props;
     return null;
   },
 }));
@@ -163,7 +166,11 @@ beforeEach(() => {
         url.includes("bienici.com")
           ? { price: 420000, surfaceArea: 58, newProperty: true, city: "Ville-sur-Lac", blurInfo: { type: "disk", radius: 50, position: { lat: 48.87, lon: 2.33 } } }
           : url.includes("/geocodage/reverse")
-          ? { features: [{ geometry: { coordinates: [2.3301, 48.8701] }, properties: { type: "housenumber", name: "7 Rue du Lac", postcode: "92999", city: "Ville-sur-Lac", distance: 13 } }] }
+          ? { features: [{ geometry: { coordinates: [2.3301, 48.8701] }, properties: { type: "housenumber", name: "7 Rue du Lac", postcode: "92999", city: "Ville-sur-Lac", citycode: "92999", distance: 13 } }] }
+          : url.includes("/geocodage/search")
+          ? { features: [{ geometry: { coordinates: [2.33, 48.87] }, properties: { type: "municipality", city: "Ville-sur-Lac", citycode: "92999" } }] }
+          : url.includes("/wfs/")
+          ? { features: [] }
           : url.includes("/api/place")
           ? { resolved_address: "1 Rue du Bassin", lat: 48.9, lon: 2.35 }
           : url.includes("/api/trips")
@@ -609,7 +616,7 @@ describe("gestures", () => {
       point();
       expect(map.props.pointed).toEqual({ lat: 48.87, lon: 2.33 });
       expect((await card()).textContent).toContain("Ville-sur-Lac");
-      expect((await card()).textContent).toContain("Dans la zone");
+      expect((await card()).textContent).toContain("Assez près pour vous deux");
       fireEvent.click(screen.getByRole("button", { name: "Tester ici" }));
       await at("#logements/h3");
       expect(calls("/api/housing")[0].address).toBe("7 Rue du Lac, 92999 Ville-sur-Lac, France");
@@ -751,6 +758,18 @@ describe("a housing", () => {
     beforeEach(() => {
       db.responses["housing_searches.insert"] = { data: read, error: null };
     });
+    // The map stops somewhere else.
+    const land = (zoom: number) =>
+      act(async () => placeMap.props.onLand({ lat: 48.8701, lon: 2.3301, zoom, isMoved: true }));
+    // As most agencies do.
+    const withoutPlace = () => {
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        const resp = await answer(url, init);
+        if (!String(url).includes("bienici.com")) return resp;
+        return { ...resp, json: async () => ({ ...(await resp.json()), blurInfo: undefined }) } as Response;
+      });
+    };
 
     it("is saved with what the listing says, to check", async () => {
       await openAt("#tester");
@@ -774,16 +793,97 @@ describe("a housing", () => {
     it("can be given its exact address later", async () => {
       db.responses["housing_searches.select"] = { data: [read], error: null };
       await openAt("#logements/h3");
-      fireEvent.click(screen.getByRole("button", { name: "Préciser" }));
-      fireEvent.change(screen.getByLabelText("Adresse exacte"), { target: { value: "9 rue du Lac" } });
+      follow("Préciser");
+      expect(window.location.hash).toBe("#logements/h3/adresse");
+      expect(screen.queryByRole("navigation", { name: "Principal" })).toBeNull();
       db.responses["housing_searches.update"] = {
-        data: { ...read, resolved_address: "9 Rue du Lac, 92999 Ville-sur-Lac, France", location_meters: null },
+        data: { ...read, resolved_address: "9 Rue du Lac, 92999 Ville-sur-Lac, France", location_meters: 30 },
         error: null,
       };
-      fireEvent.click(screen.getByRole("button", { name: "Recalculer" }));
-      expect(await screen.findByRole("heading", { name: "9 Rue du Lac" })).toBe(document.activeElement);
-      expect(updates().at(-1)!.payload).toMatchObject({ location_meters: null });
-      expect(screen.queryByText(/^Lieu donné/)).toBeNull();
+      await land(18);
+      fireEvent.click(screen.getByRole("button", { name: "C'est par ici" }));
+      await at("#logements/h3");
+      expect(updates().at(-1)!.payload).toMatchObject({ location_meters: 30 });
+      expect(await screen.findByText("Lieu précisé, trajets recalculés")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Près du 9 Rue du Lac" })).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Préciser" })).toBe(document.activeElement);
+    });
+
+    it("can be placed when it does not say where, without coming back to it", async () => {
+      withoutPlace();
+      await openAt("#logements");
+      follow("Tester");
+      testAddress(LINK);
+      await at("#tester/adresse");
+      expect(screen.getByRole("heading", { name: "Où est ce logement ?" })).toBe(document.activeElement);
+      await land(16);
+      fireEvent.click(screen.getByRole("button", { name: "Tester ici" }));
+      await at("#logements/h3");
+      expect(db.sent.find((r) => r.op === "insert")!.payload).toMatchObject({
+        price: 420000,
+        listing_url: LINK,
+        location_meters: 90,
+      });
+      expect(calls("/api/housing")).toMatchObject([{ address: "7 Rue du Lac, 92999 Ville-sur-Lac, France" }]);
+      await back("#logements");
+    });
+
+    it("stays where they went while a better place is computed", async () => {
+      db.responses["housing_searches.select"] = { data: [read], error: null };
+      await openAt("#logements/h3");
+      follow("Préciser");
+      await land(18);
+      let answer = () => {};
+      const waited = new Promise<void>((resolve) => (answer = resolve));
+      const respond = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        if (String(url).includes("/api/housing")) await waited;
+        return respond(url, init);
+      });
+      db.responses["housing_searches.update"] = { data: read, error: null };
+      fireEvent.click(screen.getByRole("button", { name: "C'est par ici" }));
+      follow("Près du 7 Rue du Lac");
+      await at("#logements/h3");
+      await act(async () => answer());
+      expect(await screen.findByText("Lieu précisé, trajets recalculés")).toBeTruthy();
+      expect(window.location.hash).toBe("#logements/h3");
+    });
+
+    it("can be tested from the town alone, which is not taken for its place", async () => {
+      withoutPlace();
+      db.responses["housing_searches.insert"] = { data: { ...read, location_meters: 1000 }, error: null };
+      await openAt("#tester");
+      testAddress(LINK);
+      fireEvent.click(await screen.findByRole("button", { name: "Je n'en sais pas plus" }));
+      await at("#logements/h3");
+      expect(db.sent.find((r) => r.op === "insert")!.payload).toMatchObject({ location_meters: 1000 });
+      expect(await screen.findByRole("heading", { name: "Centre de Ville-sur-Lac" })).toBeTruthy();
+    });
+
+    it("can be left for another one, on a phone and on a computer", async () => {
+      withoutPlace();
+      await openAt("#tester");
+      testAddress(LINK);
+      await at("#tester/adresse");
+      follow("Changer d'annonce");
+      await at("#tester");
+      expect(screen.getByLabelText("Lien ou adresse de l'annonce")).toBe(document.activeElement);
+      cleanup();
+      onDesktop();
+      await openAt("#logements");
+      testAddress(LINK);
+      await at("#tester/adresse");
+      expect(screen.getByRole("heading", { name: "Où est ce logement ?" })).toBeTruthy();
+      follow("Changer d'annonce");
+      await waitFor(() =>
+        expect(screen.getByLabelText("Lien ou adresse de l'annonce")).toBe(document.activeElement)
+      );
+    });
+
+    it("is asked for again when the page is loaded again", async () => {
+      await openAt("#tester/adresse");
+      expect(screen.getByLabelText("Lien ou adresse de l'annonce")).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "Où est ce logement ?" })).toBeNull();
     });
 
     it("stays approximate when only its trips are computed again", async () => {
@@ -829,8 +929,10 @@ describe("a housing", () => {
       });
       await openAt("#tester");
       testAddress(LINK);
-      expect((await screen.findByRole("alert")).textContent).toMatch(/n'a pas été retrouvée/);
-      expect(screen.getByLabelText<HTMLInputElement>("Adresse du logement").value).toMatch(/^7 Rue du Lac/);
+      expect((await screen.findByRole("alert")).textContent).toMatch(/n'a pas retrouvé cette adresse/);
+      expect(screen.getByRole("heading", { name: "Près du 7 Rue du Lac" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Tester ici" }));
+      await waitFor(() => expect(calls("/api/housing")).toHaveLength(2));
       expect(db.sent.some((r) => r.op === "insert")).toBe(false);
     });
   });

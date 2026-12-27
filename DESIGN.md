@@ -132,6 +132,20 @@ de fausses ombres décoratives.
   fiche, avec les champs déjà remplis. Ce qui en dépend n'arrive qu'une fois vérifié.
 - **Un lieu approximatif le dit :** « Près du… » dans le titre, sa précision en mètres dessous et
   « Préciser » à droite. Jamais présenté comme une adresse exacte.
+- **Quand seule la ville est connue :** « Centre de… » dans le titre, des trajets dits « environ », et ce
+  qui dépend du quartier répond « Une fois le lieu plus précis » et mène à l'écran ci-dessous.
+
+### Montrer un lieu
+- **Tout l'écran sur mobile**, sans la barre du bas ; dans le panneau sur ordinateur. De haut en bas : ce
+  que l'annonce dit, un champ, la carte, puis la réponse et un seul bouton, toujours visibles.
+- **L'épingle reste au milieu, la carte glisse dessous.** Elle se soulève pendant le mouvement, et la
+  réponse pâlit jusqu'à la suivante. Toucher un endroit l'amène sous l'épingle ; zoomer ne la déplace
+  jamais.
+- **La précision ne se demande pas, elle se voit :** un cercle d'encre autour de l'épingle, plus petit de
+  près, et la même chose en mètres dans la réponse. Pas de cercle : l'adresse est exacte.
+- **Le champ cherche tout ce qu'une annonce cite :** rue, métro, école. Une icône grise dit de quoi il
+  s'agit, la ligne ou la ville est dessous.
+- **La ville de l'annonce** a un contour en tirets d'encre. En sortir est signalé en rouge, pas interdit.
 
 ### Les trois espaces de `/app`
 - **Carte, Logements, Notre projet.** Sur mobile, une barre en bas, toujours là, et chaque espace

@@ -35,6 +35,12 @@ describe("housingToShare", () => {
     expect(housingToShare(housing({ details }), PEOPLE, false)).not.toHaveProperty("url");
   });
 
+  it("does not promise the times from the centre of a town", () => {
+    const text = textOf({ resolvedAddress: "7 Rue du Lac, 92999 Ville-sur-Lac, France", locationMeters: 1000 });
+    expect(text).toContain("Centre de Ville-sur-Lac\n");
+    expect(text).toContain("Léa : environ 22 min, Karim : environ 19 min");
+  });
+
   it("says that a price is a rent", () => {
     expect(textOf({}, true)).toContain("610 000 € par mois");
   });

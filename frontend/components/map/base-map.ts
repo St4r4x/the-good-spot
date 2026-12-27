@@ -1,12 +1,10 @@
 import L from "leaflet";
 import { escapeHtml } from "@/lib/html";
 import { MAP_COLORS } from "@/lib/map-colors";
-import { attributionHtml, MAP_SOURCES } from "@/lib/map-sources";
+import { attributionHtml, MAP_SOURCES, type MapSource } from "@/lib/map-sources";
 import type { Person } from "@/lib/people";
 
 export const DEFAULT_CENTER: L.LatLngTuple = [48.8566, 2.3522];
-
-type MapSource = Parameters<typeof attributionHtml>[0];
 
 // `others` is where the rest of what is drawn comes from.
 export function addStreets(map: L.Map, others: MapSource[] = []): void {

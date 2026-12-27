@@ -6,8 +6,10 @@ import type { Draft } from "@/components/housing-fields";
 import { HousingForm } from "@/components/housing-form";
 import { HousingList } from "@/components/housing-list";
 import { HousingMenu } from "@/components/housing-menu";
+import { HousingPlace } from "@/components/housing-place";
 import { HousingSheet, type HousingSheetProps } from "@/components/housing-sheet";
 import { HousingTopic } from "@/components/housing-topic";
+import { ListingPlace } from "@/components/listing-place";
 import { Logo } from "@/components/logo";
 import { MapCredits } from "@/components/map/map-credits";
 import { MapLegend } from "@/components/map/map-legend";
@@ -42,9 +44,11 @@ import {
   type PolygonFeature,
 } from "@/lib/geo";
 import { goalOf, isRented, type Goal } from "@/lib/goal";
+import { isNearPlace, type HomePlace } from "@/lib/home-place";
 import {
   buildHousingMarker,
   housingOrder,
+  isTownOnly,
   refreshHousing,
   type HousingMarker,
   type HousingSort,
@@ -55,7 +59,7 @@ import {
   type HousingDetails,
   type HousingStatus,
 } from "@/lib/housing-details";
-import { isNearPlace, isSameListing, withListing, type Listing } from "@/lib/listing";
+import { isSameListing, withListing, type Listing } from "@/lib/listing";
 import { rowToMyPlace, type MyPlace, type MyPlaceRow, type PlaceTrips } from "@/lib/my-places";
 import { peopleOf } from "@/lib/people";
 import {
@@ -92,7 +96,7 @@ import { usePois } from "@/lib/use-pois";
 import { isCalm } from "@/lib/use-touch";
 import { useUntilMove } from "@/lib/use-until-move";
 import { cn } from "@/lib/utils";
-import { go, goUp, isSheetOverMap, parentOf, useView, type View } from "@/lib/view";
+import { go, goInPlaceOf, goUp, isAt, isSheetOverMap, parentOf, useView, type View } from "@/lib/view";
 import type { ShownPlace, WorkResult } from "@/components/map/isochrone-map";
 import { Search } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -109,6 +113,7 @@ const NO_NEAREST: NearestPlace[] = [];
 const NO_DRAFT: Draft = {};
 
 const UNSAVED_STATUS = "Le statut n'a pas pu être enregistré. Réessayez.";
+const NOT_FOUND = "Le calcul n'a pas retrouvé cette adresse. Choisissez-en une à côté.";
 const PROBLEM = "Une erreur est survenue. Réessayez.";
 const problemOf = (err: unknown) => (err instanceof ApiError ? err.message : PROBLEM);
 
@@ -121,8 +126,13 @@ const withoutAids = (view: View): View =>
 // On a computer, the map and the test of an address are always there.
 function shownView(asked: View, isDesktop: boolean): View {
   if (!isDesktop || (asked.space !== "map" && asked.space !== "test")) return asked;
+  if (asked.space === "test" && asked.isPlacing) return asked;
   return { space: "homes", ...("home" in asked && { home: asked.home }) };
 }
+
+// Without a listing, there is nothing to place: the page was loaded again.
+const withoutPlacing = (view: View): View =>
+  view.space === "test" && view.isPlacing ? { space: "test" } : view;
 
 // Where the person's own places are listed, with what goes wrong with them.
 const isListingPlaces = (view: View) =>
@@ -180,6 +190,8 @@ export function IsochroneApp() {
   const [placesError, setPlacesError] = useState<string | null>(null);
   const [buyerAnswers, setBuyerAnswers] = useState<SavedAnswers>("none");
   const [editedPlace, setEditedPlace] = useState<string | null>(null);
+  // The one that has to be placed before it is tested, and what went wrong with the place it gives.
+  const [placing, setPlacing] = useState<{ listing: Listing; problem: string | null } | null>(null);
   // The one whose listing was just read.
   const [toCheckId, setToCheckId] = useState<string | null>(null);
   const [placeFocus, setPlaceFocus] = useState<{ id: string; token: number } | null>(null);
@@ -206,7 +218,8 @@ export function IsochroneApp() {
     previous: null,
   });
   if (trail.view !== asked) setTrail({ view: asked, previous: trail.view });
-  const view = shownView(goal === "rent" ? withoutAids(asked) : asked, isDesktop);
+  const known = placing ? asked : withoutPlacing(asked);
+  const view = shownView(goal === "rent" ? withoutAids(known) : known, isDesktop);
   const housing =
     "home" in view ? housingMarkers.find(({ id }) => id === view.home) : undefined;
   const isSheetOpen = view.space === "homes" && housing !== undefined;
@@ -216,6 +229,7 @@ export function IsochroneApp() {
     !isDesktop &&
     isSheetOpen &&
     !view.topic &&
+    !view.isPlacing &&
     trail.previous?.space === "map" &&
     risenView !== asked &&
     !isCalm();
@@ -493,21 +507,29 @@ export function IsochroneApp() {
     return known !== undefined;
   }
 
-  // These two resolve to what went wrong, if anything.
-  async function testHousing(address: string, listing: Listing | null): Promise<string | null> {
+  function askPlace(listing: Listing, problem: string | null) {
+    setPlacing({ listing, problem });
+    go({ space: "test", isPlacing: true });
+  }
+
+  // These two resolve to what went wrong, if anything. A place is what the address is known from.
+  async function testHousing(
+    address: string,
+    listing: Listing | null,
+    place: HomePlace | null = listing?.place ?? null
+  ): Promise<string | null> {
     try {
       const tested = await computeTrips(address);
-      // They can give another address than the one the listing led to.
-      const place = listing?.place?.address === address ? listing.place : null;
-      if (place && !isNearPlace(tested, place)) {
-        return "Cette adresse n'a pas été retrouvée sur la carte. Corrigez-la.";
-      }
-      const saved = await insertHousing(listing ? withListing(tested, listing, place) : tested);
+      if (place && !isNearPlace(tested, place)) return NOT_FOUND;
+      const located = { ...tested, locationMeters: place && place.meters };
+      const saved = await insertHousing(listing ? withListing(located, listing) : located);
       if (!saved) return "Ce logement n'a pas pu être enregistré. Réessayez.";
       setHousingMarkers((prev) => [...prev, saved]);
       if (listing && (listing.price ?? listing.surface) !== null) setToCheckId(saved.id);
       // In place of the page of the form, when it was on one.
-      go({ space: "homes", home: saved.id }, { replace: view.space === "test" });
+      const sheet = { space: "homes", home: saved.id } as const;
+      if (view.space === "test" && view.isPlacing) goInPlaceOf({ space: "test" }, sheet);
+      else go(sheet, { replace: view.space === "test" });
       return null;
     } catch (err) {
       return problemOf(err);
@@ -516,16 +538,21 @@ export function IsochroneApp() {
 
   async function recomputeHousing(
     { id, resolvedAddress, locationMeters }: HousingMarker,
-    address?: string
+    place?: HomePlace
   ): Promise<string | null> {
     try {
-      const tested = await computeTrips(address ?? resolvedAddress);
+      const tested = await computeTrips(place?.address ?? resolvedAddress);
+      if (place && !isNearPlace(tested, place)) return NOT_FOUND;
       const saved = await updateHousing(
         id,
-        markerToRetestUpdate({ ...tested, locationMeters: address ? null : locationMeters })
+        markerToRetestUpdate({ ...tested, locationMeters: place ? place.meters : locationMeters })
       );
       if (!saved) return "Les nouveaux trajets n'ont pas pu être enregistrés. Réessayez.";
       setHousingMarkers((prev) => prev.map((h) => (h.id === id ? saved : h)));
+      if (place) {
+        if (isAt({ space: "homes", home: id, isPlacing: true })) await goUp();
+        setNotice({ text: `${place.meters ? "Lieu précisé" : "Adresse exacte"}, trajets recalculés` });
+      }
       return null;
     } catch (err) {
       return problemOf(err);
@@ -670,7 +697,7 @@ export function IsochroneApp() {
 
   const nearest = useMemo(
     () =>
-      housing
+      housing && !isTownOnly(housing)
         ? nearestPlaces(
             [housing.lon, housing.lat],
             filterBySport(around, selectedSports),
@@ -697,6 +724,10 @@ export function IsochroneApp() {
       : undefined;
   const isSameHousing = previous?.space === "homes" && previous.home === housing?.id;
   const closedTopic = isSameHousing ? previous.topic : undefined;
+  const wasPlacing = isSameHousing && previous.isPlacing === true;
+  const isTestPlacing = view.space === "test" && view.isPlacing === true;
+  // Back from saying where the housing of a listing is, to give another one.
+  const isFormNext = previous?.space === "test" && previous.isPlacing === true;
 
   const editPlaces = {
     places: myPlaces,
@@ -707,6 +738,7 @@ export function IsochroneApp() {
     onRemove: handleRemovePlace,
   };
   const buyer = { userId: user?.id ?? "", answers: buyerAnswers, onSave: handleSaveAnswers };
+  const isPlacing = isTestPlacing || (view.space === "homes" && view.isPlacing === true);
   const isQuestionShown =
     (topic === "aides" || (view.space === "project" && view.page === "aides")) &&
     isAsking(buyerAnswers, step);
@@ -730,6 +762,14 @@ export function IsochroneApp() {
     onChecked: () => setToCheckId(null),
   };
 
+  const placingProps = {
+    zone: intersection,
+    isInside: ({ lat, lon }: Point): [boolean, boolean] => [
+      work1 !== null && isPointInPolygon([lon, lat], work1.polygon),
+      work2 !== null && isPointInPolygon([lon, lat], work2.polygon),
+    ],
+    people,
+  };
   const asksForAids = goal !== "rent" && buyerAnswers === "none";
   const zoneStatus = (className: string, ready: ReactNode) => (
     <ZoneStatus
@@ -827,10 +867,7 @@ export function IsochroneApp() {
                 <PointedPlace
                   key={`${pointed.lat} ${pointed.lon}`}
                   point={pointed}
-                  isInside={[
-                    isPointInPolygon([pointed.lon, pointed.lat], work1.polygon),
-                    isPointInPolygon([pointed.lon, pointed.lat], work2.polygon),
-                  ]}
+                  isInside={placingProps.isInside(pointed)}
                   people={people}
                   onTest={(address) => testHousing(address, null)}
                   onClose={() => setPointed(null)}
@@ -878,7 +915,7 @@ export function IsochroneApp() {
             style={hiddenIf(isSheetOpen ? !isWide && behind !== "homes" : view.space === "map")}
             className={cn(
               "absolute inset-x-0 top-0 z-10 flex flex-col bg-card md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-93 md:overflow-hidden md:rounded-xl md:shadow-floating",
-              isQuestionShown ? "bottom-(--covered)" : "bottom-(--bottom-nav)"
+              isQuestionShown || isPlacing ? "bottom-(--covered)" : "bottom-(--bottom-nav)"
             )}
           >
             {isDesktop && (
@@ -909,17 +946,31 @@ export function IsochroneApp() {
                     isShown={isListShown}
                     openedId={isSheetOpen ? housing.id : undefined}
                     closedId={closedId}
-                    takesFocus={isListShown && !closedId}
+                    takesFocus={isListShown && !closedId && !(isDesktop && isFormNext)}
                     onRecompute={recomputeHousing}
                     isBesideMap={isDesktop}
                   >
                     {isDesktop && intersection && (
-                      <HousingForm onSubmit={testHousing} onKnown={openKnown} isPage={false} />
+                      <HousingForm
+                        onSubmit={testHousing}
+                        onKnown={openKnown}
+                        onPlace={askPlace}
+                        isPage={false}
+                        takesFocus={isListShown && isFormNext}
+                      />
                     )}
                   </HousingList>
                 </div>
               )}
-              {view.space === "test" && (
+              {isTestPlacing && intersection && (
+                <ListingPlace
+                  {...placing!}
+                  {...placingProps}
+                  parent={{ space: "test" }}
+                  onTest={(place) => testHousing(place.address, placing!.listing, place)}
+                />
+              )}
+              {view.space === "test" && !(isTestPlacing && intersection) && (
                 <div className={PAGE}>
                   <SubPage
                     parent={{ space: "homes" }}
@@ -929,7 +980,12 @@ export function IsochroneApp() {
                   >
                     {intersection ? (
                       <div className="pt-4">
-                        <HousingForm onSubmit={testHousing} onKnown={openKnown} isPage />
+                        <HousingForm
+                          onSubmit={testHousing}
+                          onKnown={openKnown}
+                          onPlace={askPlace}
+                          isPage
+                        />
                       </div>
                     ) : (
                       zoneStatus("flex flex-col gap-3 pt-4", null)
@@ -989,18 +1045,32 @@ export function IsochroneApp() {
           {isSheetOpen && sheet && (
             <SheetPanel
               // Each one starts at the top.
-              key={`${housing.id} ${topic}`}
-              isPullable={!isDesktop && !topic}
+              key={`${housing.id} ${topic} ${isPlacing}`}
+              isPullable={!isDesktop && !topic && !isPlacing}
               isRising={isRising}
               onRisen={() => setRisenView(asked)}
               onPull={(isPulled) => setBehind(isPulled ? (isSheetOverMap() ? "map" : "homes") : null)}
               isDocked={isDesktop}
               className={cn(
                 "absolute inset-x-0 top-0 z-10 overflow-y-auto bg-card md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-93 md:rounded-xl md:shadow-floating xl:left-100",
-                isQuestionShown ? "bottom-(--covered)" : "bottom-(--bottom-nav)"
+                isQuestionShown || isPlacing ? "bottom-(--covered)" : "bottom-(--bottom-nav)",
+                // The map in it takes all the height there is.
+                isPlacing && hasZone && "md:bottom-4"
               )}
             >
-              {topic ? (
+              {isPlacing ? (
+                hasZone ? (
+                  <HousingPlace {...placingProps} housing={housing} onRecompute={recomputeHousing} />
+                ) : (
+                  <SubPage
+                    parent={{ space: "homes", home: housing.id }}
+                    parentLabel="Fiche"
+                    title="Où est-il exactement ?"
+                  >
+                    {zoneStatus("flex flex-col gap-3 pt-4", null)}
+                  </SubPage>
+                )
+              ) : topic ? (
                 <HousingTopic
                   topic={topic}
                   step={step}
@@ -1014,6 +1084,7 @@ export function IsochroneApp() {
                 <HousingSheet
                   {...sheet}
                   closedTopic={closedTopic}
+                  wasPlacing={wasPlacing}
                   onShare={() => handleShare(housing)}
                   onRemove={() => handleRemoveHousing(housing.id)}
                 />
@@ -1031,7 +1102,7 @@ export function IsochroneApp() {
             onRemove={() => handleRemoveHousing(menuHousing!.id)}
             onClose={() => setMenuId(null)}
           />
-          {!isDesktop && !isQuestionShown && <BottomNav shown={view.space} />}
+          {!isDesktop && !isQuestionShown && !isPlacing && <BottomNav shown={view.space} />}
           <Notice notice={notice} onClose={closeNotice} />
         </>
       ) : (

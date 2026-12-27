@@ -139,6 +139,12 @@ describe("priceFact", () => {
     expect(fact(950, 58)).toEqual(["16,4 €/m² par mois", undefined, false]);
   });
 
+  it("waits for a better place when only the town is known", () => {
+    const home = housing({ locationMeters: 1000, details: { ...NO_DETAILS, price: 720_000, surface: 58 } });
+    const { value, more } = priceFact(home, null);
+    expect([plain(value), more]).toEqual(["12 410 €/m²", "Comparé une fois le lieu plus précis"]);
+  });
+
   it("asks for what is missing", () => {
     expect(fact(720_000, null)).toEqual(["Ajouter la surface", undefined, true]);
     expect(fact(null, 58)).toEqual(["Ajouter le prix", undefined, true]);
@@ -211,6 +217,10 @@ describe("placesFact", () => {
     expect(placesFact([place("p", "Piscine", 1.01), place("q", "Club", 1.02)], home)).toEqual({
       value: "Piscine : 14 min à pied",
       more: "Club à 2,2 km",
+    });
+    expect(placesFact([place("p", "Piscine", 1.01)], { ...home, locationMeters: 1000 })).toEqual({
+      title: "Nos lieux, depuis le centre",
+      value: "Piscine : 14 min à pied",
     });
     expect(placesFact([], home)).toEqual({ value: "Ajouter un endroit où vous allez souvent", isToDo: true });
     expect(placesFact(null, home).value).toContain("n'ont pas pu être chargés");

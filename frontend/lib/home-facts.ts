@@ -1,6 +1,6 @@
 import { PTZ_NAME, type Aid } from "./aids";
 import type { PoiGroup } from "./api";
-import type { HousingMarker } from "./housing";
+import { isTownOnly, type HousingMarker } from "./housing";
 import type { HousingDetails } from "./housing-details";
 import { isRide, RIDE_NAMES, transfersLabel, type Itinerary } from "./itinerary";
 import { myPlaceLabel, type MyPlace } from "./my-places";
@@ -75,6 +75,9 @@ const byMeterLabel = (n: number) => `${n.toLocaleString("fr-FR", { maximumFracti
 
 export const rentByMeter = (price: number, surface: number) => `${byMeterLabel(price / surface)} par mois`;
 
+// What is around the centre of a town says nothing of a housing somewhere in it.
+export const WAITING: Fact = { value: "Une fois le lieu plus précis" };
+
 // `area` is null where the prices are not known.
 export function priceFact(housing: HousingMarker, area: AreaPrices | null): Fact {
   const { price, surface } = housing.details;
@@ -86,6 +89,7 @@ export function priceFact(housing: HousingMarker, area: AreaPrices | null): Fact
   if (surface === null) return { value: "Ajouter la surface", isToDo: true };
   if (isRent(housing.details)) return { value: rentByMeter(price, surface) };
   const byMeter = byMeterLabel(priceByMeter(price, surface));
+  if (isTownOnly(housing)) return { value: byMeter, more: "Comparé une fois le lieu plus précis" };
   const compared = area && priceLabel(housing, area);
   if (compared) return { value: compared, more: byMeter };
   return { value: byMeter, ...(area && { more: "Trop peu de ventes voisines pour comparer" }) };
@@ -139,7 +143,11 @@ export function placesFact(places: MyPlace[] | null, housing: HousingMarker): Fa
   if (!places) return { value: "Vos lieux n'ont pas pu être chargés" };
   if (!places.length) return { value: "Ajouter un endroit où vous allez souvent", isToDo: true };
   const [first, ...others] = places.map((place) => myPlaceLabel(place, housing));
-  return { value: first, ...(others.length && { more: others.join(", ") }) };
+  return {
+    ...(isTownOnly(housing) && { title: "Nos lieux, depuis le centre" }),
+    value: first,
+    ...(others.length && { more: others.join(", ") }),
+  };
 }
 
 export function listingFact({ notes, listingUrl }: HousingDetails): Fact {

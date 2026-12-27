@@ -107,6 +107,14 @@ describe("PriceDetails, the price", () => {
     expect(text()).not.toContain("en dessous");
   });
 
+  it("does not compare it with the centre of the town when only the town is known", async () => {
+    vi.mocked(pricesAround).mockClear();
+    const text = await show(720_000, 58, { locationMeters: 1000 });
+    expect(text()).toContain("12 410 €/m²");
+    expect(text()).toContain("Précisez le lieu sur la fiche pour comparer");
+    expect(pricesAround).not.toHaveBeenCalled();
+  });
+
   it("says when too few flats were sold", async () => {
     expect((await show(720_000, 120))()).toContain("Pas assez de ventes d'appartements de cette taille");
   });

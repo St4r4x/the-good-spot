@@ -17,7 +17,7 @@ import { Recompute } from "@/components/recompute";
 import { SubPage } from "@/components/sub-page";
 import { LINK_CLASS, ViewLink } from "@/components/view-link";
 import type { PoiGroup } from "@/lib/api";
-import { gapMinutes, splitHome, totalMinutes, type HousingMarker } from "@/lib/housing";
+import { gapMinutes, isTownOnly, splitHome, totalMinutes, type HousingMarker } from "@/lib/housing";
 import { tripTimes } from "@/lib/trip";
 import { isUntraced } from "@/lib/trip-lines";
 import { cn } from "@/lib/utils";
@@ -53,6 +53,7 @@ function Trips({ housing, people, hasZone, onRecompute }: HousingSheetProps) {
   const missing = missingTrips(housing);
   return (
     <div className="flex flex-col items-start pt-1">
+      <FromCentre housing={housing} />
       <p className="text-sm text-muted-foreground">
         Total : {totalMinutes(housing)} min · Écart : {gapMinutes(housing)} min
       </p>
@@ -61,6 +62,21 @@ function Trips({ housing, people, hasZone, onRecompute }: HousingSheetProps) {
       <ViewLink to={{ space: "map", home: housing.id }} className={cn(LINK_CLASS, "md:hidden")}>
         <MapPin aria-hidden className="size-4.5" />
         Voir sur la carte
+      </ViewLink>
+    </div>
+  );
+}
+
+const FromCentre = ({ housing }: { housing: HousingMarker }) =>
+  isTownOnly(housing) && <p className="pb-1 text-sm">Temps calculés depuis le centre de la ville.</p>;
+
+// Reached by its own link: the sheet leads to the other screen.
+function RoughPlace({ housing }: { housing: HousingMarker }) {
+  return (
+    <div className="flex flex-col items-start gap-1 pt-2 text-[15px]">
+      <p>Seule la ville est connue.</p>
+      <ViewLink to={{ space: "homes", home: housing.id, isPlacing: true }} className={LINK_CLASS}>
+        Préciser le lieu
       </ViewLink>
     </div>
   );
@@ -121,6 +137,7 @@ export function HousingTopic({
     ),
     lieux: () => (
       <div className="pt-1">
+        <FromCentre housing={housing} />
         <p className="pb-3 text-sm text-muted-foreground">{MY_PLACES_HINT}</p>
         <MyPlaces {...myPlaces} describe={(place) => <MyPlaceTime place={place} housing={housing} />} />
       </div>
@@ -133,7 +150,11 @@ export function HousingTopic({
       parentLabel={street}
       title={topic === "prix" && sheet.goal === "rent" ? "Loyer et énergie" : TITLES[topic]}
     >
-      {content[topic]()}
+      {isTownOnly(housing) && (topic === "ecoles" || topic === "autour") ? (
+        <RoughPlace housing={housing} />
+      ) : (
+        content[topic]()
+      )}
     </SubPage>
   );
 }

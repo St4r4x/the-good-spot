@@ -23,9 +23,10 @@ import {
   rentFact,
   schoolsFact,
   tripsFact,
+  WAITING,
   type Fact,
 } from "@/lib/home-facts";
-import { splitHome } from "@/lib/housing";
+import { isTownOnly, splitHome } from "@/lib/housing";
 import {
   homeSummary,
   HOUSING_STATUS_LABELS,
@@ -37,7 +38,7 @@ import type { Person } from "@/lib/people";
 import type { NearestPlace } from "@/lib/pois";
 import { schoolsOf } from "@/lib/schools";
 import { useAnswer, type Answer } from "@/lib/use-answer";
-import { useAids, usePrices, useRentedEnergy } from "@/lib/use-home";
+import { noAnswer, useAids, usePrices, useRentedEnergy } from "@/lib/use-home";
 import { cn } from "@/lib/utils";
 import type { Topic } from "@/lib/view";
 import {
@@ -132,19 +133,22 @@ export type HousingSheetProps = EditableHousing & {
 type Props = HousingSheetProps & {
   // The one that was open until now.
   closedTopic?: Topic;
+  // Or the screen that says where it is.
+  wasPlacing?: boolean;
   onShare: () => void;
   onRemove: OnRemove;
 };
 
 // All that is known about a housing, on one screen. Each line opens the rest.
-export function HousingSheet({ closedTopic, onShare, onRemove, ...sheet }: Props) {
+export function HousingSheet({ closedTopic, wasPlacing = false, onShare, onRemove, ...sheet }: Props) {
   const { housing, draft, people, limits, hasZone, nearest, poiGroups, myPlaces, goal, answers, isToCheck } =
     sheet;
   const { id, details, isNew, timesOutdated } = housing;
   const area = usePrices(housing, isNew ? "new" : "old", goal);
   const energy = useRentedEnergy(housing, goal);
   const aids = useAids(housing, typeof answers === "object" ? answers : null, goal);
-  const schools = useAnswer(schoolsOf, housing);
+  const isRough = isTownOnly(housing);
+  const schools = useAnswer(isRough ? noAnswer : schoolsOf, housing);
   const [isPriceGiven, setIsPriceGiven] = useState(false);
   const [wasPutOff] = useState(isInvitePutOff);
   const [isPutOff, setIsPutOff] = useState(false);
@@ -177,8 +181,8 @@ export function HousingSheet({ closedTopic, onShare, onRemove, ...sheet }: Props
         : answers === "error"
           ? { value: "Vos réponses n'ont pas pu être chargées" }
           : factOf(aids, (found) => (answers === "none" ? ASK_FOR_AIDS : aidsFact(found))),
-    ecoles: factOf(schools, schoolsFact),
-    autour: aroundFact(nearest, poiGroups),
+    ecoles: isRough ? WAITING : factOf(schools, schoolsFact),
+    autour: isRough ? WAITING : aroundFact(nearest, poiGroups),
     lieux: placesFact(myPlaces, housing),
     annonce: listingFact(details),
   };
@@ -219,12 +223,12 @@ export function HousingSheet({ closedTopic, onShare, onRemove, ...sheet }: Props
         />
       </div>
       <div className="flex flex-col px-5 pb-4">
-        <PageTitle key={housing.resolvedAddress} takesFocus={!closedTopic}>
+        <PageTitle key={housing.resolvedAddress} takesFocus={!closedTopic && !(wasPlacing && housing.locationMeters !== null)}>
           {street}
         </PageTitle>
         {town && <p className="text-[15px] text-muted-foreground">{town}</p>}
         {housing.locationMeters !== null && (
-          <ApproximatePlace housing={housing} canLocate={hasZone} onRecompute={sheet.onRecompute} />
+          <ApproximatePlace housing={housing} canLocate={hasZone} takesFocus={wasPlacing} />
         )}
         {!isToCheck && (
           <div className="flex flex-wrap items-center justify-between gap-x-3">
@@ -295,7 +299,7 @@ export function HousingSheet({ closedTopic, onShare, onRemove, ...sheet }: Props
             fact && (
               <LineLink
                 key={topic}
-                to={{ space: "homes", home: id, topic }}
+                to={{ space: "homes", home: id, ...(fact === WAITING ? { isPlacing: true } : { topic }) }}
                 Icon={Icon}
                 title={title}
                 {...fact}

@@ -26,7 +26,7 @@ describe("tripVerdict", () => {
 
 describe("pointVerdict", () => {
   it.each([
-    [[true, true], "Dans la zone"],
+    [[true, true], "Assez près pour vous deux"],
     [[true, false], "Assez près pour Léa, trop loin pour le lieu 2"],
     [[false, true], "Assez près pour le lieu 2, trop loin pour Léa"],
     [[false, false], "Trop loin pour vous deux"],

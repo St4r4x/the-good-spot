@@ -90,7 +90,7 @@ const ADDED_FEES = 0.005;
 
 export type AidPlace = {
   zone: Zone;
-  // To the nearest "quartier prioritaire". Only for a new flat.
+  // To the nearest "quartier prioritaire". Null for an old flat, or when only the town is known.
   districtMeters: number | null;
 };
 
@@ -233,12 +233,16 @@ function actionLogement(answers: BuyerAnswers, { isNew }: Housing, zone: Zone): 
 function lowerVat({ income, people: count }: BuyerAnswers, { zone, districtMeters }: AidPlace): Aid {
   const name = "TVA à 5,5\u00a0%";
   const ceiling = ceilingOf(SOCIAL_OWNERSHIP_INCOME[zone], count);
-  if (districtMeters === null || districtMeters > RENEWED_DISTRICT_METERS) {
-    const nearest = districtMeters === null ? "" : ` Le plus proche est à ${distanceLabel(districtMeters)}.`;
-    return no(name, `Il faut être à moins de ${DISTRICT_METERS} m d'un quartier prioritaire.${nearest}`);
+  const rule = `Il faut être à moins de ${DISTRICT_METERS} m d'un quartier prioritaire.`;
+  if (districtMeters !== null && districtMeters > RENEWED_DISTRICT_METERS) {
+    return no(name, `${rule} Le plus proche est à ${distanceLabel(districtMeters)}.`);
   }
   if (income > ceiling) return no(name, tooMuch(ceiling, count));
   const saving = "Au lieu de 20\u00a0%, soit 12\u00a0% de moins sur le prix.";
+  if (districtMeters === null) {
+    const details = `${saving} ${rule} Précisez le lieu sur la fiche pour le savoir.`;
+    return { name, kind: "here", value: "à vérifier", details };
+  }
   return districtMeters <= DISTRICT_METERS
     ? {
         name,
@@ -348,7 +352,7 @@ export function aidsFor(answers: BuyerAnswers, housing: Housing, place: AidPlace
 type District = { name: string; polygons: GeoJSON.Position[][][] };
 
 // Null where the rules are not known: outside of Île-de-France.
-export async function aidPlace(home: Home, isNew: boolean): Promise<AidPlace | null> {
+export async function aidPlace(home: Home, isNew: boolean, isTownOnly = false): Promise<AidPlace | null> {
   const address = parseAddress(home.resolvedAddress);
   if (!address) return null;
   const zones = await loadPlacesFile<Record<string, Record<string, Zone>>>("zones");
@@ -356,7 +360,7 @@ export async function aidPlace(home: Home, isNew: boolean): Promise<AidPlace | n
   const town = address.department === "75" ? townKey("Paris") : address.town;
   const zone = zones[address.department]?.[town];
   if (!zone) return null;
-  if (!isNew) return { zone, districtMeters: null };
+  if (!isNew || isTownOnly) return { zone, districtMeters: null };
   const districts = await loadPlacesFile<District[]>("districts");
   const meters = districts.map(({ polygons }) =>
     turf.pointToPolygonDistance([home.lon, home.lat], turf.multiPolygon(polygons), { units: "meters" })
