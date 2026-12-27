@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { energyLabels, type EnergyLabel } from "@/lib/energy";
+import type { Goal } from "@/lib/goal";
 import { pricesAround, type AreaPrices } from "@/lib/prices";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,12 +49,18 @@ const onSaveIsNew = vi.fn();
 async function show(
   price: number | null,
   surface: number | null,
-  { isNew = false, isSaved = true, locationMeters = null as number | null } = {}
+  {
+    isNew = false,
+    isSaved = true,
+    locationMeters = null as number | null,
+    goal = null as Goal | null,
+  } = {}
 ) {
   onSaveIsNew.mockReset().mockResolvedValue(isSaved);
   const { container } = render(
     <PriceDetails
       housing={housing("a", { price, surface }, { isNew, locationMeters })}
+      goal={goal}
       draft={{}}
       onDraft={() => {}}
       onSaveDetails={async () => true}
@@ -200,5 +207,23 @@ describe("PriceDetails, a new flat", () => {
     await show(720_000, 58, { isSaved: false });
     fireEvent.click(screen.getByRole("radio", { name: "Neuf" }));
     expect((await screen.findByRole("alert")).textContent).toContain("n'a pas pu être enregistré");
+  });
+});
+
+describe("PriceDetails, for those who rent", () => {
+  it("gives the rent by m² and the energy, without any sale", async () => {
+    vi.mocked(pricesAround).mockClear();
+    const text = await show(1450, 38, { goal: "rent", isNew: true });
+    expect(text()).toContain("38,2 €/m² par mois");
+    expect(text()).toContain("Les 2 étiquettes connues à cette adresse");
+    expect(text()).not.toMatch(/vente|vendeur|Neuf|livraison/);
+    expect(pricesAround).not.toHaveBeenCalled();
+  });
+
+  it("tells who gives the label when none is known", async () => {
+    vi.mocked(energyLabels).mockResolvedValue([]);
+    const text = await show(null, 38, { goal: "rent" });
+    expect(text()).toContain("Le propriétaire doit vous la donner.");
+    expect(text()).not.toContain("Loyer au m²");
   });
 });

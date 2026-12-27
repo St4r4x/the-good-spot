@@ -6,6 +6,7 @@ import { IsochroneApp } from "./isochrone-app";
 import type { IsochroneMap } from "./map/isochrone-map";
 import { searchPlaces } from "@/lib/places";
 import type { Outline } from "@/lib/pois";
+import { go } from "@/lib/view";
 
 type Result = { data?: unknown; error: { message: string } | null };
 
@@ -294,11 +295,12 @@ describe("the saved search", () => {
   it("uses each workplace's own modes and duration for the zone and for a housing", async () => {
     await openAt("#projet/trajets");
     vi.mocked(fetch).mockClear();
-    fireEvent.click(screen.getByLabelText("Réglages différents pour chacun"));
+    fireEvent.click(screen.getByRole("button", { name: "Réglages différents pour chacun" }));
     const trip2 = within(screen.getByRole("group", { name: "Trajet vers le lieu 2" }));
     fireEvent.click(trip2.getByRole("button", { name: "Transports" }));
     fireEvent.click(trip2.getByRole("button", { name: "Vélo" }));
-    fireEvent.change(trip2.getByLabelText(/^Max/), { target: { value: "15" } });
+    fireEvent.click(trip2.getByRole("radio", { name: "Autre" }));
+    fireEvent.change(trip2.getByLabelText("Durée, en minutes"), { target: { value: "15" } });
     const trip1 = within(screen.getByRole("group", { name: "Trajet vers le lieu 1" }));
     fireEvent.change(trip1.getByLabelText(/^Arriver/), { target: { value: "08:30" } });
     computeZone();
@@ -321,6 +323,31 @@ describe("the saved search", () => {
       arrive_at1: "08:30",
       arrive_at2: "09:00",
     });
+  });
+
+  it("says what to do first with a zone, until that is read", async () => {
+    db.responses["housing_searches.select"] = { data: [], error: null };
+    await openAt();
+    const step = (name: RegExp) => screen.queryByRole("link", { name });
+    const legend = () => screen.getAllByText(/à 30 min max pour vous deux/);
+    expect(screen.getByRole("heading", { name: "Votre zone est prête" })).toBeTruthy();
+    expect(step(/^Tester une première annonce/)!.getAttribute("href")).toBe("#tester");
+    expect(step(/^Trouver vos aides à l'achat7 questions/)!.getAttribute("href")).toBe("#projet/aides");
+    // Said once.
+    expect(legend()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
+    expect(screen.queryByText("Votre zone est prête")).toBeNull();
+    expect(legend()).toHaveLength(1);
+  });
+
+  it("does not offer the aids to those who rent", async () => {
+    const aids = () => screen.queryByRole("link", { name: /^Trouver vos aides/ });
+    db.responses["housing_searches.select"] = { data: [], error: null };
+    withSearch({ goal: "rent" });
+    onDesktop();
+    await openAt();
+    expect(screen.getByRole("heading", { name: "Votre zone est prête" })).toBeTruthy();
+    expect(aids()).toBeNull();
   });
 
   it("says when the zone is estimated without the timetable, and can try again", async () => {
@@ -978,6 +1005,38 @@ describe("buying a home", () => {
     await at("#projet");
     fireEvent.click(screen.getByRole("button", { name: /^Se déconnecter/ }));
     expect(sessionStorage.length).toBe(0);
+  });
+
+  it("is left out for those who rent, as soon as they say so", async () => {
+    await openAt("#projet");
+    const choice = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+    expect(choice("Les deux").checked).toBe(true);
+    expect(screen.getByRole("heading", { name: "Nos aides à l'achat" })).toBeTruthy();
+    fireEvent.click(choice("Louer"));
+    expect(screen.queryByRole("heading", { name: "Nos aides à l'achat" })).toBeNull();
+    await waitFor(() =>
+      expect(updates()).toEqual([{ table: "workplaces", op: "update", payload: { goal: "rent" }, id: "u1" }])
+    );
+    // Its address is still there, for one.
+    act(() => go({ space: "project", page: "aides" }));
+    expect(choice("Louer").checked).toBe(true);
+    act(() => go({ space: "homes", home: "h1", topic: "aides" }));
+    expect(screen.getByRole("heading", { name: "Rue du Lac" })).toBeTruthy();
+    expect(screen.queryByText("Aides")).toBeNull();
+  });
+
+  it("is shown again when they still wonder, unless it could not be saved", async () => {
+    const { data } = db.responses["workplaces.select"] as { data: object };
+    db.responses["workplaces.select"] = { data: { ...data, goal: "rent" }, error: null };
+    await openAt("#projet");
+    const choice = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+    expect(choice("Louer").checked).toBe(true);
+    fireEvent.click(choice("Les deux"));
+    await waitFor(() => expect(updates().at(-1)!.payload).toEqual({ goal: null }));
+    db.responses["workplaces.update"] = failure;
+    fireEvent.click(choice("Acheter"));
+    expect(await screen.findByText(/Ce choix n'a pas pu être enregistré/)).toBeTruthy();
+    expect(choice("Les deux").checked).toBe(true);
   });
 
   it("says when the answers could not be loaded", async () => {

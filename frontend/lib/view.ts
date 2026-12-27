@@ -86,8 +86,10 @@ function subscribe(listener: () => void): () => void {
 
 export const currentView = () => parseView(window.location.hash);
 
+export const useHash = () => useSyncExternalStore(subscribe, () => window.location.hash);
+
 export function useView(): View {
-  const hash = useSyncExternalStore(subscribe, () => window.location.hash);
+  const hash = useHash();
   return useMemo(() => parseView(hash), [hash]);
 }
 
@@ -96,17 +98,19 @@ const trail = (): string[] => window.history.state?.trail ?? [];
 // More than anyone goes through at once, and less than what browsers keep.
 const TRAIL_LENGTH = 20;
 
-// `replace` for a screen that there is no reason to come back to.
-export function go(view: View, { replace = false } = {}): void {
-  const hash = viewHash(view);
+// `from` is how the screen that is left is known. Null when there is no reason to come back to it.
+export function openHash(hash: string, from: string | null): void {
   if (hash === window.location.hash) return;
-  if (replace) {
+  if (from === null) {
     window.history.replaceState({ trail: trail() }, "", hash);
   } else {
-    const next = [...trail(), viewHash(currentView())].slice(-TRAIL_LENGTH);
-    window.history.pushState({ trail: next }, "", hash);
+    window.history.pushState({ trail: [...trail(), from].slice(-TRAIL_LENGTH) }, "", hash);
   }
   listeners.forEach((listener) => listener());
+}
+
+export function go(view: View, { replace = false } = {}): void {
+  openHash(viewHash(view), replace ? null : viewHash(currentView()));
 }
 
 // The same as the Back button when that is where this screen was opened from.
@@ -118,9 +122,11 @@ export function goUp(): void {
 }
 
 // Leaves all the screens opened since, so that Back does not go through them again.
-export function goBackTo(view: View): void {
+export function backToHash(hash: string): void {
   const known = trail();
-  const index = known.lastIndexOf(viewHash(view));
+  const index = known.lastIndexOf(hash);
   if (index >= 0) window.history.go(index - known.length);
-  else go(view, { replace: true });
+  else openHash(hash, null);
 }
+
+export const goBackTo = (view: View) => backToHash(viewHash(view));

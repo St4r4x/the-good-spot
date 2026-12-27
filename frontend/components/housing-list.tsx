@@ -6,6 +6,7 @@ import { TripLine, Verdict } from "@/components/trip-diagram";
 import { buttonVariants } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
 import type { BuyerAnswers, SavedAnswers } from "@/lib/buyer";
+import { isRented, type Goal } from "@/lib/goal";
 import { aidsFact } from "@/lib/home-facts";
 import {
   HOUSING_SORT_LABELS,
@@ -16,7 +17,7 @@ import {
 } from "@/lib/housing";
 import { homeSummary, HOUSING_STATUS_LABELS, priceText } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
-import { isRent, priceLabel } from "@/lib/prices";
+import { priceLabel } from "@/lib/prices";
 import { useFocus } from "@/lib/use-focus";
 import { useAids, usePrices } from "@/lib/use-home";
 import { cn } from "@/lib/utils";
@@ -39,16 +40,18 @@ function FactLine({ Icon, isStrong, children }: FactLineProps) {
   );
 }
 
-function PriceLine({ housing }: { housing: HousingMarker }) {
-  const area = usePrices(housing, housing.isNew ? "new" : "old");
+type PriceLineProps = { housing: HousingMarker; goal: Goal | null };
+
+function PriceLine({ housing, goal }: PriceLineProps) {
+  const area = usePrices(housing, housing.isNew ? "new" : "old", goal);
   // Its line is kept until then, so that the list does not move.
   if (area === "loading") return <FactLine Icon={Euro}>{null}</FactLine>;
   const label = area && area !== "error" && priceLabel(housing, area);
   return label ? <FactLine Icon={Euro}>{label}</FactLine> : null;
 }
 
-function AidLine({ housing, answers }: { housing: HousingMarker; answers: BuyerAnswers }) {
-  const aids = useAids(housing, answers);
+function AidLine({ housing, goal, answers }: PriceLineProps & { answers: BuyerAnswers }) {
+  const aids = useAids(housing, answers, goal);
   if (aids === "loading") return <FactLine Icon={HandCoins}>{null}</FactLine>;
   if (!aids || aids === "error") return null;
   const { value, hasPtz } = aidsFact(aids);
@@ -64,6 +67,7 @@ type RowProps = {
   people: [Person, Person];
   limits: [number, number];
   hasZone: boolean;
+  goal: Goal | null;
   answers: SavedAnswers;
   isOpened: boolean;
   isJustClosed: boolean;
@@ -77,6 +81,7 @@ function HousingRow({
   people,
   limits,
   hasZone,
+  goal,
   answers,
   isOpened,
   isJustClosed,
@@ -87,7 +92,8 @@ function HousingRow({
   const { street, town } = splitHome(housing);
   const linkRef = useFocus<HTMLAnchorElement>(isJustClosed);
   const rowRef = useRef<HTMLLIElement>(null);
-  const price = priceText(details);
+  const isForRent = isRented(details, goal);
+  const price = priceText(details, isForRent);
   const summary = homeSummary(details, isNew, town);
   const isKnown = details.price !== null && details.surface !== null;
 
@@ -148,8 +154,8 @@ function HousingRow({
           <Verdict housing={housing} limits={limits} people={people} />
         </>
       )}
-      {isKnown && !isRent(details) && <PriceLine housing={housing} />}
-      {typeof answers === "object" && <AidLine housing={housing} answers={answers} />}
+      {isKnown && !isForRent && <PriceLine housing={housing} goal={goal} />}
+      {typeof answers === "object" && <AidLine housing={housing} goal={goal} answers={answers} />}
     </li>
   );
 }
@@ -161,6 +167,7 @@ type HousingListProps = {
   people: [Person, Person];
   limits: [number, number];
   hasZone: boolean;
+  goal: Goal | null;
   answers: SavedAnswers;
   // Whose sheet is open, or was until now.
   openedId?: string;
@@ -221,7 +228,7 @@ export function HousingList({
           >
             {Object.entries(HOUSING_SORT_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
-                {label}
+                {value === "price" && row.goal === "rent" ? "Loyer" : label}
               </option>
             ))}
           </select>

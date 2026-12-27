@@ -8,6 +8,7 @@ import {
   LETTERS,
   type EnergyLabel,
 } from "@/lib/energy";
+import { rentByMeter } from "@/lib/home-facts";
 import type { HousingMarker } from "@/lib/housing";
 import { distanceLabel } from "@/lib/pois";
 import { MARKETS, SALES, type Market } from "@/lib/price-grid";
@@ -23,8 +24,8 @@ import {
   type AreaPrices,
   type Neighbours,
 } from "@/lib/prices";
-import { useAnswer } from "@/lib/use-answer";
-import { usePrices } from "@/lib/use-home";
+import { useAnswer, type Answer } from "@/lib/use-answer";
+import { noAnswer, usePrices } from "@/lib/use-home";
 import { cn } from "@/lib/utils";
 import { House } from "lucide-react";
 import type { ReactNode } from "react";
@@ -199,10 +200,19 @@ function labelDetails({ floor, date, yearlyCost }: EnergyLabel): string {
   return `${where || `Établie en ${when}`}.${cost}`;
 }
 
-function Energy({ labels, surface }: { labels: EnergyLabel[]; surface: number | null }) {
+type EnergyProps = {
+  labels: EnergyLabel[];
+  surface: number | null;
+  // Who has to give the label of the flat.
+  giver: string;
+};
+
+function Energy({ labels, surface, giver }: EnergyProps) {
   if (!labels.length) {
     return (
-      <p>Aucune étiquette connue à cette adresse depuis juillet 2021. Le vendeur doit vous la donner.</p>
+      <p>
+        Aucune étiquette connue à cette adresse depuis juillet 2021. {giver} doit vous la donner.
+      </p>
     );
   }
   const similar = surface === null ? [] : labelsOfSize(labels, surface);
@@ -234,20 +244,73 @@ function Energy({ labels, surface }: { labels: EnergyLabel[]; surface: number | 
   );
 }
 
-const noLabels = async () => null;
+// They are those of one building, not of the ones around.
+const useLabels = (housing: HousingMarker) =>
+  useAnswer(housing.locationMeters === null ? energyLabels : noAnswer, housing);
 
-// The price of a flat among those of the sales around, and its energy label.
-export function PriceDetails(editable: EditableHousing) {
-  const { housing } = editable;
-  const { isNew, details } = housing;
-  const area = usePrices(housing, "old");
-  // They are those of one building, not of the ones around.
-  const isApproximate = housing.locationMeters !== null;
-  const labels = useAnswer(isApproximate ? noLabels : energyLabels, housing);
+type EnergyPartProps = { housing: HousingMarker; labels: Answer<EnergyLabel[]>; giver: string };
+
+function EnergyPart({ housing, labels, giver }: EnergyPartProps) {
+  if (housing.locationMeters !== null) {
+    return (
+      <Part title="Énergie">
+        <p>Précisez l&apos;adresse sur la fiche pour voir les étiquettes de l&apos;immeuble.</p>
+      </Part>
+    );
+  }
+  if (labels === null) return null;
   return (
-    <div className="flex flex-col gap-5 pt-5 text-sm">
+    <Part title="Énergie">
+      {labels === "loading" && <p role="status">Recherche des étiquettes énergie…</p>}
+      {labels === "error" && <p role="alert">Les étiquettes énergie n&apos;ont pas pu être chargées.</p>}
+      {typeof labels === "object" && (
+        <Energy labels={labels} surface={housing.details.surface} giver={giver} />
+      )}
+    </Part>
+  );
+}
+
+function Notes({ children }: { children: ReactNode }) {
+  return (
+    <div className="border-t border-border pt-4 text-[13px] text-muted-foreground empty:hidden">
+      {children}
+    </div>
+  );
+}
+
+const ENERGY_SOURCE = <p>Étiquettes énergie : ADEME.</p>;
+const PAGE = "flex flex-col gap-5 pt-5 text-sm";
+
+function RentDetails(editable: EditableHousing) {
+  const { housing } = editable;
+  const { price, surface } = housing.details;
+  const labels = useLabels(housing);
+  return (
+    <div className={PAGE}>
       <PriceForm {...editable} />
-      {area === null && labels === null && !isApproximate && (
+      {price !== null && surface !== null && (
+        <Part title="Loyer au m²">
+          <p className="font-heading text-3xl font-bold">{rentByMeter(price, surface)}</p>
+        </Part>
+      )}
+      {labels === null && housing.locationMeters === null && (
+        <p>Les étiquettes énergie ne sont pas connues à cette adresse.</p>
+      )}
+      <EnergyPart housing={housing} labels={labels} giver="Le propriétaire" />
+      <Notes>{labels !== null && typeof labels === "object" && ENERGY_SOURCE}</Notes>
+    </div>
+  );
+}
+
+function SaleDetails(editable: EditableHousing) {
+  const { housing } = editable;
+  const { isNew } = housing;
+  const area = usePrices(housing, "old");
+  const labels = useLabels(housing);
+  return (
+    <div className={PAGE}>
+      <PriceForm {...editable} />
+      {area === null && labels === null && housing.locationMeters === null && (
         <p>Les prix et les étiquettes énergie ne sont pas connus à cette adresse.</p>
       )}
       {area !== null && (
@@ -271,22 +334,10 @@ export function PriceDetails(editable: EditableHousing) {
             </p>
           )}
         </Part>
-      ) : isApproximate ? (
-        <Part title="Énergie">
-          <p>Précisez l&apos;adresse sur la fiche pour voir les étiquettes de l&apos;immeuble.</p>
-        </Part>
       ) : (
-        labels !== null && (
-          <Part title="Énergie">
-            {labels === "loading" && <p role="status">Recherche des étiquettes énergie…</p>}
-            {labels === "error" && (
-              <p role="alert">Les étiquettes énergie n&apos;ont pas pu être chargées.</p>
-            )}
-            {typeof labels === "object" && <Energy labels={labels} surface={details.surface} />}
-          </Part>
-        )
+        <EnergyPart housing={housing} labels={labels} giver="Le vendeur" />
       )}
-      <div className="border-t border-border pt-4 text-[13px] text-muted-foreground empty:hidden">
+      <Notes>
         {area !== null && typeof area === "object" && (
           <p>
             Ventes d&apos;appartements : DGFiP, jusqu&apos;à {monthLabel(area.until)},{" "}
@@ -294,8 +345,13 @@ export function PriceDetails(editable: EditableHousing) {
             l&apos;acheteur. Un repère, pas une estimation.
           </p>
         )}
-        {labels !== null && typeof labels === "object" && <p>Étiquettes énergie : ADEME.</p>}
-      </div>
+        {labels !== null && typeof labels === "object" && ENERGY_SOURCE}
+      </Notes>
     </div>
   );
+}
+
+// What a flat costs, among the sales around when it is for sale, and its energy label.
+export function PriceDetails(editable: EditableHousing) {
+  return editable.goal === "rent" ? <RentDetails {...editable} /> : <SaleDetails {...editable} />;
 }

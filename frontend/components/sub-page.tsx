@@ -4,19 +4,27 @@ import { cn } from "@/lib/utils";
 import type { View } from "@/lib/view";
 import type { ReactNode } from "react";
 
-type PageTitleProps = { id?: string; takesFocus?: boolean; className?: string; children: ReactNode };
+type PageTitleProps = {
+  id?: string;
+  // On a page that has no other title.
+  isMain?: boolean;
+  takesFocus?: boolean;
+  className?: string;
+  children: ReactNode;
+};
 
-export function PageTitle({ id, takesFocus = true, className, children }: PageTitleProps) {
+export function PageTitle({ id, isMain, takesFocus = true, className, children }: PageTitleProps) {
   const ref = useFocus<HTMLHeadingElement>(takesFocus);
+  const Title = isMain ? "h1" : "h2";
   return (
-    <h2
+    <Title
       id={id}
       ref={ref}
       tabIndex={-1}
       className={cn("font-heading text-2xl leading-tight font-bold text-balance outline-none", className)}
     >
       {children}
-    </h2>
+    </Title>
   );
 }
 

@@ -65,6 +65,8 @@ export function tripsFact(
 
 const byMeterLabel = (n: number) => `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}\u00a0€/m²`;
 
+export const rentByMeter = (price: number, surface: number) => `${byMeterLabel(price / surface)} par mois`;
+
 // `area` is null where the prices are not known.
 export function priceFact(housing: HousingMarker, area: AreaPrices | null): Fact {
   const { price, surface } = housing.details;
@@ -74,11 +76,19 @@ export function priceFact(housing: HousingMarker, area: AreaPrices | null): Fact
   }
   if (price === null) return { value: "Ajouter le prix", isToDo: true };
   if (surface === null) return { value: "Ajouter la surface", isToDo: true };
-  if (isRent(housing.details)) return { value: `${byMeterLabel(price / surface)} par mois` };
+  if (isRent(housing.details)) return { value: rentByMeter(price, surface) };
   const byMeter = byMeterLabel(priceByMeter(price, surface));
   const compared = area && priceLabel(housing, area);
   if (compared) return { value: compared, more: byMeter };
   return { value: byMeter, ...(area && { more: "Trop peu de ventes voisines pour comparer" }) };
+}
+
+// `energy` is what is known of it, in a few words.
+export function rentFact({ price, surface }: HousingDetails, energy: string | null): Fact {
+  const title = "Loyer";
+  if (price === null) return { title, value: "Ajouter le loyer", isToDo: true };
+  if (surface === null) return { title, value: "Ajouter la surface", isToDo: true };
+  return { title, value: rentByMeter(price, surface), ...(energy && { more: energy }) };
 }
 
 export function aidsFact(aids: Aid[]): Fact & { hasPtz: boolean } {

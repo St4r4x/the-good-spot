@@ -91,6 +91,17 @@ export function labelsOfSize(labels: EnergyLabel[], surface: number): EnergyLabe
   return labels.filter((label) => gap(label) <= SAME_SURFACE).sort((a, b) => gap(a) - gap(b));
 }
 
+// In a few words. Null when there is none, or as many of several.
+export function mostCommonLabel(labels: EnergyLabel[]): string | null {
+  if (labels.length === 1) return `Seule étiquette énergie connue ici : ${labels[0].letter}`;
+  const counts = LETTERS.map((letter) => labels.filter((label) => label.letter === letter).length);
+  const most = Math.max(...counts);
+  const letters = LETTERS.filter((_, i) => most > 0 && counts[i] === most);
+  if (letters.length === 1) return `Étiquette énergie la plus courante ici : ${letters[0]}`;
+  if (letters.length === 2) return `Étiquettes énergie les plus courantes ici : ${letters.join(" et ")}`;
+  return null;
+}
+
 // "1 C, 2 D".
 export function countLabels(labels: EnergyLabel[]): string {
   return LETTERS.map((letter) => [labels.filter((label) => label.letter === letter).length, letter] as const)

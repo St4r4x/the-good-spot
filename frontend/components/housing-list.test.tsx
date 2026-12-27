@@ -40,6 +40,7 @@ const listOf = (housings: HousingMarker[], over: Partial<ComponentProps<typeof H
     people={peopleOf({ name1: "Léa" })}
     limits={[30, 30]}
     hasZone
+    goal={null}
     answers="none"
     takesFocus={false}
     onRecompute={async () => null}
@@ -84,6 +85,18 @@ describe("a housing in the list", () => {
     render(listOf([housing("a", { price: 1250, surface: 58 })], { answers: COUPLE }));
     await vi.waitFor(() => expect(aidPlace).toHaveBeenCalled());
     expect(rows()[0].textContent).not.toMatch(/ventes|taux zéro/);
+  });
+
+  it("is a rent for those who rent, whatever its price", () => {
+    vi.mocked(aidPlace).mockClear();
+    vi.mocked(pricesAround).mockClear();
+    const homes = [housing("a", { price: 1250 }), housing("b", { price: 60_000, surface: 58 })];
+    render(listOf(homes, { answers: COUPLE, goal: "rent" }));
+    expect(textOf(rows()[0])).toContain("1 250 € par mois");
+    expect(rows()[1].textContent).not.toMatch(/ventes|taux zéro/);
+    expect(screen.getByRole("option", { name: "Loyer" })).toBeTruthy();
+    expect(aidPlace).not.toHaveBeenCalled();
+    expect(pricesAround).not.toHaveBeenCalled();
   });
 
   it("does not show old times, and can compute them again", async () => {

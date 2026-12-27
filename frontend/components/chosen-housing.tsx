@@ -1,6 +1,7 @@
 import { TripLine, Verdict } from "@/components/trip-diagram";
 import { buttonVariants } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
+import { isRented, type Goal } from "@/lib/goal";
 import { splitHome, type HousingMarker } from "@/lib/housing";
 import { homeSummary, priceText } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
@@ -10,11 +11,12 @@ type ChosenHousingProps = {
   housing: HousingMarker;
   people: [Person, Person];
   limits: [number, number];
+  goal: Goal | null;
   className?: string;
 };
 
 // The one touched on the map of a phone, where its sheet would hide the map.
-export function ChosenHousing({ housing, people, limits, className }: ChosenHousingProps) {
+export function ChosenHousing({ housing, people, limits, goal, className }: ChosenHousingProps) {
   const id = useId();
   const { street, town } = splitHome(housing);
   const summary = homeSummary(housing.details, housing.isNew, town);
@@ -25,7 +27,9 @@ export function ChosenHousing({ housing, people, limits, className }: ChosenHous
           <h2 id={id} className="font-bold">
             {street}
           </h2>
-          <b className="shrink-0 empty:hidden">{priceText(housing.details)}</b>
+          <b className="shrink-0 empty:hidden">
+            {priceText(housing.details, isRented(housing.details, goal))}
+          </b>
         </div>
         {summary && <p className="text-sm text-muted-foreground">{summary}</p>}
       </div>

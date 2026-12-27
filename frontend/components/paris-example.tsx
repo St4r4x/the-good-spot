@@ -16,7 +16,8 @@ const WORKPLACES = [
   { left: "49.91%", top: "43.34%" },
   { left: "41.93%", top: "60.68%" },
 ] as const;
-const HOME = { left: "49.78%", top: "62.49%" };
+// On a phone, the names take the place of the other one.
+const HOME = "top-[49.5%] left-[44.2%] md:top-[62.49%] md:left-[49.78%]";
 
 type ParisExampleProps = {
   // Position the middle of the zones with left/top, and set a width.
@@ -54,8 +55,10 @@ export function ParisExample({ className, preload }: ParisExampleProps) {
       ))}
       <span
         aria-hidden
-        style={HOME}
-        className="absolute flex size-10 -translate-1/2 items-center justify-center rounded-lg border-2 border-card bg-primary text-primary-foreground"
+        className={cn(
+          HOME,
+          "absolute flex size-10 -translate-1/2 items-center justify-center rounded-lg border-2 border-card bg-primary text-primary-foreground"
+        )}
       >
         <House className="size-5" />
       </span>
