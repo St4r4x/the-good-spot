@@ -645,11 +645,11 @@ export function IsochroneApp() {
   const isMapCovered = !isDesktop && view.space !== "map";
 
   return (
-    <div className="relative h-full overflow-hidden">
+    <div className="relative h-full overflow-clip">
       <h1 className="sr-only">Votre recherche</h1>
       <div
         style={hiddenIf(isMapCovered)}
-        className={cn("absolute inset-x-0 top-0 md:bottom-0", isReady ? "bottom-17" : "bottom-0")}
+        className={cn("absolute inset-x-0 top-0 md:bottom-0", isReady ? "bottom-(--bottom-nav)" : "bottom-0")}
       >
         <IsochroneMap
           work1={work1}
@@ -732,7 +732,7 @@ export function IsochroneApp() {
             style={hiddenIf(isSheetOpen ? !isWide : view.space === "map")}
             className={cn(
               "absolute inset-x-0 top-0 z-10 flex flex-col bg-card md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-93 md:overflow-hidden md:rounded-xl md:shadow-floating",
-              isQuestionShown ? "bottom-0" : "bottom-17"
+              isQuestionShown ? "bottom-(--covered)" : "bottom-(--bottom-nav)"
             )}
           >
             {isDesktop && (
@@ -837,7 +837,7 @@ export function IsochroneApp() {
               data-map-panel={isDesktop || undefined}
               className={cn(
                 "absolute inset-x-0 top-0 z-10 overflow-y-auto bg-card md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-93 md:rounded-xl md:shadow-floating xl:left-100",
-                isQuestionShown ? "bottom-0" : "bottom-17"
+                isQuestionShown ? "bottom-(--covered)" : "bottom-(--bottom-nav)"
               )}
             >
               {topic ? (
@@ -859,7 +859,7 @@ export function IsochroneApp() {
           {!isDesktop && !isQuestionShown && <BottomNav shown={view.space} />}
         </>
       ) : (
-        <div className="absolute inset-x-0 bottom-0 z-10 rounded-t-2xl bg-card p-6 shadow-floating md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:w-93 md:rounded-xl">
+        <div className="absolute inset-x-0 bottom-0 z-10 rounded-t-2xl bg-card p-6 pb-[calc(--spacing(6)+var(--covered))] shadow-floating md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:w-93 md:rounded-xl">
           {account === "error" ? (
             <div className="flex flex-col items-start gap-3">
               <p role="alert" className="text-sm text-foreground">

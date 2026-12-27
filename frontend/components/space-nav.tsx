@@ -14,12 +14,13 @@ const isIn = (space: View["space"], shown: View["space"]) =>
 
 type SpaceNavProps = { shown: View["space"] };
 
-// At the bottom of the screen of a phone, whatever is open.
+// At the bottom of the screen of a phone, whatever is open. It goes on under what Android draws
+// there, and is only moved when that comes and goes.
 export function BottomNav({ shown }: SpaceNavProps) {
   return (
     <nav
       aria-label="Principal"
-      className="absolute inset-x-0 bottom-0 z-20 flex h-17 border-t border-border bg-card px-2 pt-1 pb-1.5"
+      className="absolute inset-x-0 bottom-[calc(var(--covered)-var(--covered-max))] z-20 flex h-[calc(--spacing(17)+var(--covered-max))] border-t border-border bg-card px-2 pt-1 pb-[calc(--spacing(1.5)+var(--covered-max))]"
     >
       {SPACES.map(({ space, label, Icon }) => {
         const isShown = isIn(space, shown);
