@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function AppPage() {
   return (
-    <main className="relative h-dvh">
+    <main className="fixed inset-0">
       <IsochroneAppClient />
     </main>
   );

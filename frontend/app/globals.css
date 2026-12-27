@@ -58,6 +58,12 @@
 }
 
 :root {
+  /* What Android draws over the bottom of the page: nothing at first, then its own bar once
+     scrolled. The most it will take is known from the start. */
+  --covered: env(safe-area-inset-bottom, 0px);
+  --covered-max: env(safe-area-max-inset-bottom, var(--covered));
+  /* With the bar of the three spaces: what is above keeps its height when the page grows. */
+  --bottom-nav: calc(--spacing(17) + var(--covered));
   --background: #ffffff;
   --foreground: #14231c;
   --card: #ffffff;

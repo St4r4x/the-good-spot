@@ -123,6 +123,8 @@ de fausses ombres décoratives.
 - **Carte, Logements, Notre projet.** Sur mobile, une barre en bas, toujours là, et chaque espace
   prend tout l'écran. Sur ordinateur, la carte est toujours visible ; les deux autres sont les
   onglets d'un panneau flottant de 380px.
+- **En bas d'un téléphone**, ce qui se touche reste au-dessus de la barre d'Android, qui recouvre la
+  page dès qu'on la fait défiler (`--covered` et `--bottom-nav` dans `app/globals.css`).
 - **La fiche** s'ouvre à côté de la liste à partir de 1280px, à sa place en dessous.
 - **La zone s'affiche dès l'arrivée** avec la recherche enregistrée. Ses états (calcul, échec, pas
   de zone commune) sont une carte en bas, à la place de celle du logement choisi.

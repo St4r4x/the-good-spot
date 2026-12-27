@@ -5,6 +5,12 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-27
+
+### Fixed
+- Sur Android, la barre du bas (Carte, Logements, Notre projet) et les boutons des questions ne
+  passent plus sous la barre du téléphone quand on fait défiler.
+
 ## [3.2.0] - 2026-12-27
 
 ### Added
