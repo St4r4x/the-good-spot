@@ -1,8 +1,7 @@
 import { TripLine, Verdict } from "@/components/trip-diagram";
 import { buttonVariants } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
-import { splitAddress } from "@/lib/address";
-import type { HousingMarker } from "@/lib/housing";
+import { splitHome, type HousingMarker } from "@/lib/housing";
 import { homeSummary, priceText } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
 import { useId } from "react";
@@ -17,7 +16,7 @@ type ChosenHousingProps = {
 // The one touched on the map of a phone, where its sheet would hide the map.
 export function ChosenHousing({ housing, people, limits, className }: ChosenHousingProps) {
   const id = useId();
-  const { street, town } = splitAddress(housing.resolvedAddress);
+  const { street, town } = splitHome(housing);
   const summary = homeSummary(housing.details, housing.isNew, town);
   return (
     <section aria-labelledby={id} className={className}>

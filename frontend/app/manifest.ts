@@ -17,6 +17,12 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#ffffff",
     theme_color: "#ffffff",
+    // In the "Share" list of Android phones, once installed: see lib/shared-listing.ts.
+    share_target: {
+      action: asset("/app/"),
+      method: "GET",
+      params: { title: "title", text: "text", url: "url" },
+    },
     icons: [
       { src: asset("/icon.svg"), sizes: "any", type: "image/svg+xml", purpose: "any" },
       { src: asset("/icon-192.png"), sizes: "192x192", type: "image/png", purpose: "any" },

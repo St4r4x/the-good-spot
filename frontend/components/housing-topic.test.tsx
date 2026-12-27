@@ -80,6 +80,8 @@ function Topical({
         myPlaces: places,
         answers: "none",
         onRecompute: async () => null,
+        isToCheck: false,
+        onChecked: () => {},
         ...over,
       }}
       buyer={{ userId: "u1", answers: "none", onSave: async () => true }}

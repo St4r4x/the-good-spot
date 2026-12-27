@@ -45,6 +45,7 @@ function renderFor(found: Promise<Found | null>) {
     itineraries: [null, null] as [null, null],
     details: NO_DETAILS,
     isNew: false,
+    locationMeters: null,
     placeTrips: {},
   };
   return { onShow, ...render(<HomeSchools housing={housing} onShow={onShow} />) };

@@ -32,6 +32,7 @@ const housing = (id: string, placeTrips: PlaceTrips = {}): HousingMarker => ({
   itineraries: [null, null],
   details: NO_DETAILS,
   isNew: false,
+  locationMeters: null,
   placeTrips,
 });
 

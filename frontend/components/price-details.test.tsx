@@ -39,7 +39,7 @@ const NEW_AREA: AreaPrices = {
 
 beforeEach(() => {
   vi.mocked(pricesAround).mockImplementation(async (_, market) => (market === "new" ? NEW_AREA : AREA));
-  vi.mocked(energyLabels).mockResolvedValue([label(), label({ letter: "C", surface: 30 })]);
+  vi.mocked(energyLabels).mockReset().mockResolvedValue([label(), label({ letter: "C", surface: 30 })]);
 });
 afterEach(cleanup);
 
@@ -48,12 +48,12 @@ const onSaveIsNew = vi.fn();
 async function show(
   price: number | null,
   surface: number | null,
-  { isNew = false, isSaved = true } = {}
+  { isNew = false, isSaved = true, locationMeters = null as number | null } = {}
 ) {
   onSaveIsNew.mockReset().mockResolvedValue(isSaved);
   const { container } = render(
     <PriceDetails
-      housing={housing("a", { price, surface }, { isNew })}
+      housing={housing("a", { price, surface }, { isNew, locationMeters })}
       draft={{}}
       onDraft={() => {}}
       onSaveDetails={async () => true}
@@ -106,6 +106,13 @@ describe("PriceDetails, the price", () => {
 });
 
 describe("PriceDetails, the energy", () => {
+  it("does not take the labels of the nearest building for the ones of the flat", async () => {
+    const text = await show(720_000, 58, { locationMeters: 50 });
+    expect(energyLabels).not.toHaveBeenCalled();
+    expect(text()).toContain("Précisez l'adresse sur la fiche");
+    expect(text()).not.toContain("ADEME");
+  });
+
   it("finds the label of a flat of this size", async () => {
     const text = await show(720_000, 58);
     expect(text()).toContain("D pour un 57,9 m² à cette adresse");
@@ -114,21 +121,21 @@ describe("PriceDetails, the energy", () => {
   });
 
   it("does not choose between several flats of this size", async () => {
-    vi.mocked(energyLabels).mockResolvedValue([label(), label({ letter: "C" }), label({ letter: "G", surface: 20 })]);
+    vi.mocked(energyLabels).mockReset().mockResolvedValue([label(), label({ letter: "C" }), label({ letter: "G", surface: 20 })]);
     const text = await show(720_000, 58);
     expect(text()).toContain("C ou D : 2 logements de cette taille à cette adresse");
     expect(text()).not.toContain("étage");
   });
 
   it("gives the other labels when none is about this size", async () => {
-    vi.mocked(energyLabels).mockResolvedValue([label({ surface: 30 })]);
+    vi.mocked(energyLabels).mockReset().mockResolvedValue([label({ surface: 30 })]);
     const text = await show(720_000, 58);
     expect(text()).toContain("Pas d'étiquette pour cette surface");
     expect(text()).toContain("La seule étiquette connue à cette adresse : 1 D.");
   });
 
   it("tells who gives the label when none is known", async () => {
-    vi.mocked(energyLabels).mockResolvedValue([]);
+    vi.mocked(energyLabels).mockReset().mockResolvedValue([]);
     expect((await show(720_000, 58))()).toContain("Aucune étiquette connue à cette adresse");
   });
 });
@@ -148,7 +155,7 @@ describe("PriceDetails, what is missing", () => {
     expect(text()).not.toContain("DGFiP");
     expect(text()).toContain("ADEME");
     cleanup();
-    vi.mocked(energyLabels).mockResolvedValue(null);
+    vi.mocked(energyLabels).mockReset().mockResolvedValue(null);
     expect((await show(720_000, 58))()).toContain("ne sont pas connus à cette adresse");
   });
 });

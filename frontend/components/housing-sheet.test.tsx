@@ -59,6 +59,8 @@ function Sheet({ housing: home, startWith = {}, ...over }: Props & { housing: Ho
       myPlaces={[]}
       answers={COUPLE}
       onRecompute={async () => null}
+      isToCheck={false}
+      onChecked={() => {}}
       {...over}
     />
   );
@@ -67,6 +69,57 @@ function Sheet({ housing: home, startWith = {}, ...over }: Props & { housing: Ho
 const show = (home: HousingMarker, props: Props = {}) => render(<Sheet housing={home} {...props} />);
 const lines = () => screen.getAllByRole("listitem").map(textOf);
 const loaded = () => waitFor(() => expect(screen.queryByText("Recherche…")).toBeNull());
+
+describe("the sheet of a listing that was just read", () => {
+  const read = housing("a", { price: 420_000, surface: 58 }, { locationMeters: 50 });
+  const toCheck = { isToCheck: true, answers: "none" } as const;
+
+  it("has what it says checked before anything about the price", async () => {
+    const onChecked = vi.fn();
+    const onSaveDetails = vi.fn(async () => true);
+    const { rerender } = show(read, { ...toCheck, onChecked, onSaveDetails });
+    await loaded();
+    expect(screen.getByRole("heading", { name: "D'après l'annonce" })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Surface (m²)").value).toBe("58");
+    expect(screen.queryByRole("link", { name: /^Prix/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /questions$/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Prix ou loyer (€)"), { target: { value: "410 000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(onChecked).toHaveBeenCalled());
+    expect(onSaveDetails).toHaveBeenCalledWith({ price: 410_000, surface: 58 });
+    rerender(<Sheet housing={read} {...toCheck} isToCheck={false} />);
+    await loaded();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: /^Prix/ }));
+    expect(screen.getByRole("link", { name: /questions$/ })).toBeTruthy();
+  });
+
+  it("says how far the place can be, until the address is given", async () => {
+    const onRecompute = vi.fn(async () => null as string | null);
+    show(read, { onRecompute });
+    await loaded();
+    expect(screen.getByRole("heading", { name: "Près du 7 Rue du Lac a" })).toBeTruthy();
+    expect(screen.getByText("Lieu donné à 50 m près")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Préciser" }));
+    const field = screen.getByLabelText("Adresse exacte");
+    expect(document.activeElement).toBe(field);
+    onRecompute.mockResolvedValueOnce("Adresse introuvable");
+    fireEvent.change(field, { target: { value: "9 rue du Lac" } });
+    fireEvent.click(screen.getByRole("button", { name: "Recalculer" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Adresse introuvable");
+    expect(onRecompute).toHaveBeenCalledWith(read, "9 rue du Lac");
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Préciser" }));
+  });
+
+  it("does not ask for more once the address is known, or before there is a zone", async () => {
+    const { unmount } = show(housing("a"));
+    expect(screen.queryByText(/^Lieu donné/)).toBeNull();
+    unmount();
+    show(read, { hasZone: false });
+    expect(screen.getByText(/^Lieu donné/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Préciser" })).toBeNull();
+  });
+});
 
 describe("the sheet of a housing", () => {
   it("tells the main fact on each subject, one tap from the rest", async () => {

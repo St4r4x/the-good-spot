@@ -16,9 +16,8 @@ import { PriceDetails } from "@/components/price-details";
 import { Recompute } from "@/components/recompute";
 import { SubPage } from "@/components/sub-page";
 import { LINK_CLASS, ViewLink } from "@/components/view-link";
-import { splitAddress } from "@/lib/address";
 import type { PoiGroup } from "@/lib/api";
-import { gapMinutes, totalMinutes, type HousingMarker } from "@/lib/housing";
+import { gapMinutes, splitHome, totalMinutes, type HousingMarker } from "@/lib/housing";
 import { tripTimes } from "@/lib/trip";
 import { isUntraced } from "@/lib/trip-lines";
 import { cn } from "@/lib/utils";
@@ -90,7 +89,7 @@ export function HousingTopic({
   onRemove,
 }: HousingTopicProps) {
   const { housing, nearest, poiGroups } = sheet;
-  const { street } = splitAddress(housing.resolvedAddress);
+  const { street } = splitHome(housing);
   if (topic === "aides") {
     return (
       <AidsPages

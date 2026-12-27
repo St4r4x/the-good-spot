@@ -5,12 +5,12 @@ import { PageTitle } from "@/components/sub-page";
 import { TripLine, Verdict } from "@/components/trip-diagram";
 import { buttonVariants } from "@/components/ui/button";
 import { ViewLink } from "@/components/view-link";
-import { splitAddress } from "@/lib/address";
 import type { BuyerAnswers, SavedAnswers } from "@/lib/buyer";
 import { aidsFact } from "@/lib/home-facts";
 import {
   HOUSING_SORT_LABELS,
   housingOrder,
+  splitHome,
   type HousingMarker,
   type HousingSort,
 } from "@/lib/housing";
@@ -84,7 +84,7 @@ function HousingRow({
   onRecompute,
 }: RowProps) {
   const { id, resolvedAddress, details, isNew, timesOutdated } = housing;
-  const { street, town } = splitAddress(resolvedAddress);
+  const { street, town } = splitHome(housing);
   const linkRef = useFocus<HTMLAnchorElement>(isJustClosed);
   const rowRef = useRef<HTMLLIElement>(null);
   const price = priceText(details);

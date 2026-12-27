@@ -113,6 +113,12 @@ de fausses ombres décoratives.
   phrase, le bouton principal et « Plus tard ». Refusée une fois, elle ne revient pas : il reste sa
   ligne en vert.
 
+### Ce qui vient d'ailleurs
+- **Un prix lu dans une annonce est à vérifier :** un bloc voile « D'après l'annonce » en haut de la
+  fiche, avec les champs déjà remplis. Ce qui en dépend n'arrive qu'une fois vérifié.
+- **Un lieu approximatif le dit :** « Près du… » dans le titre, sa précision en mètres dessous et
+  « Préciser » à droite. Jamais présenté comme une adresse exacte.
+
 ### Les trois espaces de `/app`
 - **Carte, Logements, Notre projet.** Sur mobile, une barre en bas, toujours là, et chaque espace
   prend tout l'écran. Sur ordinateur, la carte est toujours visible ; les deux autres sont les

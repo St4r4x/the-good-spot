@@ -68,6 +68,8 @@ export type HousingSearchRow = {
   place_trips?: PlaceTrips | null;
   // Absent before migration 0009.
   is_new?: boolean;
+  // Null, or absent before migration 0011: the address was given.
+  location_meters?: number | null;
 };
 
 export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
@@ -177,6 +179,7 @@ export function housingSearchRowToMarker(
       notes: row.notes ?? null,
     },
     isNew: row.is_new ?? false,
+    locationMeters: row.location_meters ?? null,
     placeTrips: row.place_trips ?? {},
     ...(outdated && { timesOutdated: true }),
   };
@@ -192,11 +195,17 @@ function testResultColumns(marker: NewHousing) {
     time_to_work2_minutes: marker.timeToWork2Minutes,
     trip1: marker.itineraries[0],
     trip2: marker.itineraries[1],
+    location_meters: marker.locationMeters,
   };
 }
 
 export function markerToHousingSearchInsert(marker: NewHousing, userId: string) {
-  return { user_id: userId, ...testResultColumns(marker) };
+  return {
+    user_id: userId,
+    ...testResultColumns(marker),
+    ...detailsToHousingUpdate(marker.details),
+    is_new: marker.isNew,
+  };
 }
 
 // Moves created_at so the new times count as up to date (see

@@ -124,6 +124,7 @@ describe("housingSearchRowToMarker", () => {
       itineraries: [null, null],
       details: NO_DETAILS,
       isNew: false,
+      locationMeters: null,
       placeTrips: {},
     });
   });
@@ -183,6 +184,7 @@ describe("housing updates", () => {
       itineraries: [null, null],
       details: NO_DETAILS,
       isNew: false,
+      locationMeters: null,
       placeTrips: {},
     });
     expect(update).toEqual({
@@ -194,6 +196,7 @@ describe("housing updates", () => {
       time_to_work2_minutes: 6,
       trip1: null,
       trip2: null,
+      location_meters: null,
       created_at: "now",
     });
   });
@@ -209,8 +212,9 @@ describe("markerToHousingSearchInsert", () => {
       timeToWork1Minutes: 20,
       timeToWork2Minutes: 30,
       itineraries: [null, null],
-      details: NO_DETAILS,
-      isNew: false,
+      details: { ...NO_DETAILS, price: 420_000, surface: 58, listingUrl: "https://a.fr/1" },
+      isNew: true,
+      locationMeters: 50,
       placeTrips: {},
     };
     expect(markerToHousingSearchInsert(marker, "u1")).toEqual({
@@ -223,6 +227,13 @@ describe("markerToHousingSearchInsert", () => {
       time_to_work2_minutes: 30,
       trip1: null,
       trip2: null,
+      status: null,
+      price: 420_000,
+      surface: 58,
+      listing_url: "https://a.fr/1",
+      notes: null,
+      is_new: true,
+      location_meters: 50,
     });
   });
 });
@@ -409,6 +420,7 @@ describe("itineraries", () => {
       itineraries: [drive, null] as HousingMarker["itineraries"],
       details: NO_DETAILS,
       isNew: false,
+      locationMeters: null,
       placeTrips: {},
     };
     const row = markerToHousingSearchInsert(marker, "u1");

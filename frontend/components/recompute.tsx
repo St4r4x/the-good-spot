@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 
-// Resolves to what went wrong, if anything.
-export type OnRecompute = (housing: HousingMarker) => Promise<string | null>;
+// From another address when there is one. Resolves to what went wrong, if anything.
+export type OnRecompute = (housing: HousingMarker, address?: string) => Promise<string | null>;
 
 type RecomputeProps = {
   text: string;

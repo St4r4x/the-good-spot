@@ -30,6 +30,7 @@ const housing = (over: Partial<HousingMarker> = {}): HousingMarker => ({
   itineraries: [null, null],
   details: NO_DETAILS,
   isNew: false,
+  locationMeters: null,
   placeTrips: {},
   ...over,
 });

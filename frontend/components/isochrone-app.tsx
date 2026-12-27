@@ -38,6 +38,7 @@ import {
   type NewHousing,
 } from "@/lib/housing";
 import type { HousingDetails } from "@/lib/housing-details";
+import { isNearPlace, isSameListing, withListing, type Listing } from "@/lib/listing";
 import { rowToMyPlace, type MyPlace, type MyPlaceRow, type PlaceTrips } from "@/lib/my-places";
 import { peopleOf } from "@/lib/people";
 import {
@@ -50,6 +51,7 @@ import {
   sportsInZone,
 } from "@/lib/pois";
 import { accountAccess } from "@/lib/profile";
+import { receiveShared } from "@/lib/shared-listing";
 import { supabase } from "@/lib/supabase/client";
 import {
   detailsToHousingUpdate,
@@ -147,6 +149,8 @@ export function IsochroneApp() {
   const [placesError, setPlacesError] = useState<string | null>(null);
   const [buyerAnswers, setBuyerAnswers] = useState<SavedAnswers>("none");
   const [editedPlace, setEditedPlace] = useState<string | null>(null);
+  // The one whose listing was just read.
+  const [toCheckId, setToCheckId] = useState<string | null>(null);
   const [placeFocus, setPlaceFocus] = useState<{ id: string; token: number } | null>(null);
   // Last search saved in the database. Differs from `search` when saving failed.
   const savedInputs = useRef<SavedWorkplaces | null>(null);
@@ -200,6 +204,8 @@ export function IsochroneApp() {
       return;
     }
     let cancelled = false;
+    // Kept before anything else: signing in, if needed, is on another page.
+    const isShared = receiveShared();
 
     async function hydrate(userId: string): Promise<void> {
       const [profile, workplaces, housings, places, answers] = await Promise.all([
@@ -258,6 +264,8 @@ export function IsochroneApp() {
         router.replace("/login");
         return;
       }
+      // Not sooner: coming back from Google, the address holds the session until it is read.
+      if (isShared) go({ space: "test" }, { replace: true });
       setUser({ id: session.user.id, email: session.user.email });
       hydrate(session.user.id);
     });
@@ -413,12 +421,25 @@ export function IsochroneApp() {
       limitsOf(search!)
     );
 
+  function openKnown(link: string): boolean {
+    const known = housingMarkers.find(({ details }) => isSameListing(link, details.listingUrl));
+    if (known) go({ space: "homes", home: known.id }, { replace: !isDesktop });
+    return known !== undefined;
+  }
+
   // These two resolve to what went wrong, if anything.
-  async function testHousing(address: string): Promise<string | null> {
+  async function testHousing(address: string, listing: Listing | null): Promise<string | null> {
     try {
-      const saved = await insertHousing(await computeTrips(address));
+      const tested = await computeTrips(address);
+      // They can give another address than the one the listing led to.
+      const place = listing?.place?.address === address ? listing.place : null;
+      if (place && !isNearPlace(tested, place)) {
+        return "Cette adresse n'a pas été retrouvée sur la carte. Corrigez-la.";
+      }
+      const saved = await insertHousing(listing ? withListing(tested, listing, place) : tested);
       if (!saved) return "Ce logement n'a pas pu être enregistré. Réessayez.";
       setHousingMarkers((prev) => [...prev, saved]);
+      if (listing && (listing.price ?? listing.surface) !== null) setToCheckId(saved.id);
       // On a phone, in place of the page of the form.
       go({ space: "homes", home: saved.id }, { replace: !isDesktop });
       return null;
@@ -427,9 +448,16 @@ export function IsochroneApp() {
     }
   }
 
-  async function recomputeHousing({ id, resolvedAddress }: HousingMarker): Promise<string | null> {
+  async function recomputeHousing(
+    { id, resolvedAddress, locationMeters }: HousingMarker,
+    address?: string
+  ): Promise<string | null> {
     try {
-      const saved = await updateHousing(id, markerToRetestUpdate(await computeTrips(resolvedAddress)));
+      const tested = await computeTrips(address ?? resolvedAddress);
+      const saved = await updateHousing(
+        id,
+        markerToRetestUpdate({ ...tested, locationMeters: address ? null : locationMeters })
+      );
       if (!saved) return "Les nouveaux trajets n'ont pas pu être enregistrés. Réessayez.";
       setHousingMarkers((prev) => prev.map((h) => (h.id === id ? saved : h)));
       return null;
@@ -590,6 +618,8 @@ export function IsochroneApp() {
     myPlaces,
     answers: buyerAnswers,
     onRecompute: recomputeHousing,
+    isToCheck: housing.id === toCheckId,
+    onChecked: () => setToCheckId(null),
   };
 
   const zoneStatus = (className: string, nextStep?: ReactNode) => (
@@ -655,7 +685,7 @@ export function IsochroneApp() {
                 className="pointer-events-auto mx-3 flex h-13 items-center gap-2.5 rounded-xl bg-card px-3.5 text-muted-foreground shadow-floating focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
               >
                 <Search aria-hidden className="size-5 text-primary" />
-                Tester l&apos;adresse d&apos;une annonce
+                Lien ou adresse d&apos;une annonce
               </ViewLink>
               {intersection && (
                 <PoiFilters
@@ -729,7 +759,7 @@ export function IsochroneApp() {
                     isBesideMap={isDesktop}
                   >
                     {isDesktop && intersection && (
-                      <HousingForm onSubmit={testHousing} takesFocus={false} />
+                      <HousingForm onSubmit={testHousing} onKnown={openKnown} isPage={false} />
                     )}
                   </HousingList>
                 </div>
@@ -743,11 +773,8 @@ export function IsochroneApp() {
                     titleTakesFocus={!intersection}
                   >
                     {intersection ? (
-                      <div className="flex flex-col gap-3 pt-4">
-                        <HousingForm onSubmit={testHousing} takesFocus />
-                        <p className="text-sm text-muted-foreground">
-                          Vous verrez vos deux trajets, puis le prix, les aides et les écoles autour.
-                        </p>
+                      <div className="pt-4">
+                        <HousingForm onSubmit={testHousing} onKnown={openKnown} isPage />
                       </div>
                     ) : (
                       zoneStatus("flex flex-col gap-3 pt-4")

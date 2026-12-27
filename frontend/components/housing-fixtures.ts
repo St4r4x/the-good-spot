@@ -21,6 +21,7 @@ export const housing = (
   itineraries: [WALK, WALK],
   details: { ...NO_DETAILS, ...details },
   isNew: false,
+  locationMeters: null,
   placeTrips: {},
   ...over,
 });

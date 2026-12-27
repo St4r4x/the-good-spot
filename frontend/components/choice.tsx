@@ -17,7 +17,7 @@ export function Choice({ title, options, value, onChange }: ChoiceProps) {
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{title}</legend>
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-foreground/7 p-1">
         {options.map((option) => (
           <label
             key={option.value}
