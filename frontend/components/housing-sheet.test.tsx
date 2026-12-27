@@ -68,6 +68,7 @@ function Sheet({ housing: home, startWith = {}, ...over }: Props & { housing: Ho
       onRecompute={async () => null}
       isToCheck={false}
       onChecked={() => {}}
+      onShare={() => {}}
       onRemove={async () => true}
       {...over}
     />
@@ -279,6 +280,13 @@ describe("the sheet of a housing", () => {
 describe("removing a housing", () => {
   const ask = () => fireEvent.click(screen.getByRole("button", { name: "Supprimer ce logement" }));
   const confirm = () => fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+
+  it("can be shared", () => {
+    const onShare = vi.fn();
+    show(housing("a"), { onShare });
+    fireEvent.click(screen.getByRole("button", { name: "Partager" }));
+    expect(onShare).toHaveBeenCalledOnce();
+  });
 
   it("asks before, and can be given up", async () => {
     const onRemove = vi.fn(async () => true);

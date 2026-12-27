@@ -5,6 +5,24 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-27
+
+### Added
+- Dans la liste, glisser un logement vers la droite le passe à l'étape suivante, vers la gauche
+  l'écarte. « Annuler » reste proposé cinq secondes. La première fois, un logement bouge seul pour le
+  montrer.
+- Un appui long sur un logement (ou un clic droit) ouvre un menu : les deux trajets, le statut, la carte,
+  l'annonce, le partage et la suppression.
+- Un appui long sur la carte (ou un clic droit) donne l'adresse la plus proche, dit pour qui c'est assez
+  près, et permet de la tester.
+- Sur la carte d'un téléphone, les logements défilent en bas, dans l'ordre de la liste, et la carte suit.
+  Tirer l'un d'eux vers le haut ouvre sa fiche, la tirer vers le bas la ferme.
+- « Partager » envoie l'adresse d'un logement, son prix, ses deux trajets et le lien de l'annonce, depuis
+  la fiche ou le menu.
+
+### Changed
+- Un logement écarté passe en bas de la liste en glissant, au lieu de changer de place d'un coup.
+
 ## [3.3.1] - 2026-12-27
 
 ### Fixed

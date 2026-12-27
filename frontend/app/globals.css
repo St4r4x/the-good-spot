@@ -144,6 +144,31 @@
   }
 }
 
+/* A sheet, from where its card is on the map. */
+@keyframes rise {
+  from {
+    transform: translateY(calc(100% - 13rem));
+  }
+}
+
+/* The first time a list is on a phone: there is something on each side. */
+@keyframes show-slides {
+  0%,
+  44%,
+  56%,
+  100% {
+    transform: none;
+  }
+  14%,
+  30% {
+    transform: translateX(6.25rem);
+  }
+  70%,
+  86% {
+    transform: translateX(-6.25rem);
+  }
+}
+
 /* Twice, to win over Leaflet's own, whatever is loaded first. */
 .leaflet-container.leaflet-container {
   font-family: var(--font-sans), system-ui, sans-serif;
@@ -355,6 +380,41 @@
   inset: -10px;
   content: "";
 }
+/* Where the map was pressed for a while. */
+.pointed-marker {
+  color: var(--card);
+}
+.pointed-marker svg {
+  overflow: visible;
+  fill: var(--foreground);
+  stroke-width: 1.5;
+}
+.pointed-marker svg circle {
+  fill: var(--card);
+}
+.hold-ring {
+  position: absolute;
+  z-index: 1000;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  border: 3px solid var(--foreground);
+  border-radius: 9999px;
+  animation: hold 500ms ease-out;
+  pointer-events: none;
+}
+@keyframes hold {
+  from {
+    opacity: 0.2;
+    transform: scale(0.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hold-ring {
+    animation: none;
+  }
+}
+
 /* On mobile pinching zooms, and the credits are shorter. */
 @media (width < 48rem) {
   .leaflet-container :is(.leaflet-control-zoom, .leaflet-control-attribution) {

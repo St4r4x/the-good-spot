@@ -8,6 +8,7 @@ import {
   placesFact,
   priceFact,
   rentFact,
+  routeOf,
   schoolsFact,
   tripsFact,
 } from "./home-facts";
@@ -53,6 +54,15 @@ const by = (...kinds: Ride["kind"][]): Itinerary => ({
   legs: kinds.map(ride),
 });
 const WALK: Itinerary = { mode: "walk", legs: [] };
+
+describe("routeOf", () => {
+  it("names each line in turn", () => {
+    expect(routeOf(by("metro", "rer"))).toBe("métro 1 puis RER 1");
+    expect(routeOf(WALK)).toBe("à pied");
+    expect(routeOf({ mode: "transit", legs: [{ ...ride("bus"), line: null }] })).toBe("bus");
+    expect(routeOf({ mode: "transit", legs: [] })).toBe("en transports");
+  });
+});
 
 describe("tripsFact", () => {
   const fact = (...itineraries: HousingMarker["itineraries"]) =>

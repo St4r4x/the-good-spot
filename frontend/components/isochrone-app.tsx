@@ -1,19 +1,23 @@
 "use client";
 
 import { AidsPages, isAsking } from "@/components/aids-pages";
-import { ChosenHousing } from "@/components/chosen-housing";
+import { HousingCards } from "@/components/housing-cards";
 import type { Draft } from "@/components/housing-fields";
 import { HousingForm } from "@/components/housing-form";
 import { HousingList } from "@/components/housing-list";
+import { HousingMenu } from "@/components/housing-menu";
 import { HousingSheet, type HousingSheetProps } from "@/components/housing-sheet";
 import { HousingTopic } from "@/components/housing-topic";
 import { Logo } from "@/components/logo";
 import { MapCredits } from "@/components/map/map-credits";
 import { MapLegend } from "@/components/map/map-legend";
 import { MyPlaces } from "@/components/my-places";
+import { Notice, type NoticeContent } from "@/components/notice";
 import { PoiFilters } from "@/components/poi-filters";
 import { PoiTypes } from "@/components/poi-types";
+import { PointedPlace, type Point } from "@/components/pointed-place";
 import { Project } from "@/components/project";
+import { SheetPanel } from "@/components/sheet-panel";
 import { BottomNav, Tabs } from "@/components/space-nav";
 import { SubPage } from "@/components/sub-page";
 import { Button } from "@/components/ui/button";
@@ -31,15 +35,26 @@ import {
 } from "@/lib/buyer";
 import { keepDraft } from "@/lib/buyer-memory";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPlace, type PoiGroup } from "@/lib/api";
-import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
-import { goalOf, type Goal } from "@/lib/goal";
+import {
+  computeIntersection,
+  computeUnion,
+  isPointInPolygon,
+  type PolygonFeature,
+} from "@/lib/geo";
+import { goalOf, isRented, type Goal } from "@/lib/goal";
 import {
   buildHousingMarker,
+  housingOrder,
   refreshHousing,
   type HousingMarker,
+  type HousingSort,
   type NewHousing,
 } from "@/lib/housing";
-import type { HousingDetails } from "@/lib/housing-details";
+import {
+  HOUSING_STATUS_LABELS,
+  type HousingDetails,
+  type HousingStatus,
+} from "@/lib/housing-details";
 import { isNearPlace, isSameListing, withListing, type Listing } from "@/lib/listing";
 import { rowToMyPlace, type MyPlace, type MyPlaceRow, type PlaceTrips } from "@/lib/my-places";
 import { peopleOf } from "@/lib/people";
@@ -53,6 +68,7 @@ import {
   sportsInZone,
 } from "@/lib/pois";
 import { accountAccess } from "@/lib/profile";
+import { housingToShare, share } from "@/lib/share";
 import { receiveShared } from "@/lib/shared-listing";
 import { supabase } from "@/lib/supabase/client";
 import {
@@ -73,8 +89,10 @@ import {
 import { useMedia } from "@/lib/use-media";
 import { usePlaceTrips } from "@/lib/use-place-trips";
 import { usePois } from "@/lib/use-pois";
+import { isCalm } from "@/lib/use-touch";
+import { useUntilMove } from "@/lib/use-until-move";
 import { cn } from "@/lib/utils";
-import { go, goUp, parentOf, useView, type View } from "@/lib/view";
+import { go, goUp, isSheetOverMap, parentOf, useView, type View } from "@/lib/view";
 import type { ShownPlace, WorkResult } from "@/components/map/isochrone-map";
 import { Search } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -90,6 +108,7 @@ const NO_PLACES: MyPlace[] = [];
 const NO_NEAREST: NearestPlace[] = [];
 const NO_DRAFT: Draft = {};
 
+const UNSAVED_STATUS = "Le statut n'a pas pu être enregistré. Réessayez.";
 const PROBLEM = "Une erreur est survenue. Réessayez.";
 const problemOf = (err: unknown) => (err instanceof ApiError ? err.message : PROBLEM);
 
@@ -119,7 +138,8 @@ const hiddenIf = (isHidden: boolean) => ({ visibility: isHidden ? ("hidden" as c
 
 const PAGE = "absolute inset-0 overflow-y-auto";
 const FROM_PROJECT = { parent: { space: "project" } as const, parentLabel: "Notre projet" };
-const CARD = "pointer-events-auto relative mx-3 flex flex-col gap-3 rounded-xl bg-card p-4 shadow-floating";
+const CARD = "pointer-events-auto relative flex flex-col gap-3 rounded-xl bg-card p-4 shadow-floating";
+const ALONE = `${CARD} mx-3`;
 
 export function IsochroneApp() {
   const router = useRouter();
@@ -165,6 +185,16 @@ export function IsochroneApp() {
   const [placeFocus, setPlaceFocus] = useState<{ id: string; token: number } | null>(null);
   // Last search saved in the database. Differs from `search` when saving failed.
   const savedInputs = useRef<SavedWorkplaces | null>(null);
+  // One status at a time: a slide and what takes it back follow each other.
+  const savingStatus = useRef<Promise<unknown>>(Promise.resolve());
+  const [sort, setSort] = useState<HousingSort>("gap");
+  // The one whose menu is open.
+  const [menuId, setMenuId] = useUntilMove<string>();
+  const [notice, setNotice] = useUntilMove<NoticeContent>();
+  // Where the map was pressed for a while.
+  const [pointed, setPointed] = useUntilMove<Point>();
+  // What shows behind the sheet while it is pulled.
+  const [behind, setBehind] = useUntilMove<"map" | "homes">();
 
   const isDesktop = useMedia("(min-width: 768px)");
   // Wide enough for the list, a sheet and the map side by side.
@@ -180,6 +210,15 @@ export function IsochroneApp() {
   const housing =
     "home" in view ? housingMarkers.find(({ id }) => id === view.home) : undefined;
   const isSheetOpen = view.space === "homes" && housing !== undefined;
+  // The one that came up from the map until it was in place.
+  const [risenView, setRisenView] = useState<View | null>(null);
+  const isRising =
+    !isDesktop &&
+    isSheetOpen &&
+    !view.topic &&
+    trail.previous?.space === "map" &&
+    risenView !== asked &&
+    !isCalm();
   const [isListUsed, setIsListUsed] = useState(false);
   if (view.space === "homes" && !isListUsed) setIsListUsed(true);
 
@@ -188,12 +227,16 @@ export function IsochroneApp() {
     if (error) return false;
     setHousingMarkers((prev) => prev.filter((h) => h.id !== id));
     go({ space: "homes" }, { replace: true });
+    setNotice({ text: "Logement supprimé" });
     return true;
   }
 
   const handleZoom = useCallback((zoom: number) => setIsCloseUp(zoom >= CLOSE_UP_ZOOM), []);
 
   function handleChoose(id: string | null) {
+    setPointed(null);
+    // An empty spot closes what is over the map, one thing at a time.
+    if (!id && pointed) return;
     if (isDesktop) {
       if (id) go({ space: "homes", home: id });
     } else if (id) {
@@ -463,8 +506,8 @@ export function IsochroneApp() {
       if (!saved) return "Ce logement n'a pas pu être enregistré. Réessayez.";
       setHousingMarkers((prev) => [...prev, saved]);
       if (listing && (listing.price ?? listing.surface) !== null) setToCheckId(saved.id);
-      // On a phone, in place of the page of the form.
-      go({ space: "homes", home: saved.id }, { replace: !isDesktop });
+      // In place of the page of the form, when it was on one.
+      go({ space: "homes", home: saved.id }, { replace: view.space === "test" });
       return null;
     } catch (err) {
       return problemOf(err);
@@ -498,6 +541,47 @@ export function IsochroneApp() {
       prev.map((h) => (h.id === id ? { ...h, details: saved.details } : h))
     );
     return true;
+  }
+
+  // Shown at once, and taken back when it cannot be saved.
+  async function saveStatus(
+    { id, details }: HousingMarker,
+    status: HousingStatus | null
+  ): Promise<boolean> {
+    const show = (value: HousingStatus | null) =>
+      setHousingMarkers((prev) =>
+        prev.map((h) => (h.id === id ? { ...h, details: { ...h.details, status: value } } : h))
+      );
+    show(status);
+    const saving = savingStatus.current.then(() =>
+      updateHousing(id, detailsToHousingUpdate({ status }))
+    );
+    savingStatus.current = saving;
+    const isSaved = (await saving) !== null;
+    if (!isSaved) show(details.status);
+    return isSaved;
+  }
+
+  function handleSlide(home: HousingMarker, status: HousingStatus | null) {
+    const move = async (from: HousingMarker, to: HousingStatus | null) => {
+      if (!(await saveStatus(from, to))) setNotice({ text: UNSAVED_STATUS });
+    };
+    setNotice({
+      text:
+        status === null
+          ? "Remis dans la liste"
+          : status === "rejected"
+            ? "Logement écarté"
+            : HOUSING_STATUS_LABELS[status],
+      onUndo: () => move({ ...home, details: { ...home.details, status } }, home.details.status),
+    });
+    move(home, status);
+  }
+
+  async function handleShare(home: HousingMarker) {
+    const outcome = await share(housingToShare(home, people, isRented(home.details, goal)));
+    if (outcome === "copied") setNotice({ text: "Copié : collez-le dans un message" });
+    if (outcome === "failed") setNotice({ text: "Le partage n'a pas fonctionné." });
   }
 
   // Shown at once, and taken back when it cannot be saved.
@@ -670,7 +754,9 @@ export function IsochroneApp() {
   // It says what the colours are, in place of the legend.
   const isReadyShown =
     !isDesktop && !housing && !isLoadingWorkplaces && !housingMarkers.length && !isReadyRead;
-  const isMapCovered = !isDesktop && view.space !== "map";
+  const isMapCovered = !isDesktop && view.space !== "map" && behind !== "map" && !isRising;
+  const menuHousing = housingMarkers.find(({ id }) => id === menuId);
+  const closeNotice = useCallback(() => setNotice(null), [setNotice]);
 
   return (
     <div className="relative h-full overflow-clip">
@@ -686,6 +772,8 @@ export function IsochroneApp() {
           housingMarkers={housingMarkers}
           chosen={housing?.id}
           onChoose={handleChoose}
+          pointed={pointed}
+          onPoint={(point) => intersection && setPointed(point)}
           shownPlace={shownPlace}
           myPlaces={myPlaces ?? NO_PLACES}
           placeFocus={placeFocus}
@@ -730,17 +818,44 @@ export function IsochroneApp() {
               data-map-panel
               className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-stretch gap-2 md:contents"
             >
-              {intersection && !isReadyShown && (
+              {intersection && !isReadyShown && !(isDesktop && pointed) && (
                 <div className="pointer-events-auto mx-3 self-start md:absolute md:right-4 md:bottom-8 md:mx-0">
                   <MapLegend people={people} limits={limits} />
                 </div>
               )}
+              {pointed && hasZone && (
+                <PointedPlace
+                  key={`${pointed.lat} ${pointed.lon}`}
+                  point={pointed}
+                  isInside={[
+                    isPointInPolygon([pointed.lon, pointed.lat], work1.polygon),
+                    isPointInPolygon([pointed.lon, pointed.lat], work2.polygon),
+                  ]}
+                  people={people}
+                  onTest={(address) => testHousing(address, null)}
+                  onClose={() => setPointed(null)}
+                  className={cn(
+                    ALONE,
+                    "md:absolute md:bottom-8 md:left-100 md:w-80",
+                    isSheetOpen && "xl:left-196"
+                  )}
+                />
+              )}
               {!isDesktop &&
+                !pointed &&
                 (housing ? (
-                  <ChosenHousing housing={housing} people={people} limits={limits} goal={goal} className={CARD} />
+                  <HousingCards
+                    housings={housingOrder(housingMarkers, sort).map((i) => housingMarkers[i])}
+                    chosen={housing.id}
+                    onChoose={handleChoose}
+                    people={people}
+                    limits={limits}
+                    goal={goal}
+                    className={CARD}
+                  />
                 ) : (
                   zoneStatus(
-                    CARD,
+                    ALONE,
                     isReadyRead ? null : (
                       <ZoneReady
                         asksForAids={asksForAids}
@@ -760,7 +875,7 @@ export function IsochroneApp() {
           <section
             aria-label={view.space === "project" ? "Notre projet" : "Logements"}
             data-map-panel={isDesktop || undefined}
-            style={hiddenIf(isSheetOpen ? !isWide : view.space === "map")}
+            style={hiddenIf(isSheetOpen ? !isWide && behind !== "homes" : view.space === "map")}
             className={cn(
               "absolute inset-x-0 top-0 z-10 flex flex-col bg-card md:inset-x-auto md:top-4 md:bottom-4 md:left-4 md:w-93 md:overflow-hidden md:rounded-xl md:shadow-floating",
               isQuestionShown ? "bottom-(--covered)" : "bottom-(--bottom-nav)"
@@ -787,6 +902,11 @@ export function IsochroneApp() {
                     hasZone={hasZone}
                     goal={goal}
                     answers={buyerAnswers}
+                    sort={sort}
+                    onSortChange={setSort}
+                    onStatus={handleSlide}
+                    onMenu={setMenuId}
+                    isShown={isListShown}
                     openedId={isSheetOpen ? housing.id : undefined}
                     closedId={closedId}
                     takesFocus={isListShown && !closedId}
@@ -867,11 +987,14 @@ export function IsochroneApp() {
             </div>
           </section>
           {isSheetOpen && sheet && (
-            <section
+            <SheetPanel
               // Each one starts at the top.
               key={`${housing.id} ${topic}`}
-              aria-label="Fiche du logement"
-              data-map-panel={isDesktop || undefined}
+              isPullable={!isDesktop && !topic}
+              isRising={isRising}
+              onRisen={() => setRisenView(asked)}
+              onPull={(isPulled) => setBehind(isPulled ? (isSheetOverMap() ? "map" : "homes") : null)}
+              isDocked={isDesktop}
               className={cn(
                 "absolute inset-x-0 top-0 z-10 overflow-y-auto bg-card md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:max-h-[calc(100%-2rem)] md:w-93 md:rounded-xl md:shadow-floating xl:left-100",
                 isQuestionShown ? "bottom-(--covered)" : "bottom-(--bottom-nav)"
@@ -891,12 +1014,25 @@ export function IsochroneApp() {
                 <HousingSheet
                   {...sheet}
                   closedTopic={closedTopic}
+                  onShare={() => handleShare(housing)}
                   onRemove={() => handleRemoveHousing(housing.id)}
                 />
               )}
-            </section>
+            </SheetPanel>
           )}
+          <HousingMenu
+            housing={menuHousing}
+            people={people}
+            limits={limits}
+            goal={goal}
+            to={{ space: isDesktop ? "homes" : "map", home: menuId ?? undefined }}
+            onStatus={(status) => saveStatus(menuHousing!, status)}
+            onShare={() => handleShare(menuHousing!)}
+            onRemove={() => handleRemoveHousing(menuHousing!.id)}
+            onClose={() => setMenuId(null)}
+          />
           {!isDesktop && !isQuestionShown && <BottomNav shown={view.space} />}
+          <Notice notice={notice} onClose={closeNotice} />
         </>
       ) : (
         <div className="absolute inset-x-0 bottom-0 z-10 rounded-t-2xl bg-card p-6 pb-[calc(--spacing(6)+var(--covered))] shadow-floating md:inset-x-auto md:top-4 md:bottom-auto md:left-4 md:w-93 md:rounded-xl">

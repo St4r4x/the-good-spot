@@ -38,6 +38,14 @@ function meansOf({ mode, legs }: Itinerary): string {
   return `${names.slice(0, -1).join(", ")} et ${names.at(-1)}`;
 }
 
+// Each line in turn, to follow the trip.
+export function routeOf({ mode, legs }: Itinerary): string {
+  const rides = legs
+    .filter(isRide)
+    .map(({ kind, line }) => [inSentence(RIDE_NAMES[kind]), line].filter(Boolean).join(" "));
+  return rides.join(" puis ") || MODES[mode];
+}
+
 const changesOf = ({ legs, transfers = 0 }: Itinerary) =>
   legs.some(isRide) ? inSentence(transfersLabel(transfers)) : null;
 

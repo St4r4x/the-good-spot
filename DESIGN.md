@@ -142,6 +142,8 @@ de fausses ombres décoratives.
 - **La fiche** s'ouvre à côté de la liste à partir de 1280px, à sa place en dessous.
 - **La zone s'affiche dès l'arrivée** avec la recherche enregistrée. Ses états (calcul, échec, pas
   de zone commune) sont une carte en bas, à la place de celle du logement choisi.
+- **En bas de la carte d'un téléphone,** les logements sont côte à côte, dans l'ordre de la liste : le
+  suivant dépasse un peu. Le lieu d'un appui long prend leur place jusqu'à ce qu'on le ferme.
 - **Monter d'un écran :** lien vert avec une flèche et le nom de l'écran d'où l'on vient. Le titre
   de l'écran qui s'ouvre reçoit le focus.
 
@@ -155,6 +157,24 @@ de fausses ombres décoratives.
   elle le montre sur la carte.
 - **Dans la liste des logements :** l'adresse et le prix en gras, le prix à droite pour comparer
   d'une ligne à l'autre ; le reste en gris.
+
+- **Partager** est juste au-dessus de « Supprimer », en noir.
+
+### Gestes
+- **Un geste n'est jamais le seul chemin.** Ce qu'il fait a aussi un bouton dans la fiche ou sur la
+  carte. À la souris, le clic droit remplace l'appui long.
+- **Glisser un logement de la liste :** vers la droite l'étape suivante, vers la gauche « Écarter ». Le
+  fond est gris tant que lâcher ne fait rien, puis vert ou encre. Un seul seuil par côté, une seule
+  action.
+- **Ce qui vient d'être fait** est dit en bas, sur fond d'encre, cinq secondes, avec « Annuler » quand on
+  peut revenir en arrière.
+- **Supprimer** ne se fait jamais en glissant, et demande toujours.
+- **Appui long :** un panneau qui monte du bas, avec l'essentiel puis les actions, en lignes d'un écran.
+  Sur la carte, un anneau d'encre grandit sous le doigt, puis une épingle d'encre reste là.
+- **Ce qui se tire** (carte d'un logement, fiche, panneau) a une petite barre grise en haut.
+- **Montré une fois :** au premier affichage de la liste au doigt, un logement bouge seul. Pas de mode
+  d'emploi.
+- **Animations réduites :** ce qui suit le doigt reste, tout ce qui bouge seul disparaît.
 
 ### Schéma de trajets
 - La maison au centre, chaque personne de son côté : la longueur du trait est la durée,

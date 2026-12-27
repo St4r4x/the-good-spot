@@ -27,6 +27,17 @@ export const NO_DETAILS: HousingDetails = {
   notes: null,
 };
 
+const STEPS = ["to_contact", "visit_planned", "visited", "applied"] as const;
+
+type NextStep = { status: HousingStatus | null; label: string };
+
+// Null once the application is sent. A rejected one starts again.
+export function nextStep(status: HousingStatus | null): NextStep | null {
+  if (status === "rejected") return { status: null, label: "Reprendre" };
+  const next = STEPS.at(status === null ? 0 : STEPS.indexOf(status) + 1);
+  return next ? { status: next, label: HOUSING_STATUS_LABELS[next] } : null;
+}
+
 // Same limits as the constraints of migration 0003.
 export const MAX_NOTES_LENGTH = 5000;
 const MAX_URL_LENGTH = 2000;

@@ -14,8 +14,20 @@ function follow(event: MouseEvent, move: () => void) {
 
 type ViewLinkProps = { to: View } & Omit<ComponentProps<"a">, "href" | "onClick">;
 
-export function ViewLink({ to, ...props }: ViewLinkProps) {
-  return <a href={viewHash(to)} onClick={(e) => follow(e, () => go(to))} {...props} />;
+// `onFollow` is for what it closes, even when it leads to what is already on screen.
+export function ViewLink({ to, onFollow, ...props }: ViewLinkProps & { onFollow?: () => void }) {
+  return (
+    <a
+      href={viewHash(to)}
+      onClick={(e) =>
+        follow(e, () => {
+          onFollow?.();
+          go(to);
+        })
+      }
+      {...props}
+    />
+  );
 }
 
 export const LINK_CLASS =

@@ -1,5 +1,6 @@
 "use client";
 
+import { ActionLine } from "@/components/action-line";
 import { AidsInvite } from "@/components/aids-invite";
 import { ApproximatePlace } from "@/components/approximate-place";
 import { hasListingDraft, hasPriceDraft, PriceForm, type EditableHousing } from "@/components/housing-fields";
@@ -47,6 +48,7 @@ import {
   MapPin,
   NotebookPen,
   Route,
+  Share2,
   Star,
   Trees,
   type LucideIcon,
@@ -130,11 +132,12 @@ export type HousingSheetProps = EditableHousing & {
 type Props = HousingSheetProps & {
   // The one that was open until now.
   closedTopic?: Topic;
+  onShare: () => void;
   onRemove: OnRemove;
 };
 
 // All that is known about a housing, on one screen. Each line opens the rest.
-export function HousingSheet({ closedTopic, onRemove, ...sheet }: Props) {
+export function HousingSheet({ closedTopic, onShare, onRemove, ...sheet }: Props) {
   const { housing, draft, people, limits, hasZone, nearest, poiGroups, myPlaces, goal, answers, isToCheck } =
     sheet;
   const { id, details, isNew, timesOutdated } = housing;
@@ -307,7 +310,12 @@ export function HousingSheet({ closedTopic, onRemove, ...sheet }: Props) {
           );
         })}
       </ul>
-      <RemoveHousing onRemove={onRemove} />
+      <div className="border-b border-border md:border-t md:border-b-0">
+        <ActionLine Icon={Share2} onClick={onShare}>
+          Partager
+        </ActionLine>
+        <RemoveHousing onRemove={onRemove} />
+      </div>
     </>
   );
 }

@@ -7,6 +7,7 @@ import type { IsochroneMap } from "./map/isochrone-map";
 import { searchPlaces } from "@/lib/places";
 import type { Outline } from "@/lib/pois";
 import { go } from "@/lib/view";
+import { drag } from "./touch-fixtures";
 
 type Result = { data?: unknown; error: { message: string } | null };
 
@@ -204,7 +205,7 @@ const openAt = async (hash = "") => {
 };
 const onDesktop = (width = 1366) =>
   vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: width >= Number(query.match(/\d+/)![0]),
+    matches: width >= Number(query.match(/\d+/)?.[0] ?? Infinity),
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
@@ -267,7 +268,7 @@ describe("the saved search", () => {
     const submit = await screen.findByRole("button", { name: "Calcul…" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     follow("Carte");
-    expect(screen.getByRole("status").textContent).toContain("Calcul de votre zone commune");
+    expect(screen.getByText(/Calcul de votre zone commune/)).toBeTruthy();
   });
 
   it("names each person by their first name", async () => {
@@ -417,8 +418,11 @@ describe("moving around", () => {
     act(() => map.props.onChoose("h1"));
     expect(map.props.chosen).toBe("h1");
     expect(screen.getByRole("region", { name: "Logement A" }).textContent).toContain("20 min");
-    follow("Ouvrir la fiche");
-    // The map is still there, under the sheet.
+    follow(/^Ouvrir la fiche ?: Logement A/);
+    // The map is seen until the sheet has come over it. The event is as React names it here.
+    expect(filters()).toBeTruthy();
+    const sheet = screen.getByRole("region", { name: "Fiche du logement" });
+    fireEvent(sheet, new Event("webkitAnimationEnd", { bubbles: true }));
     expect(filters()).toBeNull();
     fireEvent.click(screen.getByText("Trajets"));
     await at("#logements/h1/trajets");
@@ -466,6 +470,203 @@ describe("moving around", () => {
   it("shows the list for a housing that no longer exists", async () => {
     await openAt("#logements/gone/prix");
     expect(screen.getByRole("heading", { name: "2 logements" })).toBeTruthy();
+  });
+});
+
+describe("gestures", () => {
+  const front = (address: string) => row(address).querySelector("[data-front]")!;
+  const statuses = () => updates().map(({ id, payload }) => [id, payload]);
+  const streets = () =>
+    screen.getAllByRole("link", { name: /^Logement [AB]$/ }).map((link) => link.textContent);
+  const openMenu = async (address: string) => {
+    fireEvent.contextMenu(front(address));
+    return within(await screen.findByRole("dialog", { name: address }));
+  };
+  const isClosed = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  beforeEach(() => {
+    db.responses["housing_searches.update"] = { data: housingRow("h1", "Logement A", 2.33), error: null };
+  });
+
+  it("change a status by sliding, and take it back", async () => {
+    await openAt("#logements");
+    drag(front("Logement A"), [-150, 0]);
+    await screen.findByText("Logement écarté");
+    expect(streets()).toEqual(["Logement B", "Logement A"]);
+    expect(row("Logement A").textContent).toContain("Écarté");
+    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(streets()).toEqual(["Logement A", "Logement B"]);
+    expect(screen.queryByText("Logement écarté")).toBeNull();
+    await waitFor(() =>
+      expect(statuses()).toEqual([
+        ["h1", { status: "rejected" }],
+        ["h1", { status: null }],
+      ])
+    );
+  });
+
+  it("say so when a slide could not be saved, and put the housing back", async () => {
+    db.responses["housing_searches.update"] = failure;
+    await openAt("#logements");
+    drag(front("Logement A"), [150, 0]);
+    await screen.findByText("Le statut n'a pas pu être enregistré. Réessayez.");
+    expect(row("Logement A").textContent).not.toContain("À contacter");
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+  });
+
+  it("forget what can be taken back on another screen", async () => {
+    await openAt("#logements");
+    drag(front("Logement A"), [150, 0]);
+    await screen.findByRole("button", { name: "Annuler" });
+    follow("Carte");
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+    follow("Logements");
+    expect(screen.queryByRole("button", { name: "Annuler" })).toBeNull();
+  });
+
+  it("open a menu that leads to the map, and is not there when coming back", async () => {
+    await openAt("#logements");
+    const menu = await openMenu("Logement A");
+    fireEvent.click(menu.getByRole("link", { name: "Voir sur la carte" }));
+    expect(window.location.hash).toBe("#carte/h1");
+    await isClosed();
+    await back("#logements");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("close that menu even when the housing is already on screen", async () => {
+    onDesktop();
+    await openAt("#logements/h1");
+    const menu = await openMenu("Logement A");
+    fireEvent.click(menu.getByRole("link", { name: "Voir sur la carte" }));
+    await isClosed();
+    expect(window.location.hash).toBe("#logements/h1");
+  });
+
+  it("change the status and remove a housing from its menu", async () => {
+    await openAt("#logements");
+    const menu = await openMenu("Logement A");
+    fireEvent.click(menu.getByRole("button", { name: "Visité" }));
+    // The list is behind.
+    const link = screen.getByRole("link", { name: "Logement A", hidden: true });
+    expect(link.closest("li")!.textContent).toContain("Visité");
+    await waitFor(() => expect(statuses()).toEqual([["h1", { status: "visited" }]]));
+    fireEvent.click(menu.getByRole("button", { name: "Supprimer ce logement" }));
+    fireEvent.click(menu.getByRole("button", { name: "Supprimer" }));
+    await isClosed();
+    expect(streets()).toEqual(["Logement B"]);
+    expect(deletes().map((r) => r.id)).toEqual(["h1"]);
+    expect(screen.getByText("Logement supprimé")).toBeTruthy();
+  });
+
+  it("copy a housing where nothing can be shared", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, userAgent: "", clipboard: { writeText } });
+    await openAt("#logements/h1");
+    fireEvent.click(screen.getByRole("button", { name: "Partager" }));
+    await screen.findByText(/^Copié/);
+    expect(writeText).toHaveBeenCalledWith("Logement A\nLieu 1 : 20 min, Lieu 2 : 25 min");
+  });
+
+  it("have the cards of the map in the order of the list", async () => {
+    await openAt("#logements");
+    fireEvent.change(screen.getByLabelText("Trier par"), { target: { value: "added" } });
+    follow("Carte");
+    expect(screen.queryByRole("list", { name: "Logements" })).toBeNull();
+    act(() => map.props.onChoose("h2"));
+    const cards = within(screen.getByRole("list", { name: "Logements" }));
+    expect(cards.getAllByRole("heading").map((title) => title.textContent)).toEqual([
+      "Logement A",
+      "Logement B",
+    ]);
+  });
+
+  it("pull a card up to open its sheet, and the sheet down to close it", async () => {
+    await openAt();
+    act(() => map.props.onChoose("h1"));
+    const card = () => screen.getByRole("region", { name: "Logement A" });
+    drag(card(), [0, -40]);
+    expect(window.location.hash).toBe("#carte/h1");
+    drag(card(), [0, -100]);
+    expect(window.location.hash).toBe("#logements/h1");
+    const sheet = () => screen.getByRole("region", { name: "Fiche du logement" });
+    drag(sheet(), [0, 50]);
+    drag(sheet(), [0, 120]);
+    // Back to the map: that is what it was over.
+    await at("#carte/h1");
+  });
+
+  describe("on the map", () => {
+    const point = (over = {}) => act(() => map.props.onPoint({ lat: 48.87, lon: 2.33, ...over }));
+    const card = () => screen.findByRole("region", { name: "Près du 7 Rue du Lac" });
+
+    it("tell what is there, and test it", async () => {
+      db.responses["housing_searches.insert"] = {
+        data: housingRow("h3", "Logement C", 2.33),
+        error: null,
+      };
+      await openAt();
+      point();
+      expect(map.props.pointed).toEqual({ lat: 48.87, lon: 2.33 });
+      expect((await card()).textContent).toContain("Ville-sur-Lac");
+      expect((await card()).textContent).toContain("Dans la zone");
+      fireEvent.click(screen.getByRole("button", { name: "Tester ici" }));
+      await at("#logements/h3");
+      expect(calls("/api/housing")[0].address).toBe("7 Rue du Lac, 92999 Ville-sur-Lac, France");
+      expect(map.props.pointed).toBeNull();
+      // The map is where it was opened from.
+      await back("");
+    });
+
+    it("take the place of the cards until it is closed", async () => {
+      await openAt("#carte/h1");
+      point({ lon: 2.5 });
+      expect((await card()).textContent).toContain("Trop loin pour vous deux");
+      expect(screen.queryByRole("region", { name: "Logement A" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Fermer" }));
+      expect(screen.getByRole("region", { name: "Logement A" })).toBeTruthy();
+      point();
+      await card();
+      // As a touch elsewhere does, without forgetting the housing.
+      act(() => map.props.onChoose(null));
+      expect(map.props.pointed).toBeNull();
+      expect(window.location.hash).toBe("#carte/h1");
+      point();
+      await card();
+      act(() => map.props.onChoose("h1"));
+      expect(map.props.pointed).toBeNull();
+    });
+
+    it("say why it could not be tested", async () => {
+      await openAt();
+      point();
+      await card();
+      vi.mocked(fetch).mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: async () => ({ detail: "Adresse introuvable" }),
+      } as Response);
+      fireEvent.click(screen.getByRole("button", { name: "Tester ici" }));
+      expect((await screen.findByRole("alert")).textContent).toBe("Adresse introuvable");
+      expect(window.location.hash).toBe("");
+    });
+
+    it("offer no test where there is no address", async () => {
+      await openAt();
+      vi.mocked(fetch).mockResolvedValue(Response.json({ features: [] }));
+      point();
+      await screen.findByRole("region", { name: "Pas d'adresse ici" });
+      expect(screen.queryByRole("button", { name: "Tester ici" })).toBeNull();
+    });
+
+    it("wait for a zone", async () => {
+      vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+      window.history.replaceState(null, "", "/app/");
+      render(<IsochroneApp />);
+      await screen.findByText(/Calcul de votre zone commune/);
+      point();
+      expect(map.props.pointed).toBeNull();
+    });
   });
 });
 
@@ -720,7 +921,7 @@ describe("the places around", () => {
     expect(map.props.shownPlace).toMatchObject({ poi: school, housing: { id: "h1" } });
 
     act(() => map.props.onChoose("h2"));
-    follow("Ouvrir la fiche");
+    follow(/^Ouvrir la fiche ?: Logement B/);
     expect(screen.queryByText(/^École à/)).toBeNull();
   });
 

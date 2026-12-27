@@ -7,9 +7,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { addStreets, DEFAULT_CENTER, workplaceMarker } from "@/components/map/base-map";
 import { PlaceCard } from "@/components/place-card";
 import { SchoolCard } from "@/components/school-card";
+import { useMapHold } from "@/components/map/use-map-hold";
 import { usePlacesLayer } from "@/components/map/use-places-layer";
 import { useTransitLayer } from "@/components/map/use-transit-layer";
 import { useTripsLayer } from "@/components/map/use-trips-layer";
+import type { Point } from "@/components/pointed-place";
 import { computeDifference, type PolygonFeature } from "@/lib/geo";
 import { escapeHtml } from "@/lib/html";
 import { MAP_COLORS } from "@/lib/map-colors";
@@ -22,7 +24,8 @@ import type { Person } from "@/lib/people";
 import { placeDetails } from "@/lib/place-details";
 import { schoolSheet, type KnownSchool } from "@/lib/schools";
 import { tripLines } from "@/lib/trip-lines";
-import { House, Star } from "lucide-react";
+import { isCalm } from "@/lib/use-touch";
+import { House, MapPin, Star } from "lucide-react";
 export type { HousingMarker } from "@/lib/housing";
 import type { HousingMarker } from "@/lib/housing";
 
@@ -44,6 +47,9 @@ type IsochroneMapProps = {
   chosen?: string;
   // Null when the map is touched where there is nothing.
   onChoose: (id: string | null) => void;
+  // Where it was pressed for a while, or right clicked.
+  pointed: Point | null;
+  onPoint: (point: Point) => void;
   shownPlace: ShownPlace | null;
   myPlaces: MyPlace[];
   placeFocus: { id: string; token: number } | null;
@@ -65,6 +71,13 @@ const HOUSE_SVG = renderToStaticMarkup(<House size={16} aria-hidden />);
 function housingIcon(): L.DivIcon {
   return L.divIcon({ className: "housing-marker", html: HOUSE_SVG, iconSize: [32, 32] });
 }
+
+const PIN_ICON = L.divIcon({
+  className: "pointed-marker",
+  html: renderToStaticMarkup(<MapPin size={34} aria-hidden />),
+  iconSize: [34, 34],
+  iconAnchor: [17, 32],
+});
 
 const STAR_SVG = renderToStaticMarkup(<Star size={14} aria-hidden />);
 
@@ -118,10 +131,13 @@ function currentPadding(map: L.Map): ReturnType<typeof visiblePadding> {
   );
 }
 
-function fitVisible(map: L.Map, bounds: L.LatLngBounds, maxZoom?: number): void {
+function fitVisible(map: L.Map, bounds: L.LatLngBounds, maxZoom?: number, isFlying = false): void {
+  const options = { ...currentPadding(map), maxZoom };
+  // Unlike its other moves, this one can be replaced by the next one before its end.
+  if (isFlying && !isCalm()) map.flyToBounds(bounds, { ...options, duration: 0.5 });
   // Leaflet ignores a new view while it animates another, and the zone can come
   // right after the saved housings.
-  map.fitBounds(bounds, { ...currentPadding(map), maxZoom, animate: false });
+  else map.fitBounds(bounds, { ...options, animate: false });
 }
 
 // Leaflet moves the map so that a popup fits in it, but does not know about the
@@ -163,6 +179,8 @@ export function IsochroneMap({
   housingMarkers,
   chosen,
   onChoose,
+  pointed,
+  onPoint,
   shownPlace,
   myPlaces,
   placeFocus,
@@ -179,7 +197,9 @@ export function IsochroneMap({
   const zoneBoundsRef = useRef<L.LatLngBounds | null>(null);
   const housingLayersRef = useRef(new Map<string, L.Marker>());
   const myPlaceLayersRef = useRef(new Map<string, L.Marker>());
-  const actionsRef = useRef({ onChoose, onEditPlace, onRemovePlace });
+  const actionsRef = useRef({ onChoose, onPoint, onEditPlace, onRemovePlace });
+  // What the map was last fitted to.
+  const fittedRef = useRef<string>(undefined);
   // A place around the chosen housing, which its trips would hide.
   const [isPlaceShown, setIsPlaceShown] = useState(false);
 
@@ -193,7 +213,9 @@ export function IsochroneMap({
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
-    const map = L.map(containerRef.current, { zoomControl: false }).setView(DEFAULT_CENTER, 12);
+    // A long press is told by useMapHold.
+    const options = { zoomControl: false, tapHold: false };
+    const map = L.map(containerRef.current, options).setView(DEFAULT_CENTER, 12);
     L.control
       .zoom({ position: "topright", zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer" })
       .addTo(map);
@@ -255,6 +277,11 @@ export function IsochroneMap({
   useTransitLayer(mapRef, intersection);
   const openDotRef = usePlacesLayer(mapRef, places, openPlace);
 
+  useMapHold(mapRef, (point) => {
+    mapRef.current?.closePopup();
+    onPoint(point);
+  });
+
   // Where there is no marker.
   useEffect(() => {
     const map = mapRef.current;
@@ -269,6 +296,11 @@ export function IsochroneMap({
       click: ({ latlng }) => {
         if (openDotRef.current(latlng) || hadPopup) return;
         actionsRef.current.onChoose(null);
+      },
+      // A right click, or a long press on Android.
+      contextmenu: ({ latlng: { lat, lng } }) => {
+        map.closePopup();
+        actionsRef.current.onPoint({ lat, lon: lng });
       },
     };
     map.on(listeners);
@@ -329,6 +361,10 @@ export function IsochroneMap({
       })
         .addTo(map)
         .on("click", choose)
+        .on("contextmenu", (event) => {
+          L.DomEvent.stop(event);
+          choose();
+        })
         .on("keydown", ({ originalEvent }: L.LeafletKeyboardEvent) => {
           if (originalEvent.key !== "Enter" && originalEvent.key !== " ") return;
           originalEvent.preventDefault();
@@ -363,14 +399,29 @@ export function IsochroneMap({
   // Also when a zone comes, which the map has just been fitted to.
   useEffect(() => {
     const map = mapRef.current;
+    // From one to the next, it goes there: they are followed one after the other.
+    const isFlying = fittedRef.current !== undefined && fittedRef.current !== chosen;
+    fittedRef.current = chosen;
     if (!map || !chosenHousing) return;
     const { lat, lon } = chosenHousing;
     const points = tripsOf(chosenHousing).flatMap(tripLines).flatMap((line) => line.points);
     const bounds = L.latLngBounds(points).extend([lat, lon]);
-    fitVisible(map, bounds, points.length > 0 ? 15 : Math.max(map.getZoom(), 13));
+    fitVisible(map, bounds, points.length > 0 ? 15 : Math.max(map.getZoom(), 13), isFlying);
     // The map only moves when a housing is asked for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chosen, intersection]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pointed) return;
+    const at: L.LatLngTuple = [pointed.lat, pointed.lon];
+    const marker = L.marker(at, { icon: PIN_ICON, interactive: false, zIndexOffset: 3000 }).addTo(map);
+    // Its card can come over it.
+    map.panInside(at, currentPadding(map));
+    return () => {
+      marker.remove();
+    };
+  }, [pointed]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -392,7 +443,7 @@ export function IsochroneMap({
   }, [shownPlace]);
 
   useEffect(() => {
-    actionsRef.current = { onChoose, onEditPlace, onRemovePlace };
+    actionsRef.current = { onChoose, onPoint, onEditPlace, onRemovePlace };
   });
 
   useEffect(() => {
