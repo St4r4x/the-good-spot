@@ -74,7 +74,6 @@ type HousingTopicProps = {
   myPlaces: Omit<MyPlacesProps, "describe">;
   onTypesChange: (groups: PoiGroup[]) => void;
   onShowPlace: (place: ShownPlace) => void;
-  onRemove: () => Promise<boolean>;
 };
 
 // The rest of what is known about a housing on one subject.
@@ -86,7 +85,6 @@ export function HousingTopic({
   myPlaces,
   onTypesChange,
   onShowPlace,
-  onRemove,
 }: HousingTopicProps) {
   const { housing, nearest, poiGroups } = sheet;
   const { street } = splitHome(housing);
@@ -127,7 +125,7 @@ export function HousingTopic({
         <MyPlaces {...myPlaces} describe={(place) => <MyPlaceTime place={place} housing={housing} />} />
       </div>
     ),
-    annonce: () => <ListingForm {...sheet} onRemove={onRemove} />,
+    annonce: () => <ListingForm {...sheet} />,
   };
   return (
     <SubPage

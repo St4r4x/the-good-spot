@@ -68,6 +68,7 @@ function Sheet({ housing: home, startWith = {}, ...over }: Props & { housing: Ho
       onRecompute={async () => null}
       isToCheck={false}
       onChecked={() => {}}
+      onRemove={async () => true}
       {...over}
     />
   );
@@ -272,5 +273,34 @@ describe("the sheet of a housing", () => {
   it("goes on from the subject that was just closed", () => {
     show(housing("a"), { closedTopic: "lieux" });
     expect(document.activeElement?.textContent).toMatch(/^Nos lieux/);
+  });
+});
+
+describe("removing a housing", () => {
+  const ask = () => fireEvent.click(screen.getByRole("button", { name: "Supprimer ce logement" }));
+  const confirm = () => fireEvent.click(screen.getByRole("button", { name: "Supprimer" }));
+
+  it("asks before, and can be given up", async () => {
+    const onRemove = vi.fn(async () => true);
+    show(housing("a"), { onRemove });
+    await loaded();
+    ask();
+    const keep = screen.getByRole("button", { name: "Garder" });
+    expect(document.activeElement).toBe(keep);
+    fireEvent.click(keep);
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Supprimer ce logement" }));
+    ask();
+    confirm();
+    await waitFor(() => expect(onRemove).toHaveBeenCalledOnce());
+  });
+
+  it("says when it could not be done", async () => {
+    show(housing("a"), { onRemove: async () => false });
+    await loaded();
+    ask();
+    confirm();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être supprimé/);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Supprimer" }).disabled).toBe(false);
   });
 });
