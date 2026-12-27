@@ -5,6 +5,14 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.5.1] - 2026-12-27
+
+### Fixed
+- « Où est ce logement ? » : le métro, la rue ou l'école choisis dans la liste restent choisis. Quand
+  l'adresse arrivait avant la fin du déplacement de la carte, le champ se vidait et l'épingle se posait
+  un peu à côté.
+- La carte ne part plus vers la ville de l'annonce pendant qu'on la déplace.
+
 ## [3.5.0] - 2026-12-27
 
 ### Added

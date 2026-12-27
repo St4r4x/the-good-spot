@@ -120,6 +120,18 @@ describe("saying where the housing of a listing is", () => {
     await waitFor(() => expect(onTest.mock.calls).toEqual([[{ ...PLACE, meters: 300 }]]));
   });
 
+  it("does not take the map from the hand that moves it when the town is found", async () => {
+    let find!: (area: { town: typeof TOWN; outline: null }) => void;
+    vi.mocked(findTownArea).mockReturnValue(new Promise((resolve) => (find = resolve)));
+    await show();
+    const { aim } = map.props;
+    act(() => map.props.onLift());
+    await act(async () => find({ town: TOWN, outline: null }));
+    expect(map.props.aim).toBe(aim);
+    await land();
+    expect(said()).toContain("Ville-sur-Lac · dans le cercle, à 90 m près");
+  });
+
   it("follows the map under the pin, the closer the more precise", async () => {
     await show();
     act(() => map.props.onLift());
