@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { peopleOf, shortAddress } from "./people";
+import { peopleOf } from "./people";
 
 describe("peopleOf", () => {
   it("uses first names when given", () => {
@@ -16,9 +16,4 @@ describe("peopleOf", () => {
   it("never gives both people the same badge", () => {
     expect(peopleOf({ name1: "Léa", name2: "Louis" }).map((p) => p.initial)).toEqual(["1", "2"]);
   });
-});
-
-it("shortens an address to its street", () => {
-  expect(shortAddress("10 Rue de Rivoli, 75001 Paris, France")).toBe("10 Rue de Rivoli");
-  expect(shortAddress("Opéra")).toBe("Opéra");
 });

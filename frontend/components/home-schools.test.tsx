@@ -35,6 +35,7 @@ function renderFor(found: Promise<Found | null>) {
   vi.mocked(schoolsOf).mockReturnValue(found);
   const onShow = vi.fn();
   const housing = {
+    id: "h1",
     lat: 48.8,
     lon: 2.25,
     inZone: true,
@@ -52,13 +53,13 @@ function renderFor(found: Promise<Found | null>) {
 describe("HomeSchools", () => {
   it("lists the school of each level, and shows one on the map", async () => {
     const { onShow, container } = renderFor(Promise.resolve(FOUND));
-    fireEvent.click(await screen.findByRole("button", { name: "Lac B" }));
+    fireEvent.click(await screen.findByRole("button", { name: /: Lac B$/ }));
     expect(onShow).toHaveBeenCalledWith(FOUND.elementaire.schools[1]);
-    expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual([
-      "Maternelle",
-      "Élémentaire, une de ces 2 écoles",
-      "Collège",
-    ]);
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(
+      "Élémentaire, une de ces 2 écoles"
+    );
+    expect(screen.getByRole("button", { name: /^Maternelle à/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Collège à/ })).toBeTruthy();
     expect(container.textContent).toContain("280 m");
     expect(container.textContent).toContain("Secteurs publiés par la ville (2026-2027). À confirmer");
   });
@@ -90,12 +91,12 @@ describe("HomeSchools", () => {
     expect(container.textContent).toContain("Secteurs publiés par la ville");
   });
 
-  it("says when it does not load, and nothing where it is not known", async () => {
+  it("says when it does not load, or is not known at the address", async () => {
     renderFor(Promise.reject(new Error("offline")));
     expect((await screen.findByRole("alert")).textContent).toContain("n'ont pas pu être chargées");
     cleanup();
-    const { container } = renderFor(Promise.resolve(null));
-    await vi.waitFor(() => expect(container.innerHTML).toBe(""));
+    renderFor(Promise.resolve(null));
+    expect(await screen.findByText("Les écoles ne sont pas connues à cette adresse.")).toBeTruthy();
   });
 });
 
@@ -114,9 +115,9 @@ describe("SchoolCard", () => {
     for (const text of [
       "École élémentaire publique · 1 rue du Lac",
       "23,5 élèves par classe",
-      "Moyenne du département : 22,8",
+      "Moyenne du département\u00a0: 22,8",
       "Milieu social : 93 (indice IPS)",
-      "Moyenne des établissements de ce type : 106. Décrit les familles, pas la qualité",
+      "Moyenne des établissements de ce type\u00a0: 106. Décrit les familles, pas la qualité",
       "Cantine · Hors éducation prioritaire",
     ]) {
       expect(container.textContent).toContain(text);

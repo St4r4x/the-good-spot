@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MAX_MY_PLACES, MAX_PLACE_NAME_LENGTH, type MyPlace } from "@/lib/my-places";
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 const ICON_BUTTON =
   "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none";
@@ -81,7 +81,12 @@ function PlaceForm({ place, onSubmit, onCancel }: PlaceFormProps) {
   );
 }
 
-type MyPlacesProps = {
+export const MY_PLACES_HINT =
+  "Un club, une crèche, des proches : chaque logement donne le temps pour y aller.";
+
+export type MyPlacesProps = {
+  // What to say of a place besides its address.
+  describe?: (place: MyPlace) => ReactNode;
   // Null when they could not be loaded.
   places: MyPlace[] | null;
   error: string | null;
@@ -94,6 +99,7 @@ type MyPlacesProps = {
 };
 
 export function MyPlaces({
+  describe,
   places,
   error,
   editing,
@@ -130,6 +136,7 @@ export function MyPlaces({
                   <Star aria-hidden className="mr-2 size-4 shrink-0" />
                   <span className="min-w-0 flex-1 text-sm">
                     <span className="block truncate font-semibold">{place.name}</span>
+                    {describe && <span className="block">{describe(place)}</span>}
                     <span title={place.address} className="block truncate text-muted-foreground">
                       {place.address}
                     </span>

@@ -12,14 +12,14 @@ export function BuyerAids({ aids }: { aids: Aid[] }) {
   return (
     <>
       {kinds.map((kind) => (
-        <div key={kind} className="pt-3">
-          <h6 className="pb-1.5 font-semibold text-muted-foreground">{KIND_TITLES[kind]}</h6>
+        <div key={kind} className="pt-5">
+          <h3 className="pb-2 text-base font-bold">{KIND_TITLES[kind]}</h3>
           <ul>
             {aids
               .filter((aid) => aid.kind === kind)
               .map(({ name, value, details }) => (
-                <li key={name} className="flex flex-col gap-0.5 border-t border-border py-2">
-                  <p className="flex items-baseline justify-between gap-3 text-sm">
+                <li key={name} className="flex flex-col gap-0.5 border-t border-border py-3">
+                  <p className="flex items-baseline justify-between gap-3 text-[15px]">
                     <span className="font-semibold">{name}</span>
                     <span className="shrink-0 font-bold">{value}</span>
                   </p>
@@ -29,7 +29,7 @@ export function BuyerAids({ aids }: { aids: Aid[] }) {
           </ul>
         </div>
       ))}
-      <p className="border-t border-border pt-2 text-muted-foreground">
+      <p className="border-t border-border pt-4 text-[13px] text-muted-foreground">
         Règles de l&apos;État et d&apos;Action Logement au {RULES_DATE}, pour une résidence
         principale ; des plafonds changent chaque 1er janvier. La banque décide toujours. Un{" "}
         <a

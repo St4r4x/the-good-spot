@@ -1,316 +1,247 @@
 "use client";
 
-import { HomeSchools } from "@/components/home-schools";
-import { HousingDetails } from "@/components/housing-details";
-import { ItineraryLines, ItinerarySteps } from "@/components/itineraries";
-import type { ShownPlace } from "@/components/map/isochrone-map";
-import { MyPlaceTimes } from "@/components/my-place-times";
-import { NearestPlaces } from "@/components/nearest-places";
-import { PurchaseCheck, type Buyer } from "@/components/purchase-check";
-import { TripSummary } from "@/components/trip-diagram";
+import { Recompute, type OnRecompute } from "@/components/recompute";
+import { PageTitle } from "@/components/sub-page";
+import { TripLine, Verdict } from "@/components/trip-diagram";
+import { buttonVariants } from "@/components/ui/button";
+import { ViewLink } from "@/components/view-link";
+import { splitAddress } from "@/lib/address";
+import type { BuyerAnswers, SavedAnswers } from "@/lib/buyer";
+import { aidsFact } from "@/lib/home-facts";
 import {
-  gapMinutes,
   HOUSING_SORT_LABELS,
   housingOrder,
-  totalMinutes,
   type HousingMarker,
   type HousingSort,
 } from "@/lib/housing";
-import type { HousingDetails as Details } from "@/lib/housing-details";
-import type { MyPlace } from "@/lib/my-places";
+import { homeSummary, HOUSING_STATUS_LABELS, priceText } from "@/lib/housing-details";
 import type { Person } from "@/lib/people";
-import type { NearestPlace } from "@/lib/pois";
-import { tripTimes, tripVerdict } from "@/lib/trip";
-import { isUntraced } from "@/lib/trip-lines";
+import { isRent, priceLabel } from "@/lib/prices";
+import { useFocus } from "@/lib/use-focus";
+import { useAids, usePrices } from "@/lib/use-home";
 import { cn } from "@/lib/utils";
-import { ChevronDown, RefreshCw, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { Euro, HandCoins, Plus, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-type HousingListProps = {
-  items: HousingMarker[];
-  nearest: NearestPlace[][];
-  myPlaces: MyPlace[];
-  people: [Person, Person];
-  limits: [number, number];
-  // Folded, only the number of housings is shown (mobile).
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onRemove: (index: number) => void;
-  onFocus: (index: number) => void;
-  onShowPlace: (place: ShownPlace) => void;
-  onRecompute: (index: number) => void;
-  onSaveDetails: (id: string, details: Details) => Promise<boolean>;
-  onSaveIsNew: (id: string, isNew: boolean) => Promise<boolean>;
-  buyer: Buyer;
-  hasZone: boolean;
-  isLoading: boolean;
-};
+type FactLineProps = { Icon: LucideIcon; isStrong?: boolean; children: ReactNode };
 
-const ICON_BUTTON =
-  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none";
-
-type RecomputeProps = {
-  text: string;
-  label: string;
-  onClick: () => void;
-  disabled: boolean;
-};
-
-function Recompute({ text, label, onClick, disabled }: RecomputeProps) {
+function FactLine({ Icon, isStrong, children }: FactLineProps) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      className="flex min-h-11 cursor-pointer items-center gap-1 text-xs font-semibold text-primary hover:underline disabled:cursor-default disabled:opacity-50 md:min-h-7"
+    <p
+      className={cn(
+        "flex min-h-5 items-start gap-2 text-sm",
+        isStrong ? "font-semibold" : "text-muted-foreground"
+      )}
     >
-      <RefreshCw aria-hidden className="size-3.5" />
-      {text}
-    </button>
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      {children}
+    </p>
   );
 }
 
-// What asking for the trips again would bring.
-function missingTrips({ itineraries }: HousingMarker): string | null {
-  if (itineraries.includes(null)) return "Chercher l'itinéraire";
-  const isKnown = itineraries.every((trip) => trip && !isUntraced(trip));
-  return isKnown ? null : "Dessiner les trajets";
+function PriceLine({ housing }: { housing: HousingMarker }) {
+  const area = usePrices(housing, housing.isNew ? "new" : "old");
+  // Its line is kept until then, so that the list does not move.
+  if (area === "loading") return <FactLine Icon={Euro}>{null}</FactLine>;
+  const label = area && area !== "error" && priceLabel(housing, area);
+  return label ? <FactLine Icon={Euro}>{label}</FactLine> : null;
 }
 
-export function HousingList({
-  items,
-  nearest,
-  myPlaces,
+function AidLine({ housing, answers }: { housing: HousingMarker; answers: BuyerAnswers }) {
+  const aids = useAids(housing, answers);
+  if (aids === "loading") return <FactLine Icon={HandCoins}>{null}</FactLine>;
+  if (!aids || aids === "error") return null;
+  const { value, hasPtz } = aidsFact(aids);
+  return (
+    <FactLine Icon={HandCoins} isStrong={hasPtz}>
+      {value}
+    </FactLine>
+  );
+}
+
+type RowProps = {
+  housing: HousingMarker;
+  people: [Person, Person];
+  limits: [number, number];
+  hasZone: boolean;
+  answers: SavedAnswers;
+  isOpened: boolean;
+  isJustClosed: boolean;
+  // Where it is in the list, which can change while it is open.
+  position: number;
+  onRecompute: OnRecompute;
+};
+
+function HousingRow({
+  housing,
   people,
   limits,
-  open,
-  onOpenChange,
-  onRemove,
-  onFocus,
-  onShowPlace,
-  onRecompute,
-  onSaveDetails,
-  onSaveIsNew,
-  buyer,
   hasZone,
-  isLoading,
-}: HousingListProps) {
-  const id = useId();
-  const itemRefs = useRef<(HTMLLIElement | null)[]>([]);
-  const previousCount = useRef(items.length);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [sort, setSort] = useState<HousingSort>("gap");
-  // A new object for each saved sheet, so that saving twice is noticed.
-  const [lastSaved, setLastSaved] = useState<{ index: number } | null>(null);
+  answers,
+  isOpened,
+  isJustClosed,
+  position,
+  onRecompute,
+}: RowProps) {
+  const { id, resolvedAddress, details, isNew, timesOutdated } = housing;
+  const { street, town } = splitAddress(resolvedAddress);
+  const linkRef = useFocus<HTMLAnchorElement>(isJustClosed);
+  const rowRef = useRef<HTMLLIElement>(null);
+  const price = priceText(details);
+  const summary = homeSummary(details, isNew, town);
+  const isKnown = details.price !== null && details.surface !== null;
 
-  // Wherever sorting puts it, a housing that was just tested must be seen.
+  // It can have been opened from the map, or moved by a new price.
   useEffect(() => {
-    if (items.length > previousCount.current) {
-      itemRefs.current[items.length - 1]?.scrollIntoView?.({ block: "nearest" });
-    }
-    previousCount.current = items.length;
-  }, [items.length]);
-
-  // Saving a price or a status can move the housing in the sorted list.
-  useEffect(() => {
-    if (lastSaved) itemRefs.current[lastSaved.index]?.scrollIntoView?.({ block: "nearest" });
-  }, [lastSaved]);
-
-  if (items.length === 0) return null;
-  // The callbacks and `nearest` use the index in `items`.
-  const order = housingOrder(items, sort);
-  const count = `${items.length} logement${items.length > 1 ? "s" : ""}`;
+    if (isOpened) rowRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [isOpened, position]);
 
   return (
-    <div className="border-t border-border">
-      <div className="flex min-h-12 items-center justify-between gap-2 px-4">
-        <h2 className="font-heading text-base font-bold">
-          <span className="hidden md:inline">{count}</span>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={`${id}-list`}
-            onClick={() => onOpenChange(!open)}
-            className="flex min-h-12 cursor-pointer items-center gap-1.5 md:hidden"
-          >
-            {count}
-            <ChevronDown
-              aria-hidden
-              className={cn(
-                "size-5 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none",
-                !open && "rotate-180"
-              )}
-            />
-          </button>
-        </h2>
-        {items.length > 1 && (
-          <label
-            className={cn(
-              "min-w-0 items-center gap-1 text-sm text-muted-foreground md:flex",
-              open ? "flex" : "hidden"
-            )}
-          >
-            <span className="shrink-0">Trier par</span>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as HousingSort)}
-              className="h-11 min-w-0 cursor-pointer rounded-lg bg-card font-semibold text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {Object.entries(HOUSING_SORT_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+    <li
+      ref={rowRef}
+      className={cn(
+        "relative flex flex-col gap-1.5 border-t border-border px-5 py-3.5 transition-colors duration-150 hover:bg-muted motion-reduce:transition-none",
+        isOpened && "bg-muted"
+      )}
+    >
+      <div className="flex items-baseline gap-3">
+        {/* Its link covers the whole row. */}
+        <ViewLink
+          ref={linkRef}
+          to={{ space: "homes", home: id }}
+          title={resolvedAddress}
+          aria-current={isOpened || undefined}
+          className={cn(
+            "min-w-0 flex-1 font-bold outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset",
+            details.status === "rejected" && "text-muted-foreground"
+          )}
+        >
+          {street}
+        </ViewLink>
+        {price && <b className="shrink-0 tabular-nums">{price}</b>}
       </div>
-      <ul id={`${id}-list`} className={cn("md:block", !open && "hidden")}>
-        {order.map((i) => {
-          const h = items[i];
-          const isOpen = h.id !== undefined && openId === h.id;
-          const lookupText = missingTrips(h);
+      {(summary || details.status) && (
+        <p className="-mt-1 flex justify-between gap-3 text-sm text-muted-foreground">
+          {summary}
+          {details.status && (
+            <span className="ml-auto shrink-0">{HOUSING_STATUS_LABELS[details.status]}</span>
+          )}
+        </p>
+      )}
+      {timesOutdated ? (
+        <div className="flex flex-col text-sm text-muted-foreground">
+          {/* Until a zone is computed, the saved status is about the previous workplaces. */}
+          {hasZone && <Verdict housing={housing} limits={limits} people={people} />}
+          Trajets calculés avec vos anciens réglages.
+          {hasZone && (
+            <Recompute
+              text="Recalculer"
+              housing={housing}
+              onRecompute={onRecompute}
+              className="relative self-start"
+            />
+          )}
+        </div>
+      ) : (
+        <>
+          <TripLine housing={housing} limits={limits} people={people} />
+          <Verdict housing={housing} limits={limits} people={people} />
+        </>
+      )}
+      {isKnown && !isRent(details) && <PriceLine housing={housing} />}
+      {typeof answers === "object" && <AidLine housing={housing} answers={answers} />}
+    </li>
+  );
+}
+
+type HousingListProps = {
+  housings: HousingMarker[];
+  // When those of before could not be loaded.
+  error: string | null;
+  people: [Person, Person];
+  limits: [number, number];
+  hasZone: boolean;
+  answers: SavedAnswers;
+  // Whose sheet is open, or was until now.
+  openedId?: string;
+  closedId?: string;
+  takesFocus: boolean;
+  onRecompute: OnRecompute;
+  // With the form to test another one. Otherwise that is on another page.
+  isBesideMap: boolean;
+  children: ReactNode;
+};
+
+export function HousingList({
+  housings,
+  error,
+  openedId,
+  closedId,
+  takesFocus,
+  isBesideMap,
+  children,
+  ...row
+}: HousingListProps) {
+  const [sort, setSort] = useState<HousingSort>("gap");
+  const count = `${housings.length} logement${housings.length > 1 ? "s" : ""}`;
+
+  return (
+    <>
+      {isBesideMap ? (
+        <div className="flex flex-col gap-3 px-5 pt-4 pb-2">
+          {children}
+          {housings.length > 0 && <h2 className="font-bold">{count}</h2>}
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
+          <PageTitle takesFocus={takesFocus}>{housings.length ? count : "Logements"}</PageTitle>
+          <ViewLink to={{ space: "test" }} className={buttonVariants()}>
+            <Plus aria-hidden />
+            Tester
+          </ViewLink>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="px-5 pb-3 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {!isBesideMap && !error && housings.length === 0 && (
+        <p className="px-5 text-sm text-muted-foreground">
+          Testez l&apos;adresse d&apos;une annonce : vous la retrouverez ici, avec vos deux trajets.
+        </p>
+      )}
+      {housings.length > 1 && (
+        <label className="flex items-center gap-1 px-5 text-sm text-muted-foreground">
+          <span className="shrink-0">Trier par</span>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as HousingSort)}
+            className="h-11 min-w-0 cursor-pointer rounded-lg bg-card font-semibold text-primary outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {Object.entries(HOUSING_SORT_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <ul className="border-b border-border empty:hidden">
+        {housingOrder(housings, sort).map((i, position) => {
+          const housing = housings[i];
           return (
-            <li
-              key={h.id ?? `${h.lat},${h.lon},${i}`}
-              ref={(element) => {
-                itemRefs.current[i] = element;
-              }}
-              className={cn(
-                "flex flex-col gap-1 border-t border-border pb-3 text-sm",
-                isOpen && "bg-muted"
-              )}
-            >
-              <div className="flex items-center gap-1 pr-1 pl-4">
-                <button
-                  type="button"
-                  onClick={() => onFocus(i)}
-                  title="Voir sur la carte"
-                  className={cn(
-                    "min-h-11 flex-1 cursor-pointer py-1 text-left font-semibold transition-colors duration-150 hover:text-primary motion-reduce:transition-none",
-                    h.details.status === "rejected" && "text-muted-foreground"
-                  )}
-                >
-                  {h.resolvedAddress}
-                </button>
-                {h.id ? (
-                  <button
-                    type="button"
-                    onClick={() => setOpenId(isOpen ? null : h.id!)}
-                    aria-expanded={isOpen}
-                    aria-controls={`${id}-${h.id}`}
-                    aria-label={`${isOpen ? "Fermer" : "Ouvrir"} la fiche de ${h.resolvedAddress}`}
-                    className={ICON_BUTTON}
-                  >
-                    <ChevronDown
-                      aria-hidden
-                      className={cn(
-                        "size-5 transition-transform duration-150 motion-reduce:transition-none",
-                        isOpen && "rotate-180"
-                      )}
-                    />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onRemove(i)}
-                    aria-label={`Supprimer ${h.resolvedAddress}`}
-                    className={ICON_BUTTON}
-                  >
-                    <X aria-hidden className="size-5" />
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-col gap-1 px-4">
-                {h.timesOutdated ? (
-                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    {/* Until a zone is computed, the saved status is about the
-                        previous workplaces. */}
-                    {hasZone && (
-                      <span
-                        className={cn(
-                          "font-semibold",
-                          h.inZone ? "text-primary" : "text-destructive"
-                        )}
-                      >
-                        {tripVerdict(h, limits, people)}
-                      </span>
-                    )}
-                    <span>Trajets calculés avec vos anciens réglages.</span>
-                    {hasZone && (
-                      <Recompute
-                        text="Recalculer"
-                        label={`Recalculer les trajets de ${h.resolvedAddress}`}
-                        onClick={() => onRecompute(i)}
-                        disabled={isLoading}
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <TripSummary
-                      times={tripTimes(h)}
-                      limits={limits}
-                      people={people}
-                      verdict={tripVerdict(h, limits, people)}
-                      isInZone={h.inZone}
-                    />
-                    {isOpen ? (
-                      <ItinerarySteps itineraries={h.itineraries} times={tripTimes(h)} people={people} />
-                    ) : (
-                      <ItineraryLines itineraries={h.itineraries} />
-                    )}
-                    {hasZone && lookupText && (
-                      <Recompute
-                        text={lookupText}
-                        label={`${lookupText} de ${h.resolvedAddress}`}
-                        onClick={() => onRecompute(i)}
-                        disabled={isLoading}
-                      />
-                    )}
-                    <p className="text-center text-xs text-muted-foreground">
-                      Total : {totalMinutes(h)} min · Écart : {gapMinutes(h)} min
-                    </p>
-                  </>
-                )}
-                <MyPlaceTimes places={myPlaces} housing={h} detailed={isOpen} />
-                <NearestPlaces
-                  places={nearest[i]}
-                  detailed={isOpen}
-                  onShow={(poi) => onShowPlace({ poi, housing: h })}
-                />
-                {isOpen && (
-                  <PurchaseCheck
-                    housing={h}
-                    buyer={buyer}
-                    onSaveIsNew={(isNew) => onSaveIsNew(h.id!, isNew)}
-                  />
-                )}
-                {isOpen && (
-                  <HomeSchools
-                    housing={h}
-                    onShow={(school) => onShowPlace({ school, housing: h })}
-                  />
-                )}
-                {h.id && (
-                  <HousingDetails
-                    id={`${id}-${h.id}`}
-                    housing={h}
-                    open={isOpen}
-                    onRemove={() => onRemove(i)}
-                    onSave={async (details) => {
-                      const saved = await onSaveDetails(h.id!, details);
-                      if (saved && sort !== "added") setLastSaved({ index: i });
-                      return saved;
-                    }}
-                  />
-                )}
-              </div>
-            </li>
+            <HousingRow
+              key={housing.id}
+              housing={housing}
+              isOpened={housing.id === openedId}
+              isJustClosed={housing.id === closedId}
+              position={position}
+              {...row}
+            />
           );
         })}
       </ul>
-    </div>
+    </>
   );
 }

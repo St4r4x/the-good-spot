@@ -1,0 +1,126 @@
+"use client";
+
+import { AidsDetails, type Buyer } from "@/components/aids-details";
+import { HomeSchools } from "@/components/home-schools";
+import { ListingForm } from "@/components/housing-fields";
+import type { HousingSheetProps } from "@/components/housing-sheet";
+import { ItinerarySteps } from "@/components/itineraries";
+import type { ShownPlace } from "@/components/map/isochrone-map";
+import { MyPlaceTime } from "@/components/my-place-time";
+import { MY_PLACES_HINT, MyPlaces, type MyPlacesProps } from "@/components/my-places";
+import { NearestPlaces } from "@/components/nearest-places";
+import { PoiTypes } from "@/components/poi-types";
+import { PriceDetails } from "@/components/price-details";
+import { Recompute } from "@/components/recompute";
+import { SubPage } from "@/components/sub-page";
+import { LINK_CLASS, ViewLink } from "@/components/view-link";
+import { splitAddress } from "@/lib/address";
+import type { PoiGroup } from "@/lib/api";
+import { gapMinutes, totalMinutes, type HousingMarker } from "@/lib/housing";
+import { tripTimes } from "@/lib/trip";
+import { isUntraced } from "@/lib/trip-lines";
+import { cn } from "@/lib/utils";
+import type { Topic } from "@/lib/view";
+import { MapPin } from "lucide-react";
+import type { ReactNode } from "react";
+
+const TITLES: Record<Topic, string> = {
+  trajets: "Trajets",
+  prix: "Prix et énergie",
+  aides: "Nos aides à l'achat",
+  ecoles: "Écoles",
+  autour: "Autour",
+  lieux: "Nos lieux",
+  annonce: "Annonce et notes",
+};
+
+// What asking for the trips again would bring.
+function missingTrips({ itineraries }: HousingMarker): string | null {
+  if (itineraries.includes(null)) return "Chercher l'itinéraire";
+  const isKnown = itineraries.every((trip) => trip && !isUntraced(trip));
+  return isKnown ? null : "Dessiner les trajets";
+}
+
+function Trips({ housing, people, hasZone, onRecompute }: HousingSheetProps) {
+  if (housing.timesOutdated) {
+    return (
+      <div className="pt-3 text-sm">
+        <p>Trajets calculés avec vos anciens réglages.</p>
+        {hasZone && <Recompute text="Recalculer" housing={housing} onRecompute={onRecompute} />}
+      </div>
+    );
+  }
+  const missing = missingTrips(housing);
+  return (
+    <div className="flex flex-col items-start pt-1">
+      <p className="text-sm text-muted-foreground">
+        Total : {totalMinutes(housing)} min · Écart : {gapMinutes(housing)} min
+      </p>
+      <ItinerarySteps itineraries={housing.itineraries} times={tripTimes(housing)} people={people} />
+      {hasZone && missing && <Recompute text={missing} housing={housing} onRecompute={onRecompute} />}
+      <ViewLink to={{ space: "map", home: housing.id }} className={cn(LINK_CLASS, "md:hidden")}>
+        <MapPin aria-hidden className="size-4.5" />
+        Voir sur la carte
+      </ViewLink>
+    </div>
+  );
+}
+
+type HousingTopicProps = {
+  topic: Topic;
+  sheet: HousingSheetProps;
+  buyer: Buyer;
+  myPlaces: Omit<MyPlacesProps, "describe">;
+  onTypesChange: (groups: PoiGroup[]) => void;
+  onShowPlace: (place: ShownPlace) => void;
+  onRemove: () => Promise<boolean>;
+};
+
+// The rest of what is known about a housing on one subject.
+export function HousingTopic({
+  topic,
+  sheet,
+  buyer,
+  myPlaces,
+  onTypesChange,
+  onShowPlace,
+  onRemove,
+}: HousingTopicProps) {
+  const { housing, nearest, poiGroups } = sheet;
+  const content: Record<Topic, () => ReactNode> = {
+    trajets: () => <Trips {...sheet} />,
+    prix: () => <PriceDetails {...sheet} />,
+    aides: () => <AidsDetails housing={housing} buyer={buyer} />,
+    ecoles: () => <HomeSchools housing={housing} onShow={(school) => onShowPlace({ school, housing })} />,
+    autour: () => (
+      <>
+        {nearest.length > 0 && (
+          <div className="pt-1 pb-4">
+            <p className="pb-2 text-sm text-muted-foreground">Le plus proche, à vol d&apos;oiseau</p>
+            <NearestPlaces places={nearest} onShow={(poi) => onShowPlace({ poi, housing })} />
+          </div>
+        )}
+        <h3 className="border-t border-border pt-4 pb-3 font-bold first:border-t-0">
+          Ce qui compte pour vous
+        </h3>
+        <PoiTypes selected={poiGroups} onChange={onTypesChange} />
+      </>
+    ),
+    lieux: () => (
+      <div className="pt-1">
+        <p className="pb-3 text-sm text-muted-foreground">{MY_PLACES_HINT}</p>
+        <MyPlaces {...myPlaces} describe={(place) => <MyPlaceTime place={place} housing={housing} />} />
+      </div>
+    ),
+    annonce: () => <ListingForm {...sheet} onRemove={onRemove} />,
+  };
+  return (
+    <SubPage
+      parent={{ space: "homes", home: housing.id }}
+      parentLabel={splitAddress(housing.resolvedAddress).street}
+      title={TITLES[topic]}
+    >
+      {content[topic]()}
+    </SubPage>
+  );
+}

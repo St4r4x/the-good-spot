@@ -6,14 +6,11 @@ import {
   lineColors,
   RIDE_NAMES,
   stepLabels,
-  transfersLabel,
   type Itinerary,
   type Ride,
 } from "@/lib/itinerary";
 import type { Person } from "@/lib/people";
-import { cn } from "@/lib/utils";
-import { ChevronRight, Footprints } from "lucide-react";
-import { Fragment } from "react";
+import { Footprints } from "lucide-react";
 
 // Public transport is only named when its lines are missing.
 const MODE_LABELS: Record<TravelMode, string> = {
@@ -40,55 +37,6 @@ function Line({ ride }: { ride: Ride }) {
         </>
       )}
     </span>
-  );
-}
-
-type ItinerariesProps = {
-  // Null when only the duration of the trip is known.
-  itineraries: [Itinerary | null, Itinerary | null];
-};
-
-// The lines to take, under each person's duration.
-export function ItineraryLines({ itineraries }: ItinerariesProps) {
-  return (
-    <div className="flex justify-between gap-4 text-xs">
-      {itineraries.map((itinerary, i) => {
-        const rides = itinerary?.legs.filter(isRide) ?? [];
-        return (
-          <div
-            key={i}
-            className={cn("flex min-w-0 flex-1 flex-col gap-0.5", i === 1 && "items-end text-right")}
-          >
-            {itinerary && rides.length === 0 && MODE_LABELS[itinerary.mode]}
-            {itinerary && rides.length > 0 && (
-              <>
-                <span
-                  className={cn(
-                    "flex flex-wrap items-center gap-x-0.5 gap-y-1",
-                    i === 1 && "justify-end"
-                  )}
-                >
-                  {rides.map((ride, k) => (
-                    <Fragment key={k}>
-                      {k > 0 && (
-                        <>
-                          <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />
-                          <span className="sr-only">, puis </span>
-                        </>
-                      )}
-                      <Line ride={ride} />
-                    </Fragment>
-                  ))}
-                </span>
-                <span className="text-muted-foreground">
-                  {transfersLabel(itinerary.transfers ?? 0)}
-                </span>
-              </>
-            )}
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
@@ -122,7 +70,9 @@ function Steps({ itinerary, label }: { itinerary: Itinerary; label: string }) {
   );
 }
 
-type ItineraryStepsProps = ItinerariesProps & {
+type ItineraryStepsProps = {
+  // Null when only the duration of the trip is known.
+  itineraries: [Itinerary | null, Itinerary | null];
   times: [number, number];
   people: [Person, Person];
 };

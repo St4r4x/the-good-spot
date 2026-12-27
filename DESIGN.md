@@ -95,10 +95,24 @@ de fausses ombres décoratives.
   à l'encre. **Phrases :** une par ligne, avec un bouton rond vert. Toutes hautes de 44px.
 - Rien n'est coché d'avance dans un questionnaire : une réponse oubliée se verrait trop tard.
 
-### Panneau de `/app`
-- **Bureau :** un seul panneau flottant de 380px : résumé de la recherche, logement à tester, liste.
-- **Mobile :** une barre en haut (la recherche) et une feuille en bas ; la liste y est repliée pour laisser voir la zone.
-- **La zone s'affiche dès l'arrivée** avec la recherche enregistrée ; le formulaire ne s'ouvre que par « Modifier » ou si le calcul échoue.
+### Les trois espaces de `/app`
+- **Carte, Logements, Notre projet.** Sur mobile, une barre en bas, toujours là, et chaque espace
+  prend tout l'écran. Sur ordinateur, la carte est toujours visible ; les deux autres sont les
+  onglets d'un panneau flottant de 380px.
+- **La fiche** s'ouvre à côté de la liste à partir de 1280px, à sa place en dessous.
+- **La zone s'affiche dès l'arrivée** avec la recherche enregistrée. Ses états (calcul, échec, pas
+  de zone commune) sont une carte en bas, à la place de celle du logement choisi.
+- **Monter d'un écran :** lien vert avec une flèche et le nom de l'écran d'où l'on vient. Le titre
+  de l'écran qui s'ouvre reçoit le focus.
+
+### Lignes d'un écran
+- **Une ligne = un sujet :** icône grise, sujet en petit et en gris, réponse en gras, précision en
+  gris dessous, chevron à droite. Toute la ligne se touche. Pas de cartes, des filets.
+- **Ce qui reste à faire** est écrit en vert à la place de la réponse (« Trouver nos aides »).
+- **Un lieu ou une école :** la même ligne, avec la distance en gras et une épingle verte à droite :
+  elle le montre sur la carte.
+- **Dans la liste des logements :** l'adresse et le prix en gras, le prix à droite pour comparer
+  d'une ligne à l'autre ; le reste en gris.
 
 ### Schéma de trajets
 - La maison au centre, chaque personne de son côté : la longueur du trait est la durée,
@@ -106,47 +120,48 @@ de fausses ombres décoratives.
 - Toujours accompagné des minutes et du verdict en texte.
 
 ### Itinéraires
-- Sous chaque durée : les lignes à prendre, le mode écrit et le numéro dans une pastille
-  à la couleur officielle, puis « Direct » ou le nombre de correspondances.
-- Le détail étape par étape n'apparaît que dans la fiche ouverte.
+- Le mode est toujours écrit, et le numéro de la ligne est dans une pastille à sa couleur
+  officielle.
+- Le détail étape par étape n'apparaît que dans « Trajets ».
 - Un itinéraire inconnu n'est jamais deviné : « Chercher l'itinéraire ».
-- **Sur la carte :** tant que la bulle d'un logement est ouverte, ses deux trajets sont en
+- **Sur la carte :** tant qu'un logement est choisi, ses deux trajets sont en
   traits épais à liseré blanc, à la couleur de chaque ligne, avec son numéro au milieu ; la
   marche est en points d'encre. Les autres lignes, les gares et les lieux s'estompent.
 
 ### Marqueurs
-- **Lieux de travail :** pastille avec initiale et prénom. **Logements :** maison, verte et pleine dans la zone, blanche hors zone.
+- **Lieux de travail :** pastille avec initiale et prénom. **Logements :** maison, verte et pleine dans la zone, blanche hors zone, plus petite de loin. Celui qui est choisi est cerclé d'encre.
+- **La zone commune d'abord :** un voile clair éteint tout ce qui est en dehors. Son vert s'éclaircit
+  en zoomant (30 %, 20 % puis 10 %) : de près, le contour suffit.
 - **Légende :** « Vert : à 30 min max pour vous deux », toujours visible avec la zone.
 
 ### Lignes et gares
-- **Lignes :** traits fins aux couleurs officielles, liseré blanc. C'est, avec les pastilles des lignes, la seule exception aux trois couleurs : un trait est une ligne de transport, un aplat bleu ou jaune est une personne.
-- **Gares :** point blanc cerclé d'encre, plus grand pour les correspondances. Nom en zoomant, jamais deux noms l'un sur l'autre.
+- **Lignes :** traits fins aux couleurs officielles, liseré blanc, plus légers de loin. C'est, avec les pastilles des lignes, la seule exception aux trois couleurs : un trait est une ligne de transport, un aplat bleu ou jaune est une personne.
+- **Gares :** point blanc cerclé d'encre, plus grand pour les correspondances, seules visibles sous le zoom 14. Nom en zoomant, jamais deux noms l'un sur l'autre.
 - **Fiche d'une gare :** le mode est écrit (« Métro », « RER »), la couleur de la pastille ne porte jamais seule l'information.
 - **Sources :** toujours visibles sur la carte ; sur mobile, juste au-dessus du panneau.
 
 ### Lieux de la personne
 - **Style :** même étiquette blanche cerclée d'encre que les lieux de travail, avec une étoile blanche dans un rond d'encre. Ni bleu ni jaune (les personnes), ni vert (« ça convient »).
-- **Dans la liste :** étoile et temps en gras, « Piscine : **12 min** à pied », sous les trajets.
+- **Dans la fiche :** « Piscine : 12 min à pied », sur la ligne « Nos lieux ».
 
 ### POI Markers
-- **Filtres :** « Lieux » ouvre la liste complète par thème ; à côté, les six types principaux et ceux qui sont choisis.
-- **Le plus proche :** sous chaque logement, icône, type et distance à vol d'oiseau. Les noms n'apparaissent que dans la fiche ouverte, où chaque lieu connu est un bouton vert qui le montre sur la carte avec le logement. Une distance incertaine n'est pas affichée.
+- **Filtres :** « Lieux » ouvre la liste complète par thème ; à côté, ceux qui sont choisis en arrivant, puis les six types principaux. Un filtre choisi est cerclé d'encre sur fond voile ; les autres sont en gris.
+- **Le plus proche :** dans « Autour », une ligne par type avec le nom et la distance à vol d'oiseau. Une distance incertaine n'est pas affichée.
 - **Échelle:** sans filtre choisi, commerces et parcs seulement, à partir du zoom 15.
-- **Neutral Style:** fond carte inchangé, bordure légère (Border Mist), icône `muted-foreground` — jamais de couleur fonctionnelle spécifique par groupe.
-- **Clustering:** cercle encre, texte blanc ; remplace les couleurs par défaut de leaflet.markercluster.
+- **Neutral Style:** rond blanc de 26px, ombre légère, icône à l'encre — jamais de couleur fonctionnelle spécifique par groupe.
+- **Jamais de groupe chiffré :** un lieu a son icône quand il y a la place, sinon un petit point d'encre. Les types rares passent en premier ; de loin, les types courants ne sont que des points (`lib/place-layout.ts`).
 - **Visual Hierarchy:** distinction entre groupes POI (école, sport, santé, etc.) par icône uniquement, pas par couleur — la carte porte ses couleurs fonctionnelles de personnes et de zone.
 
 ### Bulles des lieux et des écoles
 - **Bulle d'un lieu :** nom, type et adresse, puis une ligne par fait avec son icône (les
   horaires, ou ce que l'on sait d'une école) ; la précision ou la comparaison est en gris
   dessous. Les liens sont en bas, en vert, hauts de 44px.
-- **« Écoles de secteur » :** un bloc blanc dans la fiche ouverte, une ligne par niveau. « La
+- **« Écoles de secteur » :** une ligne par niveau. « La
   plus proche » remplace le niveau quand le secteur n'est pas connu : jamais l'un pour l'autre.
-- **« Est-ce un bon achat ? » :** un bloc blanc dans la fiche ouverte, avec le prix puis
-  l'énergie. Sur une ligne grise, la partie foncée est la moitié des ventes voisines, le trait
+- **« Prix et énergie » :** le prix, puis l'énergie. Sur une ligne grise, la partie foncée est la moitié des ventes voisines, le trait
   leur milieu, et la maison encadrée le logement. Encre et gris seulement : ni rouge ni vert, ni
   les couleurs habituelles des étiquettes énergie. L'écart est toujours écrit en toutes lettres.
-- **« Nos aides à l'achat » :** s'ouvre dans ce bloc, sous la ligne « Aides ». Une ligne par
+- **« Nos aides à l'achat » :** une ligne par
   aide, le montant à droite et une phrase en gris dessous ; un refus a toujours sa raison, sans
   rouge ni croix. Les aides sont rangées par ce que l'on peut en faire : pour ce logement, pas
   accessible, à chercher ailleurs.
@@ -168,10 +183,8 @@ de fausses ombres décoratives.
   Léa, celle de Karim et leur zone commune. Elle montre le produit au lieu de le décorer.
 - Sur l'accueil et à droite des pages de compte (bureau seulement).
 
-### Account Menu
-- **Connecté uniquement** : `/app` n'est jamais accessible sans compte, donc
-  `AccountMenu` n'affiche que l'email (masqué sur mobile) et une icône de
-  déconnexion, style discret.
+### Compte
+- **Se déconnecter** est en bas de « Notre projet », avec l'email du compte.
 - **Pages de compte :** formulaire à gauche, carte d'exemple à droite. Google d'abord,
   puis email et mot de passe. Un seul champ mot de passe, avec un bouton pour l'afficher.
 

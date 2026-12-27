@@ -34,10 +34,10 @@ const ALL_GROUPS = POI_THEMES.flatMap((theme) => theme.groups);
 // Offered on the map without opening the full list.
 const MAIN_GROUPS: PoiGroup[] = ["school", "parks", "market", "grocery", "padel", "sport"];
 
-// The filters in sight: the main ones, then the others that are in use.
-export function visibleGroups(selected: PoiGroup[]): PoiGroup[] {
-  const others = ALL_GROUPS.filter((g) => selected.includes(g) && !MAIN_GROUPS.includes(g));
-  return [...MAIN_GROUPS, ...others];
+// The filters in sight: those that were in use at first, which stay where they are, then
+// the main ones and the others that are in use.
+export function visibleGroups(selected: PoiGroup[], first: PoiGroup[] = []): PoiGroup[] {
+  return [...new Set([...knownGroups(first), ...MAIN_GROUPS, ...knownGroups(selected)])];
 }
 
 // In the order of the list, whatever the order they were picked in.

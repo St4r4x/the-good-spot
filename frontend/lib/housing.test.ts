@@ -53,7 +53,10 @@ describe("buildHousingMarker", () => {
 });
 
 describe("refreshHousing", () => {
-  const marker = (over: Partial<HousingResult> = {}) => buildHousingMarker(result(over), zone, LIMITS);
+  const marker = (over: Partial<HousingResult> = {}): HousingMarker => ({
+    ...buildHousingMarker(result(over), zone, LIMITS),
+    id: "h",
+  });
 
   it("compares the trips with the new limits and keeps every item", () => {
     const list = [
@@ -103,6 +106,7 @@ describe("housingOrder", () => {
       null,
       LIMITS
     ),
+    id: name,
     details: { ...NO_DETAILS, ...details },
     timesOutdated,
   });

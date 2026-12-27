@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { shortAddress } from "../lib/people";
+import { shortAddress } from "../lib/address";
 import {
   ADDRESS_1,
   ADDRESS_2,
@@ -10,6 +10,8 @@ import {
   installApiMocks,
 } from "./mocks";
 
+const street = shortAddress(RESOLVED_HOUSING);
+
 const EMAIL = process.env.E2E_TEST_EMAIL;
 const PASSWORD = process.env.E2E_TEST_PASSWORD;
 
@@ -17,6 +19,9 @@ test.skip(
   !EMAIL || !PASSWORD,
   "E2E_TEST_EMAIL/E2E_TEST_PASSWORD not set — see README's \"Tests e2e\" section for one-time setup"
 );
+
+// Wide enough for the list and the sheet to be side by side.
+test.use({ viewport: { width: 1440, height: 900 } });
 
 test("login, compute a shared zone, and test a candidate housing address", async ({ page }) => {
   await installApiMocks(page);
@@ -27,13 +32,16 @@ test("login, compute a shared zone, and test a candidate housing address", async
   await page.getByRole("button", { name: "Se connecter" }).click();
   await expect(page).toHaveURL(/\/app\/$/);
 
-  // The saved search is computed on arrival, and its form is folded away. When
-  // that fails (e.g. an address was removed), the form is already open.
-  const edit = page.getByRole("button", { name: "Modifier" });
+  // The saved search is computed on arrival, unless there is none yet: then its form is
+  // the only thing to see.
+  const project = page.getByRole("link", { name: "Notre projet" });
   const address1 = page.getByLabel("Lieu de travail 1");
-  await expect(edit.or(address1)).toBeVisible();
+  await expect(project.or(address1).first()).toBeVisible();
   await expect(page.getByText("Calcul de votre zone")).toHaveCount(0);
-  if (await edit.isVisible()) await edit.click();
+  if (!(await address1.isVisible())) {
+    await project.click();
+    await page.getByRole("link", { name: "Modifier : Nos trajets" }).click();
+  }
 
   // Don't rely on the test account's saved travel modes (WorkplaceForm
   // hydrates `modes` from whatever Supabase has stored) — force
@@ -51,32 +59,34 @@ test("login, compute a shared zone, and test a candidate housing address", async
   await page.getByLabel("Lieu de travail 2").fill(ADDRESS_2);
   await page.getByLabel("Temps de trajet max").fill("30");
 
-  // handleWorkplaceSubmit applies the zone in one go, after the real Supabase
-  // `workplaces` upsert: once the form gives way to the summary, HousingForm is
-  // shown and the in-zone check has its zone.
+  // The zone is applied in one go, after the real Supabase `workplaces` upsert: once the
+  // form gives way to the map and the list, the in-zone check has its zone.
   await page.getByRole("button", { name: "Calculer la zone" }).click();
-
-  await expect(edit).toBeVisible();
+  await expect(address1).toBeHidden();
+  await project.click();
   await expect(page.getByText(shortAddress(RESOLVED_1))).toBeVisible();
   await expect(page.getByText(shortAddress(RESOLVED_2))).toBeVisible();
 
-  const housings = page.getByRole("listitem").filter({ hasText: RESOLVED_HOUSING });
+  await page.getByRole("link", { name: "Logements" }).click();
+  const housings = page.getByRole("link", { name: street, exact: true });
   const countBefore = await housings.count();
-  await page.getByLabel("Tester un logement").fill(HOUSING_ADDRESS);
+  await page.getByLabel("Adresse de l'annonce").fill(HOUSING_ADDRESS);
   await page.getByRole("button", { name: "Tester", exact: true }).click();
 
-  // The account keeps its history between runs, so count from what was there.
+  // Its sheet opens. The list next to it keeps its history between runs, so count from
+  // what was there.
+  const sheet = page.getByRole("region", { name: "Fiche du logement" });
+  await expect(sheet.getByRole("heading", { name: street })).toBeVisible();
+  await expect(sheet.getByText("Dans la zone")).toBeVisible();
+  await expect(sheet).toContainText(/12 min.*18 min/);
   await expect(housings).toHaveCount(countBefore + 1);
-  const tested = housings.last();
-  await expect(tested).toBeInViewport();
-  await expect(tested.getByText("Dans la zone")).toBeVisible();
-  await expect(tested).toContainText(/12 min.*18 min/);
 
   // Deleting must survive a reload (and leaves the test account clean).
-  await tested.getByRole("button", { name: `Ouvrir la fiche de ${RESOLVED_HOUSING}` }).click();
-  await tested.getByRole("button", { name: `Supprimer ${RESOLVED_HOUSING}` }).click();
+  await sheet.getByRole("link", { name: /^Annonce et notes/ }).click();
+  await page.getByRole("button", { name: "Supprimer ce logement" }).click();
   await expect(housings).toHaveCount(countBefore);
   await page.reload();
-  await expect(edit).toBeVisible();
+  await expect(project).toBeVisible();
+  await expect(page.getByText("Calcul de votre zone")).toHaveCount(0);
   await expect(housings).toHaveCount(countBefore);
 });

@@ -1,9 +1,8 @@
 import { PersonBadge } from "@/components/person-badge";
 import type { Person } from "@/lib/people";
-import { tripPositions } from "@/lib/trip";
+import { tripPositions, tripTimes, tripVerdict, type HomeTrips } from "@/lib/trip";
 import { cn } from "@/lib/utils";
 import { House } from "lucide-react";
-import type { ReactNode } from "react";
 
 type TripDiagramProps = {
   times: [number, number];
@@ -13,10 +12,10 @@ type TripDiagramProps = {
 
 // The house in the middle, each person's trip on their side and a mark where
 // their maximum is.
-function TripDiagram({ times, limits, people }: TripDiagramProps) {
+function TripDiagram({ times, limits, people, className }: TripDiagramProps & { className: string }) {
   const positions = tripPositions(times, limits);
   return (
-    <div aria-hidden className="flex h-6 px-3">
+    <div aria-hidden className={cn("flex h-6 min-w-0 flex-1", className)}>
       {([0, 1] as const).map((i) => {
         // Both sides are drawn from the house outwards.
         const from = i === 0 ? "right" : "left";
@@ -53,26 +52,54 @@ function TripDiagram({ times, limits, people }: TripDiagramProps) {
   );
 }
 
-type TripSummaryProps = TripDiagramProps & {
-  verdict: ReactNode;
-  isInZone: boolean;
+type TripsProps = {
+  housing: HomeTrips;
+  limits: [number, number];
+  people: [Person, Person];
 };
 
-// The diagram, and the same thing in writing.
-export function TripSummary({ verdict, isInZone, ...trip }: TripSummaryProps) {
-  const time = (i: 0 | 1) => (
-    <span className="text-base font-bold tabular-nums">
-      <span className="sr-only">{trip.people[i].label} : </span>
-      {trip.times[i]} min
+function Time({ minutes, person }: { minutes: number; person: Person }) {
+  return (
+    <span className="shrink-0 font-bold whitespace-nowrap tabular-nums">
+      <span className="sr-only">{person.label} : </span>
+      {minutes} min
     </span>
   );
+}
+
+export function Verdict({ housing, limits, people }: TripsProps) {
   return (
-    <div className="flex flex-col gap-1">
-      <TripDiagram {...trip} />
-      <p className="flex items-baseline justify-between gap-2 text-xs font-semibold">
-        {time(0)}
-        <span className={isInZone ? "text-primary" : "text-destructive"}>{verdict}</span>
-        {time(1)}
+    <span className={cn("text-sm font-semibold", housing.inZone ? "text-primary" : "text-destructive")}>
+      {tripVerdict(housing, limits, people)}
+    </span>
+  );
+}
+
+// On one line: each person's minutes on both sides of the diagram.
+export function TripLine({ housing, limits, people }: TripsProps) {
+  const times = tripTimes(housing);
+  return (
+    <div className="relative flex items-center text-sm">
+      <Time minutes={times[0]} person={people[0]} />
+      {/* The badges are half outside. */}
+      <TripDiagram times={times} limits={limits} people={people} className="px-5" />
+      <Time minutes={times[1]} person={people[1]} />
+    </div>
+  );
+}
+
+// The diagram, and the same thing in writing.
+export function TripSummary({ housing, limits, people }: TripsProps) {
+  const times = tripTimes(housing);
+  return (
+    <div className="relative flex flex-col gap-1">
+      <div className="flex">
+        <TripDiagram times={times} limits={limits} people={people} className="px-3" />
+      </div>
+      <p className="flex items-baseline justify-between gap-2">
+        <Time minutes={times[0]} person={people[0]} />
+        <Verdict housing={housing} limits={limits} people={people} />
+        <Time minutes={times[1]} person={people[1]} />
       </p>
     </div>
   );

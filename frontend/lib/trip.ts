@@ -3,13 +3,18 @@ import type { Person } from "./people";
 
 type Pair<T> = [T, T];
 
-export function tripTimes(h: HousingMarker): Pair<number> {
+export type HomeTrips = Pick<
+  HousingMarker,
+  "timeToWork1Minutes" | "timeToWork2Minutes" | "timesOutdated" | "inZone"
+>;
+
+export function tripTimes(h: HomeTrips): Pair<number> {
   return [h.timeToWork1Minutes, h.timeToWork2Minutes];
 }
 
 // Why a housing is in or out of the zone, in a few words.
 export function tripVerdict(
-  h: HousingMarker,
+  h: HomeTrips,
   limits: Pair<number>,
   people: Pair<Person>
 ): string {

@@ -5,7 +5,7 @@ import type { Itinerary } from "./itinerary";
 import type { PlaceTrips } from "./my-places";
 
 export type HousingMarker = {
-  id?: string;
+  id: string;
   lat: number;
   lon: number;
   inZone: boolean;
@@ -24,13 +24,16 @@ export type HousingMarker = {
   placeTrips: PlaceTrips;
 };
 
+// Before it is saved.
+export type NewHousing = Omit<HousingMarker, "id">;
+
 // All that is needed to look for what is around.
 export type Home = Pick<HousingMarker, "lat" | "lon" | "resolvedAddress">;
 
 // The outline of the zone is a few minutes off, a trip is not: the outline only
 // decides when the trips are outdated.
 function isInZone(
-  h: Omit<HousingMarker, "inZone">,
+  h: Omit<NewHousing, "inZone">,
   intersection: PolygonFeature | null,
   limits: [number, number]
 ): boolean {
@@ -43,7 +46,7 @@ export function buildHousingMarker(
   result: HousingResult,
   intersection: PolygonFeature | null,
   limits: [number, number]
-): HousingMarker {
+): NewHousing {
   const marker = {
     lat: result.lat,
     lon: result.lon,

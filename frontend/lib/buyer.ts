@@ -54,6 +54,21 @@ export function answersToRow(answers: BuyerAnswers, userId: string): BuyerAnswer
   };
 }
 
+export const peopleLabel = ({ people }: BuyerAnswers) =>
+  people === 8 ? "8\u00a0personnes ou plus" : `${people}\u00a0personne${people > 1 ? "s" : ""}`;
+
+// "2 personnes, 55 000 € par an, primo-accédants".
+export function answersLabel(answers: BuyerAnswers): string {
+  const income = `${answers.income.toLocaleString("fr-FR")}\u00a0€ par an`;
+  const owned = {
+    still: "encore propriétaires",
+    recently: "propriétaires il y a moins de 2 ans",
+    over_2_years: "primo-accédants",
+    over_10_years: "primo-accédants",
+  };
+  return [peopleLabel(answers), income, owned[answers.lastOwned]].join(", ");
+}
+
 // What the form fields hold: "yes" or "no" for the questions that ask for it.
 export type BuyerForm = Record<keyof BuyerAnswers, string>;
 

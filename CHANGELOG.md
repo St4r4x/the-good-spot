@@ -5,6 +5,36 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-26
+
+### Added
+- Trois espaces : la carte, les logements et « Notre projet », dans une barre en bas de l'écran sur
+  un téléphone et dans des onglets sur un ordinateur.
+- La fiche d'un logement tient sur un écran : une ligne par sujet (trajets, prix, aides, écoles,
+  autour, nos lieux, annonce et notes) avec l'essentiel, le détail à un geste.
+- « Notre projet » réunit ce qui vaut pour tous les logements : les trajets, les réponses sur les
+  aides, vos lieux et ce qui compte autour.
+- Le bouton Retour du téléphone remonte d'un écran, et recharger la page rouvre le même.
+
+### Changed
+- La carte met la zone commune en avant : ce qui est en dehors est voilé, et son vert s'éclaircit
+  en zoomant.
+- Les lieux ne sont plus regroupés dans de gros ronds chiffrés : une icône quand il y a la place,
+  sinon un petit point, et les types rares visibles de loin.
+- Toucher un logement sur la carte montre ses trajets et l'essentiel en bas de l'écran, au lieu
+  d'une bulle.
+- La liste aligne les prix, et le statut se change d'un geste dans la fiche.
+- Le prix et la surface sont demandés en premier après le test d'une adresse.
+
+### Fixed
+- Un logement qui n'a pas pu être enregistré n'est plus affiché comme s'il l'était : le site le dit
+  et garde l'adresse pour réessayer.
+- Les bulles de la carte utilisent la même police que le reste du site.
+
+### Removed
+- Le menu du compte et le panneau repliable du téléphone. « Se déconnecter » est dans « Notre
+  projet ».
+
 ## [2.9.1] - 2026-12-26
 
 ### Fixed

@@ -1,4 +1,4 @@
-import type { Home } from "./housing";
+import type { Home, HousingMarker } from "./housing";
 import type { HousingDetails } from "./housing-details";
 import { loadPlacesFile } from "./places";
 import { metersBetween } from "./pois";
@@ -102,6 +102,17 @@ export function comparePrice(
     label: label(byMeter, neighbours.middle, market),
     positions: pricePositions(neighbours, byMeter),
   };
+}
+
+// In a few words. Null when there is nothing to compare it with.
+export function priceLabel(
+  { details, isNew }: Pick<HousingMarker, "details" | "isNew">,
+  area: AreaPrices
+): string | null {
+  const { price, surface } = details;
+  if (price === null || surface === null || isRent(details)) return null;
+  const neighbours = neighboursOf(area, surface);
+  return neighbours && comparePrice(price, surface, neighbours, isNew ? "new" : "old").label;
 }
 
 export function trendLabel([name, percent]: NonNullable<AreaPrices["trend"]>): string {

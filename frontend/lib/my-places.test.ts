@@ -21,7 +21,7 @@ const place = (id: string, over: Partial<MyPlace> = {}): MyPlace => ({
 const POOL = place("p");
 const CLUB = place("q", { name: "Club" });
 
-const housing = (id: string | undefined, placeTrips: PlaceTrips = {}): HousingMarker => ({
+const housing = (id: string, placeTrips: PlaceTrips = {}): HousingMarker => ({
   id,
   lat: 48.9,
   lon: 2.4,
@@ -95,8 +95,7 @@ describe("missingTrips", () => {
     for (const batch of batches) expect(batch.homes.length * batch.places.length).toBeLessThan(21);
   });
 
-  it("leaves out housings that are not saved, and counts one address once", () => {
-    expect(missingTrips([housing(undefined)], [POOL], new Set())).toEqual([]);
+  it("counts one address once", () => {
     const same = { ...CLUB, lat: POOL.lat, lon: POOL.lon };
     expect(missingTrips([housing("a")], [POOL, same], new Set())[0].places).toHaveLength(1);
   });
