@@ -5,6 +5,25 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-27
+
+### Added
+- Coller le lien d'une annonce Bien'ici suffit pour la tester : le prix, la surface, le neuf ou
+  l'ancien et le lieu approximatif se remplissent, à vérifier dans la fiche. Le lien d'un autre site
+  est gardé, et l'adresse demandée.
+- Sur un téléphone Android où l'application est installée, « Partager » une annonce puis choisir
+  « Good Spot » la teste directement.
+- Un lieu approximatif est annoncé (« Près du 5 Rue Daguerre », « Lieu donné à 50 m près ») ;
+  « Préciser » donne la vraie adresse et refait les calculs.
+- Les questions sur les aides demandent qui empruntera et quel est votre apport : l'un peut apporter
+  de l'argent pendant que l'autre emprunte. Les conditions de propriété et d'emploi ne portent alors
+  que sur la personne qui emprunte.
+
+### Changed
+- Le prêt à taux zéro tient compte de l'apport : il ne peut pas dépasser ce que permettent les
+  autres prêts. Les réponses déjà données restent valables ; les deux nouvelles sont « À indiquer ».
+- Un prix s'écrit avec ses espaces dans les champs, comme partout ailleurs.
+
 ## [3.1.0] - 2026-12-27
 
 ### Added

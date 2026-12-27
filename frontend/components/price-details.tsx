@@ -234,16 +234,20 @@ function Energy({ labels, surface }: { labels: EnergyLabel[]; surface: number | 
   );
 }
 
+const noLabels = async () => null;
+
 // The price of a flat among those of the sales around, and its energy label.
 export function PriceDetails(editable: EditableHousing) {
   const { housing } = editable;
   const { isNew, details } = housing;
   const area = usePrices(housing, "old");
-  const labels = useAnswer(energyLabels, housing);
+  // They are those of one building, not of the ones around.
+  const isApproximate = housing.locationMeters !== null;
+  const labels = useAnswer(isApproximate ? noLabels : energyLabels, housing);
   return (
     <div className="flex flex-col gap-5 pt-5 text-sm">
       <PriceForm {...editable} />
-      {area === null && labels === null && (
+      {area === null && labels === null && !isApproximate && (
         <p>Les prix et les étiquettes énergie ne sont pas connus à cette adresse.</p>
       )}
       {area !== null && (
@@ -266,6 +270,10 @@ export function PriceDetails(editable: EditableHousing) {
               En Île-de-France, presque tous les appartements neufs sont classés A, B ou C.
             </p>
           )}
+        </Part>
+      ) : isApproximate ? (
+        <Part title="Énergie">
+          <p>Précisez l&apos;adresse sur la fiche pour voir les étiquettes de l&apos;immeuble.</p>
         </Part>
       ) : (
         labels !== null && (

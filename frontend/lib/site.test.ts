@@ -46,4 +46,9 @@ it("installs as an app that opens on the map", async () => {
     ["512x512", "maskable"],
   ]);
   for (const { src } of icons ?? []) expect(src).toMatch(/^\/the-good-spot\/icon/);
+  expect(manifest().share_target).toEqual({
+    action: "/the-good-spot/app/",
+    method: "GET",
+    params: { title: "title", text: "text", url: "url" },
+  });
 });

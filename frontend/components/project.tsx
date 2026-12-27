@@ -78,7 +78,7 @@ export function Project({
         >
           <p className="text-sm text-muted-foreground">
             {answers === "none"
-              ? "Prêt à taux zéro, prêt Action Logement… Cinq questions suffisent."
+              ? "Prêt à taux zéro, prêt Action Logement… Quelques questions suffisent."
               : `${answersLabel(answers)}. Les montants sont sur la fiche de chaque logement.`}
           </p>
         </Section>

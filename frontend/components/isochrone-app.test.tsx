@@ -16,6 +16,8 @@ const { router, db, map } = vi.hoisted(() => ({
   db: {
     responses: {} as Record<string, unknown>,
     sent: [] as { table: string; op: string; payload?: unknown; id?: unknown }[],
+    // Its address then holds the session.
+    isBackFromGoogle: false,
   },
 }));
 
@@ -41,10 +43,15 @@ vi.mock("next/dynamic", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   supabase: {
     auth: {
-      getSession: () =>
-        Promise.resolve({
-          data: { session: { user: { id: "u1", email: "a@b.fr" }, access_token: "t" } },
-        }),
+      getSession: async () => {
+        // As the real one does, once it has read the session that Google sent back.
+        if (db.isBackFromGoogle) {
+          db.isBackFromGoogle = false;
+          await Promise.resolve();
+          window.location.hash = "";
+        }
+        return { data: { session: { user: { id: "u1", email: "a@b.fr" }, access_token: "t" } } };
+      },
       signOut: async () => ({ error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
     },
@@ -126,6 +133,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/app/");
   router.replace.mockClear();
   db.sent = [];
+  db.isBackFromGoogle = false;
   db.responses = {
     "profiles.select": { data: { user_id: "u1", first_name: "Léa" }, error: null },
     "workplaces.select": {
@@ -150,7 +158,11 @@ beforeEach(() => {
     vi.fn(async (url: string) => ({
       ok: true,
       json: async () =>
-        url.includes("/api/place")
+        url.includes("bienici.com")
+          ? { price: 420000, surfaceArea: 58, newProperty: true, city: "Ville-sur-Lac", blurInfo: { type: "disk", radius: 50, position: { lat: 48.87, lon: 2.33 } } }
+          : url.includes("/geocodage/reverse")
+          ? { features: [{ geometry: { coordinates: [2.3301, 48.8701] }, properties: { type: "housenumber", name: "7 Rue du Lac", postcode: "92999", city: "Ville-sur-Lac", distance: 13 } }] }
+          : url.includes("/api/place")
           ? { resolved_address: "1 Rue du Bassin", lat: 48.9, lon: 2.35 }
           : url.includes("/api/trips")
           ? { trips: tripsAnswer(new URL(url, "http://x").searchParams) }
@@ -204,7 +216,7 @@ const back = async (hash: string) => {
 const row = (address: string) => screen.getByRole("link", { name: address }).closest("li")!;
 const computeZone = () => fireEvent.click(screen.getByRole("button", { name: "Calculer la zone" }));
 const testAddress = (address: string) => {
-  fireEvent.change(screen.getByLabelText("Adresse de l'annonce"), { target: { value: address } });
+  fireEvent.change(screen.getByLabelText("Lien ou adresse de l'annonce"), { target: { value: address } });
   fireEvent.click(screen.getByRole("button", { name: "Tester" }));
 };
 const changeWorkplace2 = async () => {
@@ -300,7 +312,7 @@ describe("the saved search", () => {
     const upsert = db.sent.find((r) => r.op === "upsert")!.payload;
     expect(upsert).toMatchObject({ minutes: 30, minutes2: 15, modes2: ["bicycle"] });
 
-    follow("Tester l'adresse d'une annonce");
+    follow("Lien ou adresse d'une annonce");
     testAddress("5 rue du Temple");
     await waitFor(() => expect(calls("/api/housing")).toHaveLength(1));
     expect(calls("/api/housing")[0]).toMatchObject({
@@ -483,7 +495,7 @@ describe("a housing", () => {
   it("opens once tested, saved with how to get to work", async () => {
     db.responses["housing_searches.insert"] = { data: housingRow("h3", "Logement C", 2.33), error: null };
     await openAt();
-    follow("Tester l'adresse d'une annonce");
+    follow("Lien ou adresse d'une annonce");
     testAddress("5 rue du Temple");
     await at("#logements/h3");
     expect(screen.getByRole("heading", { name: "Logement C" })).toBe(document.activeElement);
@@ -495,12 +507,109 @@ describe("a housing", () => {
     await back("");
   });
 
+  describe("from the link of its listing", () => {
+    const LINK = "https://www.bienici.com/annonce/vente/ville-sur-lac/appartement/2pieces/agence-123";
+    const read = {
+      ...housingRow("h3", "7 Rue du Lac, 92999 Ville-sur-Lac, France", 2.33),
+      price: 420000,
+      surface: 58,
+      is_new: true,
+      listing_url: LINK,
+      location_meters: 50,
+    };
+    beforeEach(() => {
+      db.responses["housing_searches.insert"] = { data: read, error: null };
+    });
+
+    it("is saved with what the listing says, to check", async () => {
+      await openAt("#tester");
+      testAddress(`Voir ${LINK}`);
+      await at("#logements/h3");
+      expect(calls("/api/housing")).toMatchObject([{ address: "7 Rue du Lac, 92999 Ville-sur-Lac, France" }]);
+      expect(db.sent.find((r) => r.op === "insert")!.payload).toMatchObject({
+        price: 420000,
+        surface: 58,
+        is_new: true,
+        listing_url: LINK,
+        location_meters: 50,
+      });
+      expect(screen.getByRole("heading", { name: "Près du 7 Rue du Lac" })).toBe(document.activeElement);
+      db.responses["housing_searches.update"] = { data: read, error: null };
+      fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+      await waitFor(() => expect(screen.queryByText("D'après l'annonce")).toBeNull());
+      expect(screen.getByRole("link", { name: /^Prix/ })).toBeTruthy();
+    });
+
+    it("can be given its exact address later", async () => {
+      db.responses["housing_searches.select"] = { data: [read], error: null };
+      await openAt("#logements/h3");
+      fireEvent.click(screen.getByRole("button", { name: "Préciser" }));
+      fireEvent.change(screen.getByLabelText("Adresse exacte"), { target: { value: "9 rue du Lac" } });
+      db.responses["housing_searches.update"] = {
+        data: { ...read, resolved_address: "9 Rue du Lac, 92999 Ville-sur-Lac, France", location_meters: null },
+        error: null,
+      };
+      fireEvent.click(screen.getByRole("button", { name: "Recalculer" }));
+      expect(await screen.findByRole("heading", { name: "9 Rue du Lac" })).toBe(document.activeElement);
+      expect(updates().at(-1)!.payload).toMatchObject({ location_meters: null });
+      expect(screen.queryByText(/^Lieu donné/)).toBeNull();
+    });
+
+    it("stays approximate when only its trips are computed again", async () => {
+      db.responses["housing_searches.select"] = {
+        data: [{ ...read, created_at: "2026-07-01T00:00:00Z" }],
+        error: null,
+      };
+      await openAt("#logements/h3");
+      fireEvent.click(screen.getByRole("button", { name: /^Recalculer/ }));
+      await waitFor(() => expect(updates().at(-1)?.payload).toMatchObject({ location_meters: 50 }));
+    });
+
+    it("opens again instead of being added twice", async () => {
+      db.responses["housing_searches.select"] = { data: [read], error: null };
+      await openAt("#tester");
+      testAddress("https://www.bienici.com/annonce/agence-123?q=1");
+      await at("#logements/h3");
+      expect(calls("/api/housing")).toEqual([]);
+      expect(calls("/realEstateAd.json")).toEqual([]);
+    });
+
+    it("is tested at once when another app shares it", async () => {
+      await openAt(`/app/?text=${encodeURIComponent(`Voir ${LINK}`)}`);
+      await at("#logements/h3");
+      expect(window.location.search).toBe("");
+      expect(calls("/api/housing")).toHaveLength(1);
+    });
+
+    it("is tested when it was shared before signing in with Google", async () => {
+      sessionStorage.setItem("shared-listing", LINK);
+      db.isBackFromGoogle = true;
+      await openAt("/app/#access_token=abc");
+      await at("#logements/h3");
+      expect(calls("/api/housing")).toHaveLength(1);
+    });
+
+    it("is not placed where the server did not find it", async () => {
+      const answer = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) => {
+        const resp = await answer(url, init);
+        if (!String(url).includes("/api/housing")) return resp;
+        return { ...resp, json: async () => ({ ...(await resp.json()), lat: 48.8 }) } as Response;
+      });
+      await openAt("#tester");
+      testAddress(LINK);
+      expect((await screen.findByRole("alert")).textContent).toMatch(/n'a pas été retrouvée/);
+      expect(screen.getByLabelText<HTMLInputElement>("Adresse du logement").value).toMatch(/^7 Rue du Lac/);
+      expect(db.sent.some((r) => r.op === "insert")).toBe(false);
+    });
+  });
+
   it("is not added when it could not be saved, and its address is not lost", async () => {
     db.responses["housing_searches.insert"] = failure;
     await openAt("#tester");
     testAddress("5 rue du Temple");
     expect((await screen.findByRole("alert")).textContent).toMatch(/pas pu être enregistré/);
-    expect((screen.getByLabelText("Adresse de l'annonce") as HTMLInputElement).value).toBe(
+    expect((screen.getByLabelText("Lien ou adresse de l'annonce") as HTMLInputElement).value).toBe(
       "5 rue du Temple"
     );
     expect(map.props.housingMarkers).toHaveLength(2);
@@ -785,9 +894,11 @@ describe("buying a home", () => {
   const answersRow = {
     user_id: "u1",
     people: 2,
+    is_single_borrower: false,
     last_owned: "over_10_years",
     is_exempt: false,
     income: 55000,
+    savings: 40000,
     is_private_employee: true,
     is_social_tenant: false,
   };
@@ -821,7 +932,7 @@ describe("buying a home", () => {
 
   it("saves the answers in the account, then erases them", async () => {
     await openAt("#logements/h1/aides");
-    expect(await screen.findByText("Appartement ancien à 420 000 €, 2 personnes")).toBeTruthy();
+    expect(await screen.findByText("Appartement ancien à 420 000 €, 2 personnes, 40 000 € d'apport")).toBeTruthy();
     follow("Modifier nos réponses");
     follow(/^Revenus fiscaux/);
     fireEvent.change(screen.getByLabelText(/^Revenus de/), { target: { value: "90000" } });
@@ -834,7 +945,7 @@ describe("buying a home", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Effacer nos réponses" }));
     await at("#logements/h1");
-    expect(await screen.findByRole("link", { name: "Répondre à 5 questions" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Répondre à 7 questions" })).toBeTruthy();
     expect(deletes()).toEqual([{ table: "buyer_answers", op: "delete", id: "u1" }]);
   });
 

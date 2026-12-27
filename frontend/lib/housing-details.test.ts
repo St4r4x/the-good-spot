@@ -63,6 +63,8 @@ describe("parseListingUrl", () => {
 describe("parseDetailsForm", () => {
   it("round-trips a full form", () => {
     expect(parseDetailsForm(detailsToForm(FULL))).toEqual({ details: FULL });
+    // As it is written everywhere else.
+    expect(detailsToForm({ ...FULL, price: 420_000 }).price.replace(/\s/g, " ")).toBe("420 000");
   });
 
   it("accepts French number formats", () => {

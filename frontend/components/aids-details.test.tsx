@@ -28,7 +28,7 @@ describe("AidsDetails", () => {
     const text = await show(420_000, 58, true);
     expect(text()).toContain("Prêt à taux zéro (PTZ)90 000 €");
     expect(text()).toContain("Prêt Action Logementjusqu'à 30 000 €");
-    expect(text()).toContain("Appartement neuf à 420 000 €, 2 personnes");
+    expect(text()).toContain("Appartement neuf à 420 000 €, 2 personnes, 40 000 € d'apport");
     for (const title of ["Pour ce logement", "Pas accessible", "À chercher ailleurs"]) {
       expect(screen.getByRole("heading", { name: title })).toBeTruthy();
     }

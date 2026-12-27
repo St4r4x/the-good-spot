@@ -5,6 +5,7 @@ import {
   buildHousingMarker,
   housingOrder,
   refreshHousing,
+  splitHome,
   type HousingMarker,
 } from "./housing";
 import { NO_DETAILS } from "./housing-details";
@@ -31,6 +32,17 @@ const result = (over: Partial<HousingResult>): HousingResult => ({
 });
 
 const LIMITS: [number, number] = [30, 30];
+
+describe("splitHome", () => {
+  it("says when the address is only the nearest one", () => {
+    const home = { resolvedAddress: "7 Rue du Lac, 92999 Ville-sur-Lac, France", locationMeters: null };
+    expect(splitHome(home)).toEqual({ street: "7 Rue du Lac", town: "Ville-sur-Lac" });
+    expect(splitHome({ ...home, locationMeters: 50 }).street).toBe("Près du 7 Rue du Lac");
+    // The server may only find the street.
+    const street = { resolvedAddress: "Rue du Lac, 92999 Ville-sur-Lac, France", locationMeters: 50 };
+    expect(splitHome(street).street).toBe("Rue du Lac");
+  });
+});
 
 describe("buildHousingMarker", () => {
   it("is in the zone when both trips are within their limit, whatever the outline says", () => {

@@ -1,3 +1,4 @@
+import { splitAddress } from "./address";
 import type { HousingResult } from "./api";
 import { isPointInPolygon, type PolygonFeature } from "./geo";
 import { NO_DETAILS, type HousingDetails } from "./housing-details";
@@ -20,6 +21,8 @@ export type HousingMarker = {
   details: HousingDetails;
   // Sold before anyone lived in it.
   isNew: boolean;
+  // How far from the address it can be, when it comes from a listing. Null for one that was given.
+  locationMeters: number | null;
   // To the places this person added.
   placeTrips: PlaceTrips;
 };
@@ -29,6 +32,16 @@ export type NewHousing = Omit<HousingMarker, "id">;
 
 // All that is needed to look for what is around.
 export type Home = Pick<HousingMarker, "lat" | "lon" | "resolvedAddress">;
+
+// How to name it. A listing seldom gives more than what is near.
+export function splitHome({
+  resolvedAddress,
+  locationMeters,
+}: Pick<HousingMarker, "resolvedAddress" | "locationMeters">): { street: string; town: string | null } {
+  const { street, town } = splitAddress(resolvedAddress);
+  const isNumbered = /^\d/.test(street);
+  return { street: locationMeters !== null && isNumbered ? `Près du ${street}` : street, town };
+}
 
 // The outline of the zone is a few minutes off, a trip is not: the outline only
 // decides when the trips are outdated.
@@ -56,6 +69,7 @@ export function buildHousingMarker(
     itineraries: [result.trip_to_work1, result.trip_to_work2] as HousingMarker["itineraries"],
     details: NO_DETAILS,
     isNew: false,
+    locationMeters: null,
     placeTrips: {},
   };
   return { ...marker, inZone: isInZone(marker, intersection, limits) };

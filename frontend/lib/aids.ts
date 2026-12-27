@@ -46,12 +46,13 @@ const PTZ_BRACKETS: Record<PtzZone, number[]> = {
 };
 
 // For each bracket, with the last one for any higher income: which part of the cost is lent
-// for a flat, how long before paying back, and for how long. In years.
+// for a flat, how many times the other loans it can be at most, how long before paying back, and
+// for how long. In years.
 const PTZ_LOANS = [
-  { share: 0.5, waiting: 10, paying: 15 },
-  { share: 0.4, waiting: 8, paying: 12 },
-  { share: 0.4, waiting: 2, paying: 13 },
-  { share: 0.2, waiting: 0, paying: 10 },
+  { share: 0.5, byOtherLoans: 1.25, waiting: 10, paying: 15 },
+  { share: 0.4, byOtherLoans: 1, waiting: 8, paying: 12 },
+  { share: 0.4, byOtherLoans: 1, waiting: 2, paying: 13 },
+  { share: 0.2, byOtherLoans: 1, waiting: 0, paying: 10 },
 ];
 
 // The price divided by this counts as an income, when it is more.
@@ -130,7 +131,7 @@ const ptzZone = (zone: Zone): PtzZone => (zone === "Abis" ? "A" : zone);
 // The condition is only for those who borrow, not for all those who will live there:
 // https://www.ecologie.gouv.fr/politiques-publiques/pret-taux-zero-ptz
 const BORROW_ALONE =
-  "Seuls ceux qui empruntent sont concernés : si l'un de vous peut emprunter seul, répondez pour cette personne.";
+  "Seuls ceux qui empruntent sont concernés : si l'un de vous peut emprunter seul, changez la réponse à « Qui empruntera ? ».";
 
 function ptz(answers: BuyerAnswers, housing: Housing, zone: PtzZone): Aid {
   const { price, isNew } = housing;
@@ -139,7 +140,9 @@ function ptz(answers: BuyerAnswers, housing: Housing, zone: PtzZone): Aid {
   const ceiling = atMost(PTZ_INCOME[zone], count);
   if (!isFirstTimeBuyer(answers)) {
     const couldBorrowAlone =
-      count > 1 && ptz({ ...answers, lastOwned: "over_10_years" }, housing, zone).kind === "here";
+      count > 1 &&
+      !answers.isSingleBorrower &&
+      ptz({ ...answers, lastOwned: "over_10_years" }, housing, zone).kind === "here";
     return no(name, couldBorrowAlone ? `${notOwnerFor(2)} ${BORROW_ALONE}` : notOwnerFor(2));
   }
   if (answers.income > ceiling) return no(name, tooMuch(ceiling, count));
@@ -162,22 +165,40 @@ function ptz(answers: BuyerAnswers, housing: Housing, zone: PtzZone): Aid {
 
   const income = Math.max(answers.income, costIncome) / atMost(PTZ_FAMILY, count);
   const bracket = PTZ_BRACKETS[zone].findIndex((limit) => income <= limit);
-  const { share, waiting, paying } = PTZ_LOANS.at(bracket)!;
+  const { share, byOtherLoans, waiting, paying } = PTZ_LOANS.at(bracket)!;
   const isExact = isNew && cost !== null;
   const mostCost = atMost(PTZ_COST[zone], count);
-  const amount = share * (isExact ? Math.min(cost, mostCost) : mostCost);
+  const shared = share * (isExact ? Math.min(cost, mostCost) : mostCost);
+  // Both loans pay what the savings do not.
+  const savings = isExact ? answers.savings : null;
+  const borrowed = savings === null ? null : cost! - savings;
+  if (borrowed !== null && borrowed <= 0) {
+    return no(name, "Il complète un autre prêt, et votre apport couvre déjà le prix.");
+  }
+  const most = borrowed === null ? Infinity : (borrowed * byOtherLoans) / (1 + byOtherLoans);
+  const amount = Math.min(shared, most);
   const monthly = `${euros(amount / (paying * 12))} par mois`;
   const payments = isExact ? monthly : "un remboursement";
+  const times = byOtherLoans === 1 ? "" : "1,25 fois ";
   const sentences = [
     !isNew && "Avec des travaux d'au moins 25\u00a0% du coût total, pour une étiquette énergie D ou mieux.",
     isExact &&
-      `${share * 100}\u00a0% du prix${cost > mostCost ? `, compté jusqu'à ${euros(mostCost)}` : ""}.`,
+      `${share * 100}\u00a0% du prix${cost > mostCost ? `, compté jusqu'à ${euros(mostCost)}` : ""}${
+        most < shared ? `, mais pas plus que ${times}vos autres prêts : votre apport le limite` : ""
+      }.`,
     "Sans intérêts.",
     waiting
       ? `Rien à rembourser pendant ${waiting} ans, puis ${payments} pendant ${paying} ans.`
       : `${isExact ? monthly : "Un remboursement"} pendant ${paying} ans.`,
-    `Au plus ${share === 0.5 ? "1,25 fois " : ""}le montant de vos autres prêts.`,
+    borrowed === null
+      ? `Au plus ${times}le montant de vos autres prêts${
+          isExact ? " : ajoutez votre apport pour le vérifier" : ""
+        }.`
+      : `${savings ? `Avec ${euros(savings)} d'apport` : "Sans apport"}, il resterait ${euros(borrowed - amount)} à emprunter.`,
     cost === null && "Ajoutez le prix du logement pour le montant exact.",
+    // No official page tells which part of the price counts then.
+    answers.isSingleBorrower &&
+      "Si l'autre personne achète aussi sans emprunter, faites confirmer ce montant par la banque ou un conseiller ADIL.",
   ];
   return {
     name,
@@ -245,7 +266,11 @@ function lowerFees(answers: BuyerAnswers, { price }: Housing): Aid {
     value: price === null ? "0,5\u00a0% du prix" : `jusqu'à ${euros(price * ADDED_FEES)}`,
     isAmount: price !== null,
     details:
-      "Pour une première résidence principale, vous ne payez pas la hausse de 0,5\u00a0% que presque tous les départements ont votée. Dites-le au notaire.",
+      "Pour une première résidence principale, vous ne payez pas la hausse de 0,5\u00a0% que presque tous les départements ont votée. Dites-le au notaire." +
+      // The fees are about who buys, not about who borrows.
+      (answers.isSingleBorrower
+        ? " Si l'autre achète aussi et a été propriétaire récemment, seulement pour votre part."
+        : ""),
   };
 }
 

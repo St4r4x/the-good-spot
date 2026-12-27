@@ -1,13 +1,5 @@
+import { attempt } from "./attempt";
 import { NO_ANSWERS, type BuyerForm } from "./buyer";
-
-// Both are only a help: a browser can refuse to keep anything.
-function attempt<T>(action: () => T, otherwise: T): T {
-  try {
-    return action();
-  } catch {
-    return otherwise;
-  }
-}
 
 const draftKey = (userId: string) => `buyer-draft-${userId}`;
 

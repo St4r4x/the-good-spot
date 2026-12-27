@@ -15,7 +15,8 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    (union — atteignable par au moins un des moyens choisis), et affiche
    l'intersection des deux lieux sur la carte : c'est la zone où habiter satisfait
    les deux trajets.
-3. Teste une adresse de logement candidate (« Tester ») : l'app géocode l'adresse, calcule le
+3. Teste un logement (« Tester ») : colle le lien d'une annonce Bien'ici, dont le prix, la
+   surface et le lieu approximatif se remplissent, ou donne une adresse. L'app calcule le
    meilleur trajet réel (parmi les moyens de transport choisis) vers chacun des
    deux lieux de travail, avec les lignes à prendre et les correspondances, et dit
    si les deux durées conviennent. Touche un logement sur la carte pour y voir ses
@@ -39,7 +40,7 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    le compare aux ventes voisines (en Île-de-France), et retrouve les étiquettes énergie
    connues à son adresse. Un appartement neuf est comparé au neuf, avec le prix de l'ancien à
    côté. Un repère, pas une estimation : l'étage, l'état ou une terrasse n'y sont pas comptés.
-9. Trouve vos aides à l'achat : cinq questions, posées une à la fois dès qu'un prix est connu,
+9. Trouve vos aides à l'achat : quelques questions, posées une à la fois dès qu'un prix est connu,
    donnent pour chaque logement le prêt à taux zéro et ses mensualités, le prêt Action
    Logement, les frais de notaire réduits, la TVA à 5,5 % ou le bail réel solidaire, et la
    raison de chaque refus.
@@ -56,7 +57,8 @@ C'est une web app : rien à télécharger d'un store, et elle est toujours à jo
 - **iPhone (Safari)** : bouton Partager, puis « Sur l'écran d'accueil ».
 - **Ordinateur (Chrome, Edge)** : icône d'installation dans la barre d'adresse.
 
-Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
+Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau. Sur Android, elle est
+aussi dans la liste « Partager » : une annonce partagée est testée directement.
 
 ## Stack
 
@@ -96,6 +98,11 @@ Elle s'ouvre alors sur la carte, en plein écran. Elle a besoin du réseau.
 - **Étiquettes énergie** : [ADEME](https://data.ademe.fr/datasets/dpe03existant) (Licence
   Ouverte). Ouvrir une fiche envoie l'adresse du logement à l'IGN, qui en donne le numéro, puis
   ce numéro à l'ADEME.
+- **Annonces** : [Bien'ici](https://www.bienici.com/), une seule à la fois, lue par le navigateur
+  quand la personne donne son lien. Seuls le prix, la surface, le neuf ou l'ancien et la position
+  approximative sont gardés, avec le lien ; l'IGN donne l'adresse la plus proche. Ce n'est pas un
+  service officiel, et leurs conditions demandent un accord pour réutiliser leur contenu : la
+  lecture peut s'arrêter à tout moment, et l'app demande alors l'adresse.
 - **Adresses, vélo et lieux des autres régions** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.

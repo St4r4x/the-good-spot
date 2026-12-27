@@ -8,14 +8,16 @@ import { UpLink } from "@/components/view-link";
 import {
   answerError,
   answersToForm,
+  borrowersLabel,
+  changeAnswer,
   formToAnswers,
   incomeYears,
-  isRecentOwner,
-  LAST_OWNED_LABELS,
+  lastOwnedLabels,
   peopleOptionLabel,
   QUESTION_FIELDS,
   questionsFor,
   type BuyerAnswers,
+  type BuyerForm,
   type Question,
   type SavedAnswers,
 } from "@/lib/buyer";
@@ -39,10 +41,11 @@ type Asked = {
   title: string;
   help?: string;
   cases?: string[];
-  // None for the income, which is typed.
   options?: { value: string; label: string }[];
   // Short enough to be side by side.
   isGrid?: boolean;
+  // For those that are typed, in euros.
+  amount?: { label: string; hint: string };
 };
 
 const YES_NO = [
@@ -50,7 +53,16 @@ const YES_NO = [
   { value: "no", label: "Non" },
 ];
 
-const ASKED: Record<Question, Asked> = {
+const DISABILITY =
+  "Un futur occupant a une carte mobilité avec la mention invalidité, une invalidité de 2e ou 3e catégorie, l'AAH ou l'AEEH.";
+
+const toOptions = (labels: Record<string, string>) =>
+  Object.entries(labels).map(([value, label]) => ({ value, label }));
+
+const years = incomeYears();
+
+// "alone" is what changes when only one of them borrows.
+const ASKED: Record<Question, Asked & { alone?: Partial<Asked> }> = {
   personnes: {
     title: "Combien serez-vous dans le logement ?",
     help: "Adultes et enfants. Vos réponses serviront pour tous vos logements.",
@@ -60,28 +72,64 @@ const ASKED: Record<Question, Asked> = {
     })),
     isGrid: true,
   },
+  emprunteurs: {
+    title: "Qui empruntera ?",
+    help: "Certaines aides ne regardent que la personne qui emprunte. L'autre peut apporter de l'argent sans emprunter.",
+    options: toOptions({ no: borrowersLabel(false), yes: borrowersLabel(true) }),
+  },
   proprietaires: {
     title: "Avez-vous été propriétaires de votre résidence principale ?",
-    help: "Le logement où vous habitez ou habitiez, pas celui que vous louez à d'autres. Répondez pour ceux qui emprunteront : si vos réponses diffèrent, choisissez la plus récente.",
-    options: Object.entries(LAST_OWNED_LABELS).map(([value, label]) => ({ value, label })),
+    help: "Le logement où vous habitez ou habitiez, pas celui que vous louez à d'autres. Si vos réponses diffèrent, choisissez la plus récente.",
+    options: toOptions(lastOwnedLabels(false)),
+    alone: {
+      title: "La personne qui emprunte a-t-elle été propriétaire de sa résidence principale ?",
+      help: "Le logement où elle habite ou habitait, pas celui qu'elle loue à d'autres. En posséder une part compte aussi. Ce que l'autre possède seul ne compte pas.",
+      options: toOptions(lastOwnedLabels(true)),
+    },
   },
   exceptions: {
     title: "Êtes-vous dans l'un de ces cas ?",
     cases: [
       "Vous n'avez que l'usufruit ou la nue-propriété de votre résidence principale.",
-      "Un futur occupant a une carte mobilité avec la mention invalidité, une invalidité de 2e ou 3e catégorie, l'AAH ou l'AEEH.",
+      DISABILITY,
       "Une catastrophe a rendu votre logement inhabitable depuis moins de 2 ans.",
     ],
     options: YES_NO,
+    alone: {
+      cases: [
+        "La personne qui emprunte n'a que l'usufruit ou la nue-propriété de sa résidence principale.",
+        DISABILITY,
+        "Une catastrophe a rendu son logement inhabitable depuis moins de 2 ans.",
+      ],
+    },
   },
   revenus: {
     title: "Quels sont vos revenus ?",
     help: "Additionnez les « revenus fiscaux de référence » de toutes les personnes qui vivront dans le logement.",
+    amount: {
+      label: `Revenus de ${years.income}, en euros par an`,
+      hint: `C'est écrit sur la première page de vos avis d'impôt ${years.notice}, pour un prêt demandé en ${years.loan}.`,
+    },
+    alone: {
+      help: "Additionnez les « revenus fiscaux de référence » de toutes les personnes qui vivront dans le logement, même celles qui n'empruntent pas.",
+    },
+  },
+  apport: {
+    title: "Quel est votre apport ?",
+    help: "L'argent que vous mettrez dans le prix sans l'emprunter, une fois les frais de notaire payés.",
+    amount: {
+      label: "Apport, en euros",
+      hint: "Écrivez 0 si vous n'en avez pas. Un gros apport peut réduire le prêt à taux zéro, qui dépend de vos autres prêts.",
+    },
+    alone: {
+      help: "L'argent que vous mettrez dans le prix sans l'emprunter, une fois les frais de notaire payés. Comptez aussi celui de la personne qui n'emprunte pas.",
+    },
   },
   entreprise: {
     title: "L'un de vous est-il salarié d'une entreprise privée ?",
     help: "D'au moins 10 salariés, hors secteur agricole. C'est la condition du prêt Action Logement.",
     options: YES_NO,
+    alone: { title: "La personne qui emprunte est-elle salariée d'une entreprise privée ?" },
   },
   "logement-social": {
     title: "Louez-vous un logement social ?",
@@ -90,13 +138,16 @@ const ASKED: Record<Question, Asked> = {
   },
 };
 
-type FieldProps = { question: Question; value: string; onChange: (value: string) => void };
+const askedFor = (question: Question, { isSingleBorrower }: BuyerForm): Asked => ({
+  ...ASKED[question],
+  ...(isSingleBorrower === "yes" && ASKED[question].alone),
+});
 
-function Options({ question, value, onChange, labelledBy, describedBy }: FieldProps & {
-  labelledBy: string;
-  describedBy?: string;
-}) {
-  const { options, isGrid } = ASKED[question];
+type FieldProps = { value: string; onChange: (value: string) => void };
+type OptionsProps = FieldProps &
+  Pick<Asked, "options" | "isGrid"> & { name: string; labelledBy: string; describedBy?: string };
+
+function Options({ name, options, isGrid, value, onChange, labelledBy, describedBy }: OptionsProps) {
   return (
     <div
       role="radiogroup"
@@ -116,7 +167,7 @@ function Options({ question, value, onChange, labelledBy, describedBy }: FieldPr
         >
           <input
             type="radio"
-            name={question}
+            name={name}
             value={option.value}
             checked={value === option.value}
             onChange={() => onChange(option.value)}
@@ -129,15 +180,14 @@ function Options({ question, value, onChange, labelledBy, describedBy }: FieldPr
   );
 }
 
-type IncomeProps = Omit<FieldProps, "question"> & { isWrong: boolean };
+type AmountProps = FieldProps & NonNullable<Asked["amount"]> & { isWrong: boolean };
 
-function Income({ value, onChange, isWrong }: IncomeProps) {
+function Amount({ label, hint, value, onChange, isWrong }: AmountProps) {
   const id = useId();
-  const years = incomeYears();
   return (
     <div className="flex flex-col">
       <Label htmlFor={id} className="pb-2 text-[15px] leading-normal font-semibold">
-        Revenus de {years.income}, en euros par an
+        {label}
       </Label>
       <Input
         id={id}
@@ -151,8 +201,7 @@ function Income({ value, onChange, isWrong }: IncomeProps) {
         className="h-12 text-base"
       />
       <p id={`${id}-help`} className="pt-2.5 text-sm text-muted-foreground">
-        C&apos;est écrit sur la première page de vos avis d&apos;impôt {years.notice}, pour un prêt
-        demandé en {years.loan}.
+        {hint}
       </p>
     </div>
   );
@@ -195,11 +244,9 @@ export function BuyerQuestions({
   const isReady = !isFirstTime || questions.slice(0, index).every((name) => !answerError(name, form));
   const question = known && isReady ? known : questions[0];
   const position = questions.indexOf(question);
-  const next = isFirstTime
-    ? questions[position + 1]
-    : question === "proprietaires" && isRecentOwner(form.lastOwned)
-      ? "exceptions"
-      : undefined;
+  const later = questions.slice(position + 1);
+  // Changing one can lead to others that were not asked, or were about someone else.
+  const next = isFirstTime ? later[0] : later.find((name) => answerError(name, form));
 
   const [shown, setShown] = useState(question);
   if (shown !== question) {
@@ -215,7 +262,7 @@ export function BuyerQuestions({
     isFirstTime && name === questions[0] ? base : { ...base, step: name };
 
   function handleChange(value: string) {
-    const changed = { ...form, [QUESTION_FIELDS[question]]: value };
+    const changed = changeAnswer(form, question, value);
     setForm(changed);
     setError(null);
     if (isFirstTime) keepDraft(userId, changed);
@@ -240,9 +287,9 @@ export function BuyerQuestions({
     }
   }
 
-  const { title, help, cases, options } = ASKED[question];
+  const { title, help, cases, options, isGrid, amount } = askedFor(question, form);
   const hasHelp = help !== undefined || cases !== undefined;
-  const field = { question, value: form[QUESTION_FIELDS[question]], onChange: handleChange };
+  const field = { value: form[QUESTION_FIELDS[question]], onChange: handleChange };
 
   return (
     <form ref={topRef} onSubmit={handleSubmit} noValidate className="flex min-h-full flex-col px-5">
@@ -292,21 +339,23 @@ export function BuyerQuestions({
             </ul>
           )}
         </div>
-        {options ? (
+        {amount ? (
+          <Amount {...field} {...amount} isWrong={error !== null} />
+        ) : (
           <Options
             {...field}
+            {...{ options, isGrid }}
+            name={question}
             labelledBy={`${id}-title`}
             describedBy={hasHelp ? `${id}-help` : undefined}
           />
-        ) : (
-          <Income {...field} isWrong={error !== null} />
         )}
         {error && (
           <p role="alert" className="pt-4 text-sm font-semibold text-destructive">
             {error}
           </p>
         )}
-        {question === "revenus" && (
+        {amount && (
           <p className="mt-6 flex items-start gap-2.5 rounded-xl bg-muted px-4 py-3.5 text-sm">
             <KeyRound aria-hidden className="mt-px size-4.5 shrink-0 text-muted-foreground" />
             Gardé dans votre compte, pour calculer vos aides. Modifiable ou effaçable dans Notre

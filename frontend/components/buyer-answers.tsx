@@ -4,7 +4,8 @@ import type { AidsView, Buyer } from "@/components/buyer-questions";
 import { LineLink } from "@/components/line-link";
 import { Button } from "@/components/ui/button";
 import {
-  LAST_OWNED_LABELS,
+  borrowersLabel,
+  lastOwnedLabels,
   peopleLabel,
   questionsFor,
   type BuyerAnswers,
@@ -14,12 +15,27 @@ import { goBackTo, parentOf } from "@/lib/view";
 import { useState } from "react";
 
 const yesOrNo = (value: boolean) => (value ? "Oui" : "Non");
+const euros = (value: number) => `${value.toLocaleString("fr-FR")}\u00a0€`;
 
-const LINES: Record<Question, { title: string; value: (answers: BuyerAnswers) => string }> = {
+type Line = {
+  title: string;
+  // When only one of them borrows, and it is about that person.
+  aloneTitle?: string;
+  // Null when it was never asked.
+  value: (answers: BuyerAnswers) => string | null;
+};
+
+const LINES: Record<Question, Line> = {
   personnes: { title: "Dans le logement", value: peopleLabel },
+  emprunteurs: {
+    title: "Qui empruntera\u00a0?",
+    value: ({ isSingleBorrower }) =>
+      isSingleBorrower === null ? null : borrowersLabel(isSingleBorrower),
+  },
   proprietaires: {
     title: "Propriétaires de votre résidence principale",
-    value: ({ lastOwned }) => LAST_OWNED_LABELS[lastOwned],
+    aloneTitle: "Propriétaire de sa résidence principale",
+    value: ({ lastOwned, isSingleBorrower }) => lastOwnedLabels(isSingleBorrower)[lastOwned],
   },
   exceptions: {
     title: "Usufruit, invalidité ou catastrophe",
@@ -27,10 +43,15 @@ const LINES: Record<Question, { title: string; value: (answers: BuyerAnswers) =>
   },
   revenus: {
     title: "Revenus fiscaux de référence",
-    value: ({ income }) => `${income.toLocaleString("fr-FR")}\u00a0€ par an`,
+    value: ({ income }) => `${euros(income)} par an`,
+  },
+  apport: {
+    title: "Votre apport",
+    value: ({ savings }) => (savings === null ? null : euros(savings)),
   },
   entreprise: {
     title: "Salarié d'une entreprise privée de 10 personnes ou plus",
+    aloneTitle: "Salariée d'une entreprise privée de 10 personnes ou plus",
     value: ({ isPrivateEmployee }) => yesOrNo(isPrivateEmployee),
   },
   "logement-social": {
@@ -60,14 +81,19 @@ export function BuyerAnswersList({ base, answers, onSave }: BuyerAnswersListProp
   return (
     <>
       <ul className="-mx-5 mt-4 border-b border-border">
-        {questionsFor(answers).map((question) => (
-          <LineLink
-            key={question}
-            to={{ ...base, step: question }}
-            title={LINES[question].title}
-            value={LINES[question].value(answers)}
-          />
-        ))}
+        {questionsFor(answers).map((question) => {
+          const { title, aloneTitle, value } = LINES[question];
+          const answer = value(answers);
+          return (
+            <LineLink
+              key={question}
+              to={{ ...base, step: question }}
+              title={(answers.isSingleBorrower && aloneTitle) || title}
+              value={answer ?? "À indiquer"}
+              isToDo={answer === null}
+            />
+          );
+        })}
       </ul>
       <Button
         variant="ghost"

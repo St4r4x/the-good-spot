@@ -51,7 +51,7 @@ export function homeSummary({ surface }: HousingDetails, isNew: boolean, town?: 
 export function detailsToForm(details: HousingDetails): HousingDetailsForm {
   return {
     status: details.status ?? "",
-    price: details.price?.toString() ?? "",
+    price: details.price?.toLocaleString("fr-FR") ?? "",
     surface: details.surface?.toString().replace(".", ",") ?? "",
     listingUrl: details.listingUrl ?? "",
     notes: details.notes ?? "",
