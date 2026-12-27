@@ -116,7 +116,6 @@ function OldOrNew({ housing, onSaveIsNew }: EditableHousing) {
     <div>
       <Choice
         title="Ancien ou neuf"
-        isTitleHidden
         options={MARKET_OPTIONS}
         value={housing.isNew ? "new" : "old"}
         onChange={async (value) => setIsUnsaved(!(await onSaveIsNew(value === "new")))}

@@ -7,6 +7,7 @@
 import * as turf from "@turf/turf";
 import { townKey } from "../lib/street.ts";
 import { DEPARTMENTS } from "./schools.mjs";
+import { download } from "./source.mjs";
 
 const TOWNS = "https://www.data.gouv.fr/api/1/datasets/liste-des-communes-selon-le-zonage-abc/";
 const DISTRICTS =
@@ -39,12 +40,6 @@ export function districtsOf(features) {
 }
 
 export const ZONE_FILES = ["zones", "districts"];
-
-async function download(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response;
-}
 
 // The content of ZONE_FILES.
 /** @returns {Promise<Record<string, any>>} */

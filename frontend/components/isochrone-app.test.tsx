@@ -45,6 +45,7 @@ vi.mock("@/lib/supabase/client", () => ({
         Promise.resolve({
           data: { session: { user: { id: "u1", email: "a@b.fr" }, access_token: "t" } },
         }),
+      signOut: async () => ({ error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
     },
     from: (table: string) => {
@@ -121,6 +122,7 @@ const tripsAnswer = (params: URLSearchParams) =>
   );
 
 beforeEach(() => {
+  sessionStorage.clear();
   window.history.replaceState(null, "", "/app/");
   router.replace.mockClear();
   db.sent = [];
@@ -819,19 +821,20 @@ describe("buying a home", () => {
 
   it("saves the answers in the account, then erases them", async () => {
     await openAt("#logements/h1/aides");
-    fireEvent.click(await screen.findByRole("button", { name: "Modifier nos réponses" }));
-    fireEvent.change(screen.getByLabelText(/revenus fiscaux/), { target: { value: "90000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Voir nos aides" }));
     expect(await screen.findByText("Appartement ancien à 420 000 €, 2 personnes")).toBeTruthy();
+    follow("Modifier nos réponses");
+    follow(/^Revenus fiscaux/);
+    fireEvent.change(screen.getByLabelText(/^Revenus de/), { target: { value: "90000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await at("#logements/h1/aides/reponses");
     expect(db.sent.find((r) => r.op === "upsert")).toEqual({
       table: "buyer_answers",
       op: "upsert",
       payload: { ...answersRow, income: 90000 },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Modifier nos réponses" }));
     fireEvent.click(screen.getByRole("button", { name: "Effacer nos réponses" }));
     await at("#logements/h1");
-    expect(await screen.findByText("Trouver nos aides")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Répondre à 5 questions" })).toBeTruthy();
     expect(deletes()).toEqual([{ table: "buyer_answers", op: "delete", id: "u1" }]);
   });
 
@@ -839,9 +842,31 @@ describe("buying a home", () => {
     await openAt("#projet");
     expect(screen.getByText(/^2 personnes, 55 000 € par an, primo-accédants/)).toBeTruthy();
     follow(/^Modifier ?: Nos aides/);
-    expect((screen.getByLabelText(/revenus fiscaux/) as HTMLInputElement).value).toBe("55000");
-    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(screen.getByRole("link", { name: /^Dans le logement ?2/ })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("link", { name: "Notre projet" })[0]);
     await at("#projet");
+  });
+
+  it("gives a question the whole screen of a phone", async () => {
+    db.responses["buyer_answers.select"] = { data: null, error: null };
+    await openAt("#projet");
+    follow("Trouver nos aides");
+    expect(screen.getByRole("heading", { name: /^Combien serez-vous/ })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Principal" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Fermer/ }));
+    await at("#projet");
+    expect(screen.getByRole("navigation", { name: "Principal" })).toBeTruthy();
+  });
+
+  it("forgets the answers in progress when they sign out", async () => {
+    db.responses["buyer_answers.select"] = { data: null, error: null };
+    await openAt("#projet/aides");
+    fireEvent.click(screen.getByRole("radio", { name: "2" }));
+    expect(sessionStorage.length).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Fermer/ }));
+    await at("#projet");
+    fireEvent.click(screen.getByRole("button", { name: /^Se déconnecter/ }));
+    expect(sessionStorage.length).toBe(0);
   });
 
   it("says when the answers could not be loaded", async () => {

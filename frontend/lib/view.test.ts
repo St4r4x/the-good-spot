@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { currentView, go, goUp, parentOf, parseView, viewHash, type View } from "./view";
+import { currentView, go, goBackTo, goUp, parentOf, parseView, viewHash, type View } from "./view";
 
 describe("viewHash", () => {
   it("goes both ways", () => {
@@ -13,6 +13,8 @@ describe("viewHash", () => {
       { space: "test" },
       { space: "project" },
       { space: "project", page: "aides" },
+      { space: "homes", home: "h1", topic: "aides", step: "revenus" },
+      { space: "project", page: "aides", step: "personnes" },
     ];
     expect(views.map(viewHash)).toEqual([
       "#carte",
@@ -23,6 +25,8 @@ describe("viewHash", () => {
       "#tester",
       "#projet",
       "#projet/aides",
+      "#logements/h1/aides/revenus",
+      "#projet/aides/personnes",
     ]);
     expect(views.map(viewHash).map(parseView)).toEqual(views);
   });
@@ -31,6 +35,8 @@ describe("viewHash", () => {
     expect(["", "#", "#access_token=x"].map(parseView)).toEqual(Array(3).fill({ space: "map" }));
     expect(parseView("#logements/h1/piscine")).toEqual({ space: "homes", home: "h1" });
     expect(parseView("#projet/piscine")).toEqual({ space: "project" });
+    expect(parseView("#projet/trajets/revenus")).toEqual({ space: "project", page: "trajets" });
+    expect(parseView("#logements/h1/prix/revenus")).toEqual({ space: "homes", home: "h1", topic: "prix" });
   });
 });
 
@@ -45,6 +51,9 @@ describe("parentOf", () => {
     expect(up("#tester")).toBe("#logements");
     expect(up("#carte/h1")).toBe("#carte");
     expect(up("#projet/aides")).toBe("#projet");
+    expect(up("#projet/aides/revenus")).toBe("#projet/aides");
+    expect(up("#logements/h1/aides/revenus")).toBe("#logements/h1/aides/reponses");
+    expect(up("#logements/h1/aides/reponses")).toBe("#logements/h1/aides");
     expect(["#carte", "#logements", "#projet"].map(up)).toEqual([null, null, null]);
   });
 });
@@ -74,6 +83,22 @@ describe("go", () => {
     goUp();
     // In place of the sheet: the map is still what comes before.
     expect(window.location.hash).toBe("#logements");
+    expect(window.history.length).toBe(length);
+  });
+
+  it("leaves several screens at once, for the one they were reached through", async () => {
+    go({ space: "homes", home: "h1" });
+    go({ space: "homes", home: "h1", topic: "aides" });
+    go({ space: "homes", home: "h1", topic: "aides", step: "proprietaires" });
+    go({ space: "homes", home: "h1", topic: "aides", step: "revenus" });
+    const isBack = back();
+    goBackTo({ space: "homes", home: "h1" });
+    await isBack;
+    expect(window.location.hash).toBe("#logements/h1");
+    // Unknown to the history: in place of this one.
+    const length = window.history.length;
+    goBackTo({ space: "project" });
+    expect(window.location.hash).toBe("#projet");
     expect(window.history.length).toBe(length);
   });
 

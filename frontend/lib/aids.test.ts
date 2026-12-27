@@ -36,8 +36,9 @@ describe("the PTZ of a new flat", () => {
   it("is a share of the price, up to a limit, paid back later", () => {
     expect(ptz()).toMatchObject({ kind: "here", value: "90 000 €" });
     expect(ptz().details).toBe(
-      "Sans intérêts. Rien à rembourser pendant 2 ans, puis 577 € par mois pendant 13 ans. Au plus le montant de vos autres prêts."
+      "40 % du prix, compté jusqu'à 225 000 €. Sans intérêts. Rien à rembourser pendant 2 ans, puis 577 € par mois pendant 13 ans. Au plus le montant de vos autres prêts."
     );
+    expect(ptz({ price: 200_000 }).details).toMatch(/^40 % du prix\. Sans intérêts\./);
     expect(ptz({ price: 200_000 }).value).toBe("80 000 €");
   });
 

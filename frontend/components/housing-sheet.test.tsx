@@ -33,6 +33,7 @@ const AREA: AreaPrices = {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(pricesAround).mockResolvedValue(AREA);
   vi.mocked(aidPlace).mockResolvedValue({ zone: "Abis", districtMeters: 1676 });
   vi.mocked(schoolsOf).mockResolvedValue(null);
@@ -123,13 +124,43 @@ describe("the sheet of a housing", () => {
     expect(status.value).toBe("");
   });
 
-  it("offers the questions about the aids, except for a rent", async () => {
-    show(housing("a", { price: 420_000, surface: 58 }), { answers: "none" });
-    expect(await screen.findByText("Trouver nos aides")).toBeTruthy();
+  const INVITE = "Quelles aides pour acheter ce logement ?";
+
+  it("offers the questions about the aids once the price is known", async () => {
+    show(housing("a", { price: 420_000 }), { answers: "none" });
+    await loaded();
+    expect(screen.getByRole("region", { name: INVITE })).toBeTruthy();
+    expect(screen.queryByText("Trouver nos aides")).toBeNull();
+    expect(screen.getByRole("link", { name: "Répondre à 5 questions" }).getAttribute("href")).toBe(
+      "#logements/a/aides"
+    );
     cleanup();
+    show(housing("a"), { answers: "none" });
+    expect(await screen.findByText("Trouver nos aides")).toBeTruthy();
+    expect(screen.queryByText(INVITE)).toBeNull();
+  });
+
+  it("does not offer them again once they are put off", async () => {
+    show(housing("a", { price: 420_000 }), { answers: "none" });
+    await loaded();
+    fireEvent.click(screen.getByRole("button", { name: "Plus tard" }));
+    expect(document.activeElement?.textContent).toContain("Trouver nos aides");
+    cleanup();
+    show(housing("b", { price: 500_000 }), { answers: "none" });
+    expect(await screen.findByText("Trouver nos aides")).toBeTruthy();
+    expect(screen.queryByText(INVITE)).toBeNull();
+  });
+
+  it("goes on from the invitation when the questions were left", () => {
+    show(housing("a", { price: 420_000 }), { answers: "none", closedTopic: "aides" });
+    expect(document.activeElement?.textContent).toBe("Répondre à 5 questions");
+  });
+
+  it("does not speak of aids for a rent", async () => {
     show(housing("a", { price: 1250, surface: 58 }), { answers: "none" });
     await loaded();
     expect(screen.queryByText("Aides")).toBeNull();
+    expect(screen.queryByText(INVITE)).toBeNull();
     cleanup();
     show(housing("a", { price: 420_000, surface: 58 }), { answers: "error" });
     expect(screen.getByText("Vos réponses n'ont pas pu être chargées")).toBeTruthy();

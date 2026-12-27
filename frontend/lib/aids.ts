@@ -170,6 +170,8 @@ function ptz(answers: BuyerAnswers, housing: Housing, zone: PtzZone): Aid {
   const payments = isExact ? monthly : "un remboursement";
   const sentences = [
     !isNew && "Avec des travaux d'au moins 25\u00a0% du coût total, pour une étiquette énergie D ou mieux.",
+    isExact &&
+      `${share * 100}\u00a0% du prix${cost > mostCost ? `, compté jusqu'à ${euros(mostCost)}` : ""}.`,
     "Sans intérêts.",
     waiting
       ? `Rien à rembourser pendant ${waiting} ans, puis ${payments} pendant ${paying} ans.`

@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
+import { QUESTIONS } from "./buyer";
 
 // About one housing.
 const TOPICS = ["trajets", "prix", "aides", "ecoles", "autour", "lieux", "annonce"] as const;
@@ -7,13 +8,17 @@ export type Topic = (typeof TOPICS)[number];
 const PROJECT_PAGES = ["trajets", "aides", "autour"] as const;
 export type ProjectPage = (typeof PROJECT_PAGES)[number];
 
+// Within the aids to buy: the answers given, or one question.
+const AIDS_STEPS = ["reponses", ...QUESTIONS] as const;
+export type AidsStep = (typeof AIDS_STEPS)[number];
+
 // What is on screen. `home` is the id of a housing: the one chosen on the map, or whose sheet
 // is open.
 export type View =
   | { space: "map"; home?: string }
-  | { space: "homes"; home?: string; topic?: Topic }
+  | { space: "homes"; home?: string; topic?: Topic; step?: AidsStep }
   | { space: "test" }
-  | { space: "project"; page?: ProjectPage };
+  | { space: "project"; page?: ProjectPage; step?: AidsStep };
 
 const SPACES = { map: "carte", homes: "logements", test: "tester", project: "projet" } as const;
 
@@ -24,23 +29,29 @@ export function viewHash(view: View): string {
     "home" in view && view.home,
     "topic" in view && view.topic,
     "page" in view && view.page,
+    "step" in view && view.step,
   ];
   return `#${parts.filter(Boolean).join("/")}`;
 }
 
+function withStep<V extends View>(view: V, subject: string | undefined, name: string): V {
+  const step = subject === "aides" && AIDS_STEPS.find((known) => known === name);
+  return step ? { ...view, step } : view;
+}
+
 export function parseView(hash: string): View {
-  const [space, first, second] = hash.slice(1).split("/");
+  const [space, first, second, third] = hash.slice(1).split("/");
   const home = first || undefined;
   switch (space) {
     case SPACES.homes: {
       const topic = TOPICS.find((name) => name === second);
-      return { space: "homes", ...(home && { home, ...(topic && { topic }) }) };
+      return withStep({ space: "homes", ...(home && { home, ...(topic && { topic }) }) }, topic, third);
     }
     case SPACES.test:
       return { space: "test" };
     case SPACES.project: {
       const page = PROJECT_PAGES.find((name) => name === first);
-      return { space: "project", ...(page && { page }) };
+      return withStep({ space: "project", ...(page && { page }) }, page, second);
     }
     case SPACES.map:
       return { space: "map", ...(home && { home }) };
@@ -51,6 +62,11 @@ export function parseView(hash: string): View {
 
 export function parentOf(view: View): View | null {
   if (view.space === "test") return { space: "homes" };
+  if ("step" in view) {
+    const { step, ...aids } = view;
+    // From a housing, the answers are over what they give.
+    return aids.space === "homes" && step !== "reponses" ? { ...aids, step: "reponses" } : aids;
+  }
   if (view.space === "project") return view.page ? { space: "project" } : null;
   if (!view.home) return null;
   if (view.space === "homes" && view.topic) return { space: "homes", home: view.home };
@@ -75,14 +91,20 @@ export function useView(): View {
   return useMemo(() => parseView(hash), [hash]);
 }
 
+// The screens that led to this one, the last one just before it.
+const trail = (): string[] => window.history.state?.trail ?? [];
+// More than anyone goes through at once, and less than what browsers keep.
+const TRAIL_LENGTH = 20;
+
 // `replace` for a screen that there is no reason to come back to.
 export function go(view: View, { replace = false } = {}): void {
   const hash = viewHash(view);
   if (hash === window.location.hash) return;
   if (replace) {
-    window.history.replaceState({ from: window.history.state?.from }, "", hash);
+    window.history.replaceState({ trail: trail() }, "", hash);
   } else {
-    window.history.pushState({ from: viewHash(currentView()) }, "", hash);
+    const next = [...trail(), viewHash(currentView())].slice(-TRAIL_LENGTH);
+    window.history.pushState({ trail: next }, "", hash);
   }
   listeners.forEach((listener) => listener());
 }
@@ -91,6 +113,14 @@ export function go(view: View, { replace = false } = {}): void {
 export function goUp(): void {
   const parent = parentOf(currentView());
   if (!parent) return;
-  if (window.history.state?.from === viewHash(parent)) window.history.back();
+  if (trail().at(-1) === viewHash(parent)) window.history.back();
   else go(parent, { replace: true });
+}
+
+// Leaves all the screens opened since, so that Back does not go through them again.
+export function goBackTo(view: View): void {
+  const known = trail();
+  const index = known.lastIndexOf(viewHash(view));
+  if (index >= 0) window.history.go(index - known.length);
+  else go(view, { replace: true });
 }

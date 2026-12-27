@@ -6,6 +6,7 @@
 import { MARKETS, middleOfSquare, SALES, SIZES, squareKey, squareOf } from "../lib/price-grid.ts";
 import { townKey } from "../lib/street.ts";
 import { DEPARTMENTS } from "./schools.mjs";
+import { download } from "./source.mjs";
 
 const DATASET =
   "https://www.data.gouv.fr/api/1/datasets/demandes-de-valeurs-foncieres-geolocalisees/";
@@ -244,12 +245,6 @@ export function spellTowns(prices, schools) {
       return [file, trends ? { ...content, trends } : content];
     })
   );
-}
-
-async function download(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response;
 }
 
 async function* linesOf(url) {

@@ -22,6 +22,7 @@ import { detailsFile, detailsOf, positionOf } from "./details.mjs";
 import { addContacts, addPlaces, overturePlaces } from "./overture.mjs";
 import { PRICE_FILES, priceFiles, spellTowns } from "./prices.mjs";
 import { addSchools, SCHOOL_FILES, schoolFiles } from "./schools.mjs";
+import { download } from "./source.mjs";
 import { ZONE_FILES, zoneFiles } from "./zones.mjs";
 
 const SOURCE = process.env.PLACES_SOURCE ?? "https://download.geofabrik.de/europe/france";
@@ -123,12 +124,6 @@ export function areaOf(poly) {
   return [...ring, ring[0]];
 }
 
-async function download(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response;
-}
-
 const osmium = (...args) => execFileSync("osmium", args, { encoding: "utf8" }).trim();
 
 // The content of each file, from the extract.
@@ -165,8 +160,13 @@ function warn(message, error) {
   console.log(`::warning::${message}: ${reason}`);
 }
 
-const published = async (name) =>
-  (await download(`${process.env.NEXT_PUBLIC_SITE_URL}/places/${name}.json`)).json();
+// Always has its time, even when the sources have used all of theirs.
+async function published(name) {
+  const url = `${process.env.NEXT_PUBLIC_SITE_URL}/places/${name}.json`;
+  const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return response.json();
+}
 
 const allPublished = async (names) =>
   Object.fromEntries(await Promise.all(names.map(async (name) => [name, await published(name)])));

@@ -7,6 +7,7 @@ import { zstdDecompressSync } from "node:zlib";
 import * as turf from "@turf/turf";
 import { asyncBufferFromUrl, parquetMetadataAsync, parquetReadObjects } from "hyparquet";
 import { clean, detailsFile, phoneOf, positionOf, webOf } from "./details.mjs";
+import { download, limit } from "./source.mjs";
 
 const BUCKET = "https://overturemaps-us-west-2.s3.amazonaws.com";
 const compressors = { ZSTD: (input) => zstdDecompressSync(input) };
@@ -158,11 +159,7 @@ export function addContacts(files, contacts) {
   return added;
 }
 
-async function fetchText(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-  return response.text();
-}
+const fetchText = async (url) => (await download(url)).text();
 
 // Each month has its folder, and the last two are kept.
 async function latestFiles() {
@@ -218,7 +215,7 @@ export async function overturePlaces(area) {
   const box = turf.bbox(region);
   const parts = await inTurn(
     (await latestFiles()).map((url) => async () => {
-      const file = await asyncBufferFromUrl({ url });
+      const file = await asyncBufferFromUrl({ url, requestInit: { signal: limit() } });
       const metadata = await parquetMetadataAsync(file);
       return rowsWithin(metadata, box).map((rows) => ({ file, metadata, ...rows }));
     })
