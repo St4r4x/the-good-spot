@@ -4,7 +4,7 @@ Complète [les questions sur les aides](2026-12-27-aids-questions-design.md).
 
 ## Le besoin
 
-Un couple où l'un apporte de l'argent et l'autre emprunte ne savait pas comment répondre : « vous »
+À deux, il arrive qu'une seule personne emprunte. Les questions ne le prévoyaient pas : « vous »
 désignait les deux, et l'apport n'était demandé nulle part.
 
 ## Les règles
