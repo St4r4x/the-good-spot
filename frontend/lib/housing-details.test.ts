@@ -22,6 +22,7 @@ const FULL: HousingDetails = {
 describe("priceText", () => {
   it("is in French format, when it is known", () => {
     expect(plain(priceText(FULL)!)).toBe("1 250 €");
+    expect(plain(priceText(FULL, true)!)).toBe("1 250 € par mois");
     expect(priceText(NO_DETAILS)).toBeNull();
   });
 });
@@ -87,7 +88,7 @@ describe("parseDetailsForm", () => {
     });
     for (const price of ["-5", "abc", "12.5", "3000000000"]) {
       expect(parseDetailsForm({ ...form, price }), price).toEqual({
-        error: expect.stringMatching(/prix/i),
+        error: expect.stringMatching(/montant/i),
       });
     }
     for (const surface of ["0", "-3", "abc", "0.01"]) {

@@ -1,6 +1,12 @@
 "use client";
 
-import { PageTitle } from "@/components/sub-page";
+import {
+  Options,
+  QuestionActions,
+  QuestionProgress,
+  QuestionTitle,
+  type Option,
+} from "@/components/question";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,7 +47,7 @@ type Asked = {
   title: string;
   help?: string;
   cases?: string[];
-  options?: { value: string; label: string }[];
+  options?: Option[];
   // Short enough to be side by side.
   isGrid?: boolean;
   // For those that are typed, in euros.
@@ -144,41 +150,6 @@ const askedFor = (question: Question, { isSingleBorrower }: BuyerForm): Asked =>
 });
 
 type FieldProps = { value: string; onChange: (value: string) => void };
-type OptionsProps = FieldProps &
-  Pick<Asked, "options" | "isGrid"> & { name: string; labelledBy: string; describedBy?: string };
-
-function Options({ name, options, isGrid, value, onChange, labelledBy, describedBy }: OptionsProps) {
-  return (
-    <div
-      role="radiogroup"
-      aria-labelledby={labelledBy}
-      aria-describedby={describedBy}
-      className={cn("grid gap-2.5", isGrid && "grid-cols-4")}
-    >
-      {options!.map((option) => (
-        <label
-          key={option.value}
-          // Positioned, so that focusing a hidden button does not scroll the page.
-          className={cn(
-            "relative flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 border-border px-4 font-semibold transition-colors duration-150 motion-reduce:transition-none",
-            "hover:bg-muted has-checked:border-foreground has-checked:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-            isGrid && "justify-center px-1 text-center"
-          )}
-        >
-          <input
-            type="radio"
-            name={name}
-            value={option.value}
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
-            className={isGrid ? "sr-only" : "size-5 shrink-0 cursor-pointer accent-foreground outline-none"}
-          />
-          {option.label}
-        </label>
-      ))}
-    </div>
-  );
-}
 
 type AmountProps = FieldProps & NonNullable<Asked["amount"]> & { isWrong: boolean };
 
@@ -306,19 +277,7 @@ export function BuyerQuestions({
               <X aria-hidden className="size-5" />
             </button>
           </div>
-          <div className="flex items-center gap-3">
-            <p className="shrink-0 text-sm text-muted-foreground tabular-nums">
-              Question {position + 1} sur {questions.length}
-            </p>
-            <div aria-hidden className="flex flex-1 gap-1.5">
-              {questions.map((name, i) => (
-                <span
-                  key={name}
-                  className={cn("h-1 flex-1 rounded-full", i <= position ? "bg-foreground" : "bg-border")}
-                />
-              ))}
-            </div>
-          </div>
+          <QuestionProgress position={position} count={questions.length} />
         </>
       ) : (
         <UpLink to={answersView} className="-ml-1.5 min-h-12 self-start">
@@ -326,9 +285,7 @@ export function BuyerQuestions({
         </UpLink>
       )}
       <div key={question} className={cn("flex flex-col pb-6", isFirstTime && "pt-6")}>
-        <PageTitle id={`${id}-title`} className="text-[28px] leading-tight md:text-2xl">
-          {title}
-        </PageTitle>
+        <QuestionTitle id={`${id}-title`}>{title}</QuestionTitle>
         <div id={`${id}-help`} className="flex flex-col gap-2 pt-2 pb-6 text-[15px] text-muted-foreground">
           {help && <p>{help}</p>}
           {cases && (
@@ -344,7 +301,8 @@ export function BuyerQuestions({
         ) : (
           <Options
             {...field}
-            {...{ options, isGrid }}
+            options={options!}
+            isGrid={isGrid}
             name={question}
             labelledBy={`${id}-title`}
             describedBy={hasHelp ? `${id}-help` : undefined}
@@ -363,7 +321,7 @@ export function BuyerQuestions({
           </p>
         )}
       </div>
-      <div className="sticky bottom-0 mt-auto flex gap-3 bg-card pt-3 pb-4">
+      <QuestionActions>
         {isFirstTime && position > 0 && (
           <Button
             type="button"
@@ -377,7 +335,7 @@ export function BuyerQuestions({
         <Button type="submit" className="h-12 flex-1" disabled={isSaving}>
           {isSaving ? "Enregistrement…" : next ? "Continuer" : isFirstTime ? lastLabel : "Enregistrer"}
         </Button>
-      </div>
+      </QuestionActions>
     </form>
   );
 }

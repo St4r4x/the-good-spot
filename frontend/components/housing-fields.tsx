@@ -4,6 +4,7 @@ import { Choice } from "@/components/choice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { Goal } from "@/lib/goal";
 import type { HousingMarker } from "@/lib/housing";
 import {
   detailsToForm,
@@ -21,6 +22,7 @@ export type Draft = Partial<HousingDetailsForm>;
 
 export type EditableHousing = {
   housing: HousingMarker;
+  goal: Goal | null;
   draft: Draft;
   onDraft: (update: (draft: Draft) => Draft) => void;
   // They resolve to false when it is not in the database.
@@ -129,6 +131,11 @@ function OldOrNew({ housing, onSaveIsNew }: EditableHousing) {
   );
 }
 
+const priceName = (goal: Goal | null) => {
+  if (goal === null) return "Prix ou loyer (€)";
+  return goal === "rent" ? "Loyer par mois (€)" : "Prix (€)";
+};
+
 type PriceFormProps = EditableHousing & {
   // Always offers to save, even before anything is typed.
   isAsking?: boolean;
@@ -146,7 +153,7 @@ export function PriceForm({ isAsking, onSaved, ...editable }: PriceFormProps) {
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={price.id}>Prix ou loyer (€)</Label>
+          <Label htmlFor={price.id}>{priceName(editable.goal)}</Label>
           <Input {...price} inputMode="numeric" autoComplete="off" />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -154,7 +161,7 @@ export function PriceForm({ isAsking, onSaved, ...editable }: PriceFormProps) {
           <Input {...surface} inputMode="decimal" autoComplete="off" />
         </div>
       </div>
-      <OldOrNew {...editable} />
+      {editable.goal !== "rent" && <OldOrNew {...editable} />}
       {(isAsking || isChanged) && (
         <Button type="submit" disabled={isSaving}>
           {isSaving ? "Enregistrement…" : "Enregistrer"}

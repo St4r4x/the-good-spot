@@ -34,8 +34,9 @@ const MAX_PRICE = 1_000_000_000;
 const MAX_SURFACE = 100_000;
 
 // Apart from the rest, to be compared from one housing to the next.
-export function priceText({ price }: HousingDetails): string | null {
-  return price === null ? null : `${price.toLocaleString("fr-FR")}\u00a0€`;
+export function priceText({ price }: HousingDetails, isRented = false): string | null {
+  if (price === null) return null;
+  return `${price.toLocaleString("fr-FR")}\u00a0€${isRented ? " par mois" : ""}`;
 }
 
 export function homeSummary({ surface }: HousingDetails, isNew: boolean, town?: string | null): string {
@@ -91,7 +92,7 @@ export function parseDetailsForm(
   if (form.price.trim()) {
     details.price = parseNumber(form.price);
     if (!Number.isInteger(details.price) || details.price < 0 || details.price > MAX_PRICE) {
-      return { error: "Le prix doit être un nombre entier d'euros, par exemple 350000." };
+      return { error: "Le montant doit être un nombre entier d'euros, par exemple 350000." };
     }
   }
   if (form.surface.trim()) {

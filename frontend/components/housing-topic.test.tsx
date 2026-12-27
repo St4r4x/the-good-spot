@@ -75,6 +75,7 @@ function Topical({
         people: peopleOf({ name1: "Léa" }),
         limits: [30, 30],
         hasZone: true,
+        goal: null,
         nearest: [],
         poiGroups: [],
         myPlaces: places,

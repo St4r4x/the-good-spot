@@ -84,6 +84,7 @@ de fausses ombres décoratives.
 ### Buttons
 - **Shape:** coins doucement arrondis (8px), jamais pilule ni carré strict.
 - **Primary:** fond vert, texte blanc, 44px de haut (56px sur l'accueil). Un seul par écran.
+  Sur un fond vert, il est blanc.
 - **Hover / Focus:** transition douce (150-200ms) ; focus ring toujours visible.
 
 ### Inputs / Fields
@@ -97,21 +98,34 @@ de fausses ombres décoratives.
 
 ### Une question par écran
 - **Quand :** des réponses à donner une fois, dont une demande de chercher un papier.
-- **Où :** tout l'écran sur mobile, sans la barre du bas ; dans le panneau sur ordinateur.
+- **Où :** tout l'écran sur mobile, sans la barre du bas ; dans le panneau sur ordinateur. À la
+  première connexion, il n'y a pas encore de panneau : la question est à gauche, et la carte montre
+  à droite les lieux de travail dès qu'ils sont connus.
 - **En haut :** « Question 3 sur 5 » et autant de traits, remplis à l'encre. La croix ferme et garde
   les réponses.
 - **La question est le titre**, puis ce qui aide à répondre, puis les réponses : des lignes de 56px
-  avec leur rond, ou une grille de cases quand un chiffre suffit. Celle qui est choisie est cerclée
-  d'encre sur fond voile.
-- **En bas :** « Retour » et « Continuer », toujours au même endroit. Toucher une réponse ne fait pas
+  avec leur rond, et dessous en gris ce que la réponse change quand ce n'est pas évident, ou une
+  grille de cases quand un chiffre suffit. Celle qui est choisie est cerclée d'encre sur fond voile.
+- **En bas :** « Retour » et « Continuer », toujours visibles et au même endroit. Toucher une réponse ne fait pas
   passer à la suite.
 - **L'erreur** est sous le champ, au moment de continuer. Le bouton n'est jamais grisé.
 - **Pour une donnée sensible**, un bloc voile dit où elle est gardée et comment l'effacer.
+
+### Adresses proposées
+- **La liste prolonge le champ :** même contour vert, une adresse par ligne de 52px, le nom en gras et
+  la ville dessous. Choisie, l'adresse complète remplit le champ, avec une coche.
+- **Elle aide sans obliger :** ce qui est tapé reste valable s'il y a un code postal, ou si la liste ne
+  propose rien. Sinon l'erreur dit quoi faire.
 
 ### Invitation
 - **Un seul bloc voile dans la fiche**, au moment où la réponse sert : une question en titre, une
   phrase, le bouton principal et « Plus tard ». Refusée une fois, elle ne revient pas : il reste sa
   ligne en vert.
+
+### La zone est prête
+- **Tant qu'aucun logement n'est testé :** sur mobile, une carte blanche en bas de la carte avec la
+  légende et deux lignes, la suite à donner. La croix la retire. Sur ordinateur, le titre et une
+  phrase en haut du panneau, au-dessus du champ.
 
 ### Ce qui vient d'ailleurs
 - **Un prix lu dans une annonce est à vérifier :** un bloc voile « D'après l'annonce » en haut de la
@@ -207,12 +221,21 @@ de fausses ombres décoratives.
 ### Carte d'exemple
 - `ParisExample` remplace les illustrations : une carte dessinée de Paris avec la zone de
   Léa, celle de Karim et leur zone commune. Elle montre le produit au lieu de le décorer.
-- Sur l'accueil et à droite des pages de compte (bureau seulement).
+- En haut de l'accueil et à droite des pages de compte (bureau seulement).
+
+### Accueil
+- **La carte d'abord**, puis l'accroche et le bouton : dans une carte flottante sur ordinateur, dans
+  la page qui remonte sur la carte sur mobile.
+- **Montrer, pas décrire :** bleu et jaune font vert en trois dessins, la fiche d'une annonce telle
+  que l'application la donne, deux ou trois trajets comparés. Les chiffres de l'exemple sont vrais.
+- **Le vert en grand** ne sert qu'une fois, pour la dernière invitation.
 
 ### Compte
 - **Se déconnecter** est en bas de « Notre projet », avec l'email du compte.
 - **Pages de compte :** formulaire à gauche, carte d'exemple à droite. Google d'abord,
   puis email et mot de passe. Un seul champ mot de passe, avec un bouton pour l'afficher.
+- **Email à ouvrir :** un écran à lui, avec l'adresse en gras, « Renvoyer l'email » et « Changer
+  d'adresse ».
 
 ## 6. Do's and Don'ts
 

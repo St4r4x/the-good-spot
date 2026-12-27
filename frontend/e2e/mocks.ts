@@ -69,7 +69,7 @@ export async function installApiMocks(page: Page): Promise<void> {
 
   await page.route("**/api/housing**", (route: Route) => route.fulfill({ json: HOUSING_RESULT }));
 
-  // Asked for the energy labels of the housing.
+  // Asked for the addresses to suggest, and for the energy labels of the housing.
   await page.route("https://data.geopf.fr/**", (route: Route) => route.fulfill({ json: { features: [] } }));
 
   await page.route("**/api/pois**", (route: Route) =>

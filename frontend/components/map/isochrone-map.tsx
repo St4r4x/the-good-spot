@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { addStreets, DEFAULT_CENTER, workplaceMarker } from "@/components/map/base-map";
 import { PlaceCard } from "@/components/place-card";
 import { SchoolCard } from "@/components/school-card";
 import { usePlacesLayer } from "@/components/map/use-places-layer";
@@ -13,7 +14,7 @@ import { computeDifference, type PolygonFeature } from "@/lib/geo";
 import { escapeHtml } from "@/lib/html";
 import { MAP_COLORS } from "@/lib/map-colors";
 import { visiblePadding } from "@/lib/map-padding";
-import { attributionHtml, MAP_SOURCES } from "@/lib/map-sources";
+import { MAP_SOURCES } from "@/lib/map-sources";
 import type { Poi } from "@/lib/api";
 import type { MyPlace } from "@/lib/my-places";
 import { distinctPlaces, filterBySport } from "@/lib/pois";
@@ -58,18 +59,6 @@ const NO_TRIPS: HousingMarker["itineraries"] = [null, null];
 
 // Those of the current settings only.
 const tripsOf = (h?: HousingMarker) => (h && !h.timesOutdated ? h.itineraries : NO_TRIPS);
-
-const DEFAULT_CENTER: [number, number] = [48.8566, 2.3522];
-
-function workplaceIcon(person: Person, color: string): L.DivIcon {
-  return L.divIcon({
-    className: "workplace-marker",
-    html:
-      `<div><span aria-hidden="true" style="background:${color}">${escapeHtml(person.initial)}</span>` +
-      `${escapeHtml(person.label)}</div>`,
-    iconSize: [0, 0],
-  });
-}
 
 const HOUSE_SVG = renderToStaticMarkup(<House size={16} aria-hidden />);
 
@@ -208,11 +197,7 @@ export function IsochroneMap({
     L.control
       .zoom({ position: "topright", zoomInTitle: "Zoomer", zoomOutTitle: "Dézoomer" })
       .addTo(map);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: [MAP_SOURCES.osm, MAP_SOURCES.timetables, MAP_SOURCES.roads]
-        .map(attributionHtml)
-        .join(", "),
-    }).addTo(map);
+    addStreets(map, [MAP_SOURCES.timetables, MAP_SOURCES.roads]);
     map.createPane(VEIL_PANE).style.zIndex = "412";
     map.on("popupopen", keepPopupVisible);
     mapRef.current = map;
@@ -315,13 +300,7 @@ export function IsochroneMap({
     const map = mapRef.current;
     if (!map || !work1 || !work2) return;
     const markers = [work1, work2].map((work, i) =>
-      L.marker([work.lat, work.lon], {
-        icon: workplaceIcon(people[i], i === 0 ? MAP_COLORS.zone1 : MAP_COLORS.zone2),
-        interactive: false,
-        keyboard: false,
-        // Above the places.
-        zIndexOffset: 800,
-      }).addTo(map)
+      workplaceMarker(work, people[i], i as 0 | 1).addTo(map)
     );
     return () => markers.forEach((marker) => marker.remove());
   }, [work1, work2, people]);

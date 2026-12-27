@@ -5,6 +5,26 @@ versionnage [semver](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-27
+
+### Added
+- La première connexion pose quatre questions, une par écran : ce que vous cherchez, où vous
+  travaillez, vos trajets, et ce qui compte autour. La zone se calcule pendant la dernière.
+- Les adresses de travail se choisissent dans une liste dès les premières lettres. En taper une autre
+  reste possible.
+- « Acheter », « Louer » ou « Les deux », à changer quand vous voulez dans « Notre projet ». Qui loue
+  voit un loyer par mois et par m², sans les prix de vente ni les aides à l'achat.
+- « Votre zone est prête » dit par quoi continuer : tester une première annonce, puis trouver vos
+  aides.
+- Après la création d'un compte, l'écran dit quel email ouvrir, et permet de le renvoyer ou de
+  corriger l'adresse.
+
+### Changed
+- La page d'accueil montre ce que l'application ajoute à une annonce, sur un exemple, et répond aux
+  questions les plus courantes.
+- La durée des trajets se choisit en un geste (20, 30 ou 45 min), et « Autre » donne la main.
+- Une réponse oubliée est signalée sous son champ.
+
 ## [3.2.1] - 2026-12-27
 
 ### Fixed

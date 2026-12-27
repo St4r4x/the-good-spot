@@ -9,7 +9,7 @@ type ChoiceProps = {
   onChange: (value: string) => void;
 };
 
-// One of two options, side by side.
+// One of two or three options, side by side.
 export function Choice({ title, options, value, onChange }: ChoiceProps) {
   const id = useId();
   // The labels are positioned, so that a hidden button stays in its own: focusing one further
@@ -17,7 +17,7 @@ export function Choice({ title, options, value, onChange }: ChoiceProps) {
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{title}</legend>
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-foreground/7 p-1">
+      <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-foreground/7 p-1">
         {options.map((option) => (
           <label
             key={option.value}

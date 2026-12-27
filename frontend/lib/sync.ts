@@ -25,6 +25,14 @@ export type SavedWorkplaces = TravelSettings & {
   settings2?: TravelSettings;
 };
 
+export const EMPTY_SEARCH: SavedWorkplaces = {
+  address1: "",
+  address2: "",
+  minutes: "30",
+  modes: ["transit"],
+  arriveAt: DEFAULT_ARRIVAL,
+};
+
 export type WorkplacesRow = {
   user_id: string;
   // Null, or absent before migration 0004: no name given.
@@ -41,6 +49,8 @@ export type WorkplacesRow = {
   arrive_at?: string | null;
   arrive_at2?: string | null;
   default_poi_groups: string[];
+  // Null, or absent before migration 0012: to buy or to rent.
+  goal?: string | null;
   updated_at: string;
 };
 
@@ -97,10 +107,6 @@ export function workplacesRowToSaved(row: WorkplacesRow): SavedWorkplaces {
 export function travelSettings(saved: SavedWorkplaces): [TravelSettings, TravelSettings] {
   const first = { minutes: saved.minutes, modes: saved.modes, arriveAt: saved.arriveAt };
   return [first, saved.settings2 ?? first];
-}
-
-export function isMissingMode(saved: SavedWorkplaces): boolean {
-  return travelSettings(saved).some(({ modes }) => modes.length === 0);
 }
 
 // Set `travelChanged` when addresses, modes or hours changed: it moves updated_at, which

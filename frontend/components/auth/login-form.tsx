@@ -2,13 +2,16 @@
 
 import { PasswordField } from "@/components/auth/password-field";
 import { AuthLayout } from "@/components/auth-layout";
+import { FieldError } from "@/components/field-error";
+import { PageTitle } from "@/components/sub-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { pageUrl } from "@/lib/site";
 import { supabase } from "@/lib/supabase/client";
-import { CheckCircle2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { CheckCircle2, MailCheck } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -21,10 +24,10 @@ const TEXTS: Record<LoginMode, { title: string; intro: string; submit: string; s
     submit: "Se connecter",
   },
   signup: {
-    title: "Gardez votre recherche sous la main",
-    intro: "Un compte gratuit retrouve votre zone et vos logements sur tous vos écrans.",
+    title: "D'abord, un compte",
+    intro:
+      "Il garde votre zone et vos logements, sur tous vos écrans. Ensuite, quatre questions et votre zone s'affiche.",
     submit: "Créer mon compte",
-    sent: "Compte créé. Confirmez votre adresse avec le lien reçu par email, puis connectez-vous.",
   },
   forgot: {
     title: "Mot de passe oublié",
@@ -52,6 +55,17 @@ function Confirmation({ children }: { children: ReactNode }) {
   );
 }
 
+function AlreadySignedUp({ onSignIn }: { onSignIn: () => void }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      Déjà un compte ?{" "}
+      <button type="button" onClick={onSignIn} className={LINK}>
+        Se connecter
+      </button>
+    </p>
+  );
+}
+
 function GoogleLogo() {
   return (
     <svg aria-hidden viewBox="0 0 48 48" className="size-5">
@@ -60,6 +74,67 @@ function GoogleLogo() {
       <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
       <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
     </svg>
+  );
+}
+
+const TITLE = "text-3xl";
+const toApp = () => ({ emailRedirectTo: pageUrl("/app/") });
+
+type EmailToOpenProps = { email: string; onChangeEmail: () => void; onSignIn: () => void };
+
+// What comes next is in their inbox. Nothing says so when the address already had an account,
+// so signing in stays one tap away.
+function EmailToOpen({ email, onChangeEmail, onSignIn }: EmailToOpenProps) {
+  const [error, setError] = useState<string | null>(null);
+  const [isResent, setIsResent] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+
+  async function handleResend() {
+    setError(null);
+    setIsResent(false);
+    setIsSending(true);
+    const { error } = await supabase!.auth.resend({ type: "signup", email, options: toApp() });
+    setIsSending(false);
+    if (error) setError(authErrorMessage(error));
+    else setIsResent(true);
+  }
+
+  return (
+    <div className="flex flex-col items-start pt-6">
+      <MailCheck aria-hidden className="size-11 text-primary" />
+      <PageTitle isMain className={cn(TITLE, "pt-5")}>
+        Ouvrez l&apos;email que nous venons d&apos;envoyer
+      </PageTitle>
+      <p className="pt-3 text-[17px] leading-relaxed">
+        Il est parti à <strong className="wrap-anywhere">{email}</strong>. Son lien confirme votre
+        adresse et ouvre la première question.
+      </p>
+      <div className="mt-7 flex w-full flex-col border-t border-border pt-4">
+        <h2 className="text-[17px] font-bold">Rien reçu ?</h2>
+        <p className="pt-1 pb-4 text-muted-foreground">
+          Regardez dans les indésirables, ou demandez-en un autre.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={handleResend}
+          disabled={isSending}
+          className="h-12"
+        >
+          {isSending ? "Un instant…" : "Renvoyer l'email"}
+        </Button>
+        <FieldError className="pt-3">{error}</FieldError>
+        {isResent && (
+          <div className="pt-3">
+            <Confirmation>Email renvoyé.</Confirmation>
+          </div>
+        )}
+      </div>
+      <button type="button" onClick={onChangeEmail} className={cn(LINK, "mt-2 no-underline")}>
+        Changer d&apos;adresse
+      </button>
+      <AlreadySignedUp onSignIn={onSignIn} />
+    </div>
   );
 }
 
@@ -97,7 +172,7 @@ function LoginForm({ initialMode }: { initialMode: LoginMode }) {
     const auth = supabase!.auth;
     if (mode === "signin") return auth.signInWithPassword({ email, password });
     if (mode === "signup") {
-      return auth.signUp({ email, password, options: { emailRedirectTo: pageUrl("/app/") } });
+      return auth.signUp({ email, password, options: toApp() });
     }
     return auth.resetPasswordForEmail(email, { redirectTo: pageUrl("/reset-password/") });
   }
@@ -124,12 +199,26 @@ function LoginForm({ initialMode }: { initialMode: LoginMode }) {
 
   if (!supabase) return null;
 
+  if (isSent && mode === "signup") {
+    return (
+      <AuthLayout>
+        <EmailToOpen
+          email={email}
+          onChangeEmail={resetMessages}
+          onSignIn={() => switchMode("signin")}
+        />
+      </AuthLayout>
+    );
+  }
+
   const { title, intro, submit, sent } = TEXTS[mode];
   return (
     <AuthLayout>
       <div className="flex flex-col gap-5">
         <div>
-          <h1 className="font-heading text-3xl leading-tight font-bold text-balance">{title}</h1>
+          <PageTitle isMain takesFocus={false} className={TITLE}>
+            {title}
+          </PageTitle>
           <p className="mt-2 text-muted-foreground">{intro}</p>
         </div>
         {mode !== "forgot" && (
@@ -167,11 +256,7 @@ function LoginForm({ initialMode }: { initialMode: LoginMode }) {
               isNew={mode === "signup"}
             />
           )}
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
+          <FieldError>{error}</FieldError>
           <Button type="submit" className="w-full" disabled={isLoading}>
             {isLoading ? "Un instant…" : submit}
           </Button>
@@ -192,12 +277,7 @@ function LoginForm({ initialMode }: { initialMode: LoginMode }) {
             </>
           )}
           {mode === "signup" && (
-            <p>
-              Déjà un compte ?{" "}
-              <button type="button" onClick={() => switchMode("signin")} className={LINK}>
-                Se connecter
-              </button>
-            </p>
+            <AlreadySignedUp onSignIn={() => switchMode("signin")} />
           )}
           {mode === "forgot" && (
             <button type="button" onClick={() => switchMode("signin")} className={LINK}>

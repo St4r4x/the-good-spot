@@ -84,12 +84,10 @@ async function parseErrorOrThrow(resp: Response): Promise<never> {
   throw new ApiError(errorMessage(resp.status, body?.detail));
 }
 
-export async function fetchIsochrone(
-  address: string,
-  minutes: number,
-  mode: TravelMode,
-  arriveAt: string
-): Promise<IsochroneResult> {
+type ZoneInputs = [address: string, minutes: number, mode: TravelMode, arriveAt: string];
+
+async function requestZone(...inputs: ZoneInputs): Promise<IsochroneResult> {
+  const [address, minutes, mode, arriveAt] = inputs;
   const params = new URLSearchParams({
     address,
     minutes: String(minutes),
@@ -99,6 +97,25 @@ export async function fetchIsochrone(
   const resp = await fetch(`${API_URL}/zone?${params}`, { headers: await authHeaders() });
   if (!resp.ok) return parseErrorOrThrow(resp);
   return resp.json();
+}
+
+const preparedZones = new Map<string, Promise<IsochroneResult>>();
+
+// Asked for before it is needed. What goes wrong is left for the next request to find.
+export function prepareIsochrone(...inputs: ZoneInputs): void {
+  const key = inputs.join("|");
+  if (preparedZones.has(key)) return;
+  const zone = requestZone(...inputs);
+  preparedZones.set(key, zone);
+  zone.catch(() => preparedZones.delete(key));
+}
+
+export function fetchIsochrone(...inputs: ZoneInputs): Promise<IsochroneResult> {
+  const key = inputs.join("|");
+  const prepared = preparedZones.get(key);
+  // Only once: the next one can be there to know better.
+  preparedZones.delete(key);
+  return prepared ?? requestZone(...inputs);
 }
 
 // Times in the result are the best ones among each workplace's own modes.

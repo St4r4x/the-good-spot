@@ -6,6 +6,7 @@ const { auth, url } = vi.hoisted(() => ({
   auth: {
     getSession: vi.fn(async () => ({ data: { session: null } })),
     signUp: vi.fn(async () => ({ data: { session: null }, error: null })),
+    resend: vi.fn(async (): Promise<{ error: object | null }> => ({ error: null })),
     resetPasswordForEmail: vi.fn(async () => ({ data: {}, error: null })),
     signInWithOAuth: vi.fn(async () => ({ error: null })),
   },
@@ -42,7 +43,7 @@ it("opens on what the link asked for", async () => {
   expect(title()).toBe("Content de vous revoir");
   cleanup();
   await open("mode=inscription");
-  expect(title()).toBe("Gardez votre recherche sous la main");
+  expect(title()).toBe("D'abord, un compte");
   cleanup();
   await open("mode=oubli");
   expect(title()).toBe("Mot de passe oublié");
@@ -84,4 +85,32 @@ it("comes back to the site from the emails", async () => {
       redirectTo: `${BASE}/reset-password/`,
     })
   );
+});
+
+it("says which email to open, and can send it again or correct the address", async () => {
+  await open("mode=inscription");
+  type("Email", "a@b.fr");
+  type("Mot de passe", "secret-secret");
+  fireEvent.click(screen.getByRole("button", { name: "Créer mon compte" }));
+  const sent = await screen.findByRole("heading", { name: "Ouvrez l'email que nous venons d'envoyer" });
+  expect(document.activeElement).toBe(sent);
+  expect(screen.getByText("a@b.fr")).toBeTruthy();
+  expect(screen.queryByLabelText("Mot de passe")).toBeNull();
+
+  const resend = () => fireEvent.click(screen.getByRole("button", { name: "Renvoyer l'email" }));
+  resend();
+  expect((await screen.findByRole("status")).textContent).toBe("Email renvoyé.");
+  expect(auth.resend).toHaveBeenCalledWith({
+    type: "signup",
+    email: "a@b.fr",
+    options: { emailRedirectTo: `${BASE}/app/` },
+  });
+  auth.resend.mockResolvedValueOnce({ error: { code: "over_email_send_rate_limit" } });
+  resend();
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.queryByRole("status")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Changer d'adresse" }));
+  expect(title()).toBe("D'abord, un compte");
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("a@b.fr");
 });

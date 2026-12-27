@@ -133,7 +133,7 @@ export function HousingTopic({
     <SubPage
       parent={{ space: "homes", home: housing.id }}
       parentLabel={street}
-      title={TITLES[topic]}
+      title={topic === "prix" && sheet.goal === "rent" ? "Loyer et énergie" : TITLES[topic]}
     >
       {content[topic]()}
     </SubPage>

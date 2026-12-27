@@ -6,10 +6,10 @@ Trouve une zone de logement équitable pour un couple avec deux lieux de travail
 différents, en se basant sur de vrais temps de trajet porte-à-porte (transport en
 commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
 
-1. Renseigne les deux adresses de travail + un temps de trajet max (jusqu'à 60 min)
-   + un ou plusieurs moyens de transport (transports en commun, marche, vélo,
-   voiture) et, en transports, une heure d'arrivée. Ces réglages sont communs aux
-   deux lieux, ou propres à chacun en cochant « Réglages différents pour chacun ».
+1. Réponds à quatre questions : acheter ou louer, les deux adresses de travail, un temps de
+   trajet max (jusqu'à 60 min) avec un ou plusieurs moyens de transport (transports en commun,
+   marche, vélo, voiture) et, en transports, une heure d'arrivée, puis ce qui compte autour.
+   Les trajets se règlent pour les deux, ou pour chacun (« Réglages différents pour chacun »).
 2. L'app calcule la zone atteignable autour de chaque lieu pour chaque moyen de
    transport coché (d'après les horaires officiels en transports), les combine
    (union — atteignable par au moins un des moyens choisis), et affiche
@@ -44,6 +44,9 @@ commun, marche, vélo ou voiture — pas une estimation à vol d'oiseau).
    donnent pour chaque logement le prêt à taux zéro et ses mensualités, le prêt Action
    Logement, les frais de notaire réduits, la TVA à 5,5 % ou le bail réel solidaire, et la
    raison de chaque refus.
+
+Si vous louez, la fiche donne le loyer au m² à la place des points 8 et 9, et garde les étiquettes
+énergie. « Acheter », « Louer » ou « Les deux » se change dans « Notre projet ».
 
 Un compte (email/mot de passe ou Google) est nécessaire pour utiliser l'app —
 les lieux de travail, l'historique des logements testés et les lieux ajoutés sont
@@ -103,6 +106,8 @@ aussi dans la liste « Partager » : une annonce partagée est testée directeme
   approximative sont gardés, avec le lien ; l'IGN donne l'adresse la plus proche. Ce n'est pas un
   service officiel, et leurs conditions demandent un accord pour réutiliser leur contenu : la
   lecture peut s'arrêter à tout moment, et l'app demande alors l'adresse.
+- **Adresses proposées pendant la saisie** : [IGN, Géoplateforme](https://geoservices.ign.fr)
+  (Base Adresse Nationale), à qui le navigateur envoie les lettres tapées, sans rien d'autre.
 - **Adresses, vélo et lieux des autres régions** : [Geoapify](https://www.geoapify.com/) — plan gratuit
   (3000 crédits/jour, sans CB). Prend aussi le relais quand Transitous ou l'IGN ne
   répond pas ; ses zones sont alors annoncées comme limitées à 15 min sur ce plan.

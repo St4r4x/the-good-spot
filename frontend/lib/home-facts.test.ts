@@ -7,6 +7,7 @@ import {
   listingFact,
   placesFact,
   priceFact,
+  rentFact,
   schoolsFact,
   tripsFact,
 } from "./home-facts";
@@ -77,6 +78,28 @@ describe("tripsFact", () => {
     expect(tripsFact(housing({ timesOutdated: true, itineraries: [WALK, WALK] }), PEOPLE)).toEqual({
       value: "À recalculer avec vos nouveaux réglages",
     });
+  });
+});
+
+describe("rentFact", () => {
+  const fact = (price: number | null, surface: number | null, energy: string | null = null) => {
+    const { value, ...rest } = rentFact({ ...NO_DETAILS, price, surface }, energy);
+    return { value: plain(value), ...rest };
+  };
+
+  it("gives the rent by m², and what is known of the energy", () => {
+    expect(fact(1450, 38, "Seule étiquette énergie connue ici : D")).toEqual({
+      title: "Loyer",
+      value: "38,2 €/m² par mois",
+      more: "Seule étiquette énergie connue ici : D",
+    });
+    // Whatever it is: they said that it is a rent.
+    expect(fact(30_000, 40).value).toBe("750 €/m² par mois");
+  });
+
+  it("asks for what is missing", () => {
+    expect(fact(null, 38)).toEqual({ title: "Loyer", value: "Ajouter le loyer", isToDo: true });
+    expect(fact(1450, null)).toEqual({ title: "Loyer", value: "Ajouter la surface", isToDo: true });
   });
 });
 

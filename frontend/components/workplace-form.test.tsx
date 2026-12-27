@@ -30,15 +30,14 @@ function renderForm(initialWorkplaces: SavedWorkplaces, problem: string | null =
 }
 
 const submitButton = () => screen.getByRole("button", { name: "Calculer la zone" });
-const separateToggle = () =>
-  screen.getByLabelText("Réglages différents pour chacun") as HTMLInputElement;
+const separate = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Réglages différents pour chacun" }));
 const trip = (n: 1 | 2) =>
   within(screen.getByRole("group", { name: `Trajet vers le lieu ${n}` }));
 
 describe("WorkplaceForm", () => {
   it("submits shared settings by default", () => {
     const onSubmit = renderForm(SHARED);
-    expect(separateToggle().checked).toBe(false);
     fireEvent.click(submitButton());
     expect(onSubmit).toHaveBeenCalledWith(SHARED);
   });
@@ -52,9 +51,10 @@ describe("WorkplaceForm", () => {
 
   it("prefills the second workplace with the shared settings when separating", () => {
     const onSubmit = renderForm(SHARED);
-    fireEvent.click(separateToggle());
+    separate();
     expect(trip(2).getByRole("button", { name: "Vélo", pressed: true })).toBeTruthy();
-    fireEvent.change(trip(2).getByLabelText(/^Max/), { target: { value: "15" } });
+    fireEvent.click(trip(2).getByRole("radio", { name: "Autre" }));
+    fireEvent.change(trip(2).getByLabelText("Durée, en minutes"), { target: { value: "15" } });
     fireEvent.click(submitButton());
     expect(onSubmit).toHaveBeenCalledWith({
       ...SHARED,
@@ -64,16 +64,35 @@ describe("WorkplaceForm", () => {
 
   it("opens separated when the saved settings are, and can go back to shared", () => {
     const onSubmit = renderForm({ ...SHARED, settings2: WALK_15 });
-    expect(separateToggle().checked).toBe(true);
-    fireEvent.click(separateToggle());
+    fireEvent.click(screen.getByRole("button", { name: "Mêmes réglages pour vous deux" }));
+    expect(screen.queryByRole("group", { name: /^Trajet/ })).toBeNull();
     fireEvent.click(submitButton());
     expect(onSubmit.mock.calls[0][0].settings2).toBeUndefined();
   });
 
-  it("cannot be submitted when either workplace has no mode", () => {
-    renderForm({ ...SHARED, settings2: WALK_15 });
+  it("says under the field what cannot be computed", () => {
+    const onSubmit = renderForm({ ...SHARED, address2: " ", settings2: WALK_15 });
     fireEvent.click(trip(2).getByRole("button", { name: "Marche" }));
-    expect(submitButton().hasAttribute("disabled")).toBe(true);
+    fireEvent.change(trip(2).getByLabelText("Durée, en minutes"), { target: { value: "90" } });
+    fireEvent.click(submitButton());
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+      "Indiquez son lieu de travail.",
+      "Indiquez une durée de 1 à 60 minutes.",
+      "Choisissez au moins un moyen de transport.",
+    ]);
+    expect(document.activeElement).toBe(screen.getByLabelText("Lieu de travail 2"));
+  });
+
+  it("offers the usual durations, and any other", () => {
+    const onSubmit = renderForm(SHARED);
+    const duration = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+    expect(duration("Autre").checked).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>("Durée, en minutes").value).toBe("40");
+    fireEvent.click(duration("45 min"));
+    expect(screen.queryByLabelText("Durée, en minutes")).toBeNull();
+    fireEvent.click(submitButton());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ minutes: "45" });
   });
 
   it("asks when to arrive only for public transport, the only one with a timetable", () => {
@@ -87,7 +106,7 @@ describe("WorkplaceForm", () => {
 
   it("lets each person arrive at their own time", () => {
     const onSubmit = renderForm({ ...SHARED, modes: ["transit"] });
-    fireEvent.click(separateToggle());
+    separate();
     fireEvent.change(trip(2).getByLabelText(/^Arriver au travail à/), {
       target: { value: "10:00" },
     });
@@ -101,7 +120,7 @@ describe("WorkplaceForm", () => {
   it("names the trips after the people once their first names are given", () => {
     const onSubmit = renderForm(SHARED);
     fireEvent.change(screen.getByLabelText(/^Son prénom/), { target: { value: "Karim" } });
-    fireEvent.click(separateToggle());
+    separate();
     expect(screen.getByRole("group", { name: "Trajet de Karim" })).toBeTruthy();
     fireEvent.click(submitButton());
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ name2: "Karim" });

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { errorMessage, fetchHousing, fetchIsochrone } from "./api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { errorMessage, fetchHousing, fetchIsochrone, prepareIsochrone } from "./api";
 
 vi.hoisted(() => vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co"));
 
@@ -21,6 +21,33 @@ describe("fetchIsochrone", () => {
     const { origin, pathname, searchParams } = new URL(calledUrl);
     expect(origin + pathname).toBe("https://project.supabase.co/functions/v1/api/zone");
     expect(searchParams.get("arrive_at")).toBe("08:30");
+  });
+});
+
+describe("prepareIsochrone", () => {
+  const answer = (status: number, body: object = {}) =>
+    ({ ok: status === 200, status, json: async () => body }) as Response;
+  const fetchMock = vi.fn<typeof fetch>();
+  const zone = () => fetchIsochrone("1 rue Test", 30, "walk", "09:00");
+  const prepare = () => prepareIsochrone("1 rue Test", 30, "walk", "09:00");
+  beforeEach(() => vi.stubGlobal("fetch", fetchMock.mockReset().mockResolvedValue(answer(200))));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("has the zone asked for once, before it is needed", async () => {
+    prepare();
+    prepare();
+    await zone();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await fetchIsochrone("2 rue Test", 30, "walk", "09:00");
+    await zone();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("leaves no trace when it fails", async () => {
+    fetchMock.mockResolvedValueOnce(answer(503));
+    prepare();
+    await new Promise((resolve) => setTimeout(resolve));
+    await expect(zone()).resolves.toEqual({});
   });
 });
 

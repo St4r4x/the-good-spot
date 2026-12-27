@@ -1,17 +1,33 @@
 import { aidPlace, aidsFor, type Aid } from "./aids";
 import type { BuyerAnswers } from "./buyer";
+import { energyLabels, mostCommonLabel } from "./energy";
+import { isRented, type Goal } from "./goal";
 import type { Home, HousingMarker } from "./housing";
 import type { Market } from "./price-grid";
-import { isRent, pricesAround, type AreaPrices } from "./prices";
+import { pricesAround, type AreaPrices } from "./prices";
 import { useAnswer, type Answer } from "./use-answer";
+
+export const noAnswer = async () => null;
 
 const PRICES = {
   old: (home: Home) => pricesAround(home, "old"),
   new: (home: Home) => pricesAround(home, "new"),
 };
 
-export function usePrices(housing: HousingMarker, market: Market): Answer<AreaPrices> {
-  return useAnswer(PRICES[market], housing);
+// Null too for those who rent.
+export function usePrices(
+  housing: HousingMarker,
+  market: Market,
+  goal: Goal | null = null
+): Answer<AreaPrices> {
+  return useAnswer(goal === "rent" ? noAnswer : PRICES[market], housing);
+}
+
+// What is known of the energy where they would rent, in a few words.
+export function useRentedEnergy(housing: HousingMarker, goal: Goal | null): string | null {
+  const isAsked = goal === "rent" && housing.locationMeters === null;
+  const labels = useAnswer(isAsked ? energyLabels : noAnswer, housing);
+  return labels && typeof labels === "object" ? mostCommonLabel(labels) : null;
 }
 
 const PLACES = {
@@ -20,10 +36,14 @@ const PLACES = {
 };
 
 // Null when none is for this housing: a rent, or outside of Île-de-France.
-export function useAids(housing: HousingMarker, answers: BuyerAnswers | null): Answer<Aid[]> {
+export function useAids(
+  housing: HousingMarker,
+  answers: BuyerAnswers | null,
+  goal: Goal | null = null
+): Answer<Aid[]> {
   const { isNew, details } = housing;
-  const place = useAnswer(PLACES[isNew ? "new" : "old"], housing);
-  if (isRent(details)) return null;
+  const place = useAnswer(goal === "rent" ? noAnswer : PLACES[isNew ? "new" : "old"], housing);
+  if (isRented(details, goal)) return null;
   if (!place || typeof place === "string") return place;
   return answers ? aidsFor(answers, { price: details.price, isNew }, place) : [];
 }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { aidPlace } from "@/lib/aids";
+import { energyLabels } from "@/lib/energy";
 import type { HousingMarker } from "@/lib/housing";
 import { peopleOf } from "@/lib/people";
 import { pricesAround, type AreaPrices } from "@/lib/prices";
@@ -19,6 +20,10 @@ vi.mock("@/lib/aids", async (original) => ({
   ...(await original<typeof import("@/lib/aids")>()),
   aidPlace: vi.fn(),
 }));
+vi.mock("@/lib/energy", async (original) => ({
+  ...(await original<typeof import("@/lib/energy")>()),
+  energyLabels: vi.fn(),
+}));
 vi.mock("@/lib/schools", async (original) => ({
   ...(await original<typeof import("@/lib/schools")>()),
   schoolsOf: vi.fn(),
@@ -37,6 +42,7 @@ beforeEach(() => {
   vi.mocked(pricesAround).mockResolvedValue(AREA);
   vi.mocked(aidPlace).mockResolvedValue({ zone: "Abis", districtMeters: 1676 });
   vi.mocked(schoolsOf).mockResolvedValue(null);
+  vi.mocked(energyLabels).mockReset().mockResolvedValue(null);
 });
 afterEach(cleanup);
 
@@ -57,6 +63,7 @@ function Sheet({ housing: home, startWith = {}, ...over }: Props & { housing: Ho
       nearest={[]}
       poiGroups={[]}
       myPlaces={[]}
+      goal={null}
       answers={COUPLE}
       onRecompute={async () => null}
       isToCheck={false}
@@ -217,6 +224,26 @@ describe("the sheet of a housing", () => {
     cleanup();
     show(housing("a", { price: 420_000, surface: 58 }), { answers: "error" });
     expect(screen.getByText("Vos réponses n'ont pas pu être chargées")).toBeTruthy();
+  });
+
+  it("is about the rent for those who rent", async () => {
+    vi.mocked(energyLabels).mockResolvedValue([
+      { letter: "D", surface: 40, floor: null, date: "2023-01", yearlyCost: null },
+    ]);
+    const { container } = show(housing("a", { price: 1450, surface: 38 }), { goal: "rent", answers: "none" });
+    await loaded();
+    expect(textOf(container)).toContain("1 450 € par mois · 38 m²");
+    expect(lines()[1]).toBe("Loyer38,2 €/m² par moisSeule étiquette énergie connue ici : D");
+    expect(screen.queryByText("Aides")).toBeNull();
+    expect(screen.queryByText(INVITE)).toBeNull();
+    cleanup();
+    show(housing("a"), { goal: "rent" });
+    expect(screen.getByLabelText("Loyer par mois (€)")).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "Neuf" })).toBeNull();
+    cleanup();
+    show(housing("a"), { goal: "buy" });
+    expect(screen.getByLabelText("Prix (€)")).toBeTruthy();
+    expect(energyLabels).toHaveBeenCalledTimes(2);
   });
 
   it("says what could not be loaded", async () => {

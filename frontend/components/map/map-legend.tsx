@@ -8,13 +8,10 @@ type MapLegendProps = {
   limits: [number, number];
 };
 
-// Where these durations are set is one tap away.
-export function MapLegend({ people, limits }: MapLegendProps) {
+// What the green is, in a few words.
+export function ZoneLegend({ people, limits }: MapLegendProps) {
   return (
-    <ViewLink
-      to={{ space: "project" }}
-      className="flex min-h-11 items-center gap-2.5 rounded-lg bg-card py-1.5 pr-2 pl-3 text-sm text-foreground shadow-floating focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-    >
+    <>
       <svg
         role="img"
         aria-label="Bleu et jaune superposés donnent du vert"
@@ -36,6 +33,18 @@ export function MapLegend({ people, limits }: MapLegendProps) {
           ? `à ${limits[0]} min max pour vous deux`
           : `à ${limits[0]} min max pour ${people[0].inSentence}, ${limits[1]} min pour ${people[1].inSentence}`}
       </span>
+    </>
+  );
+}
+
+// Where these durations are set is one tap away.
+export function MapLegend(props: MapLegendProps) {
+  return (
+    <ViewLink
+      to={{ space: "project" }}
+      className="flex min-h-11 items-center gap-2.5 rounded-lg bg-card py-1.5 pr-2 pl-3 text-sm text-foreground shadow-floating focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      <ZoneLegend {...props} />
       <ChevronRight aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />
     </ViewLink>
   );

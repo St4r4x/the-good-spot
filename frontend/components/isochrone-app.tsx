@@ -16,10 +16,11 @@ import { PoiTypes } from "@/components/poi-types";
 import { Project } from "@/components/project";
 import { BottomNav, Tabs } from "@/components/space-nav";
 import { SubPage } from "@/components/sub-page";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ViewLink } from "@/components/view-link";
 import { WorkplaceForm } from "@/components/workplace-form";
+import { ZoneReady } from "@/components/zone-ready";
 import { ZoneStatus } from "@/components/zone-status";
 import {
   answersToRow,
@@ -31,6 +32,7 @@ import {
 import { keepDraft } from "@/lib/buyer-memory";
 import { ApiError, fetchHousing, fetchIsochrone, fetchPlace, type PoiGroup } from "@/lib/api";
 import { computeIntersection, computeUnion, type PolygonFeature } from "@/lib/geo";
+import { goalOf, type Goal } from "@/lib/goal";
 import {
   buildHousingMarker,
   refreshHousing,
@@ -72,7 +74,7 @@ import { useMedia } from "@/lib/use-media";
 import { usePlaceTrips } from "@/lib/use-place-trips";
 import { usePois } from "@/lib/use-pois";
 import { cn } from "@/lib/utils";
-import { go, goUp, useView, type View } from "@/lib/view";
+import { go, goUp, parentOf, useView, type View } from "@/lib/view";
 import type { ShownPlace, WorkResult } from "@/components/map/isochrone-map";
 import { Search } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -90,6 +92,12 @@ const NO_DRAFT: Draft = {};
 
 const PROBLEM = "Une erreur est survenue. Réessayez.";
 const problemOf = (err: unknown) => (err instanceof ApiError ? err.message : PROBLEM);
+
+// The aids are to buy: whoever rents has the screen before.
+const withoutAids = (view: View): View =>
+  ("topic" in view && view.topic === "aides") || ("page" in view && view.page === "aides")
+    ? withoutAids(parentOf(view)!)
+    : view;
 
 // On a computer, the map and the test of an address are always there.
 function shownView(asked: View, isDesktop: boolean): View {
@@ -111,7 +119,7 @@ const hiddenIf = (isHidden: boolean) => ({ visibility: isHidden ? ("hidden" as c
 
 const PAGE = "absolute inset-0 overflow-y-auto";
 const FROM_PROJECT = { parent: { space: "project" } as const, parentLabel: "Notre projet" };
-const CARD = "pointer-events-auto mx-3 flex flex-col gap-3 rounded-xl bg-card p-4 shadow-floating";
+const CARD = "pointer-events-auto relative mx-3 flex flex-col gap-3 rounded-xl bg-card p-4 shadow-floating";
 
 export function IsochroneApp() {
   const router = useRouter();
@@ -126,12 +134,15 @@ export function IsochroneApp() {
   const [zoneError, setZoneError] = useState<string | null>(null);
   const [isUnsaved, setIsUnsaved] = useState(false);
   const [isEstimated, setIsEstimated] = useState(false);
+  // The card that says so was closed.
+  const [isReadyRead, setIsReadyRead] = useState(false);
   const [housingsError, setHousingsError] = useState<string | null>(null);
   const [isLoadingWorkplaces, setIsLoadingWorkplaces] = useState(false);
   // What was typed and not saved, by housing.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   // A new object each time, so that asking twice for the same one shows it again.
   const [shownPlace, setShownPlace] = useState<ShownPlace | null>(null);
+  const [goal, setGoal] = useState<Goal | null>(null);
   const [poiGroups, setPoiGroups] = useState<PoiGroup[]>([]);
   const [isCloseUp, setIsCloseUp] = useState(false);
   const {
@@ -165,7 +176,7 @@ export function IsochroneApp() {
     previous: null,
   });
   if (trail.view !== asked) setTrail({ view: asked, previous: trail.view });
-  const view = shownView(asked, isDesktop);
+  const view = shownView(goal === "rent" ? withoutAids(asked) : asked, isDesktop);
   const housing =
     "home" in view ? housingMarkers.find(({ id }) => id === view.home) : undefined;
   const isSheetOpen = view.space === "homes" && housing !== undefined;
@@ -236,6 +247,7 @@ export function IsochroneApp() {
       const saved = workplacesRowToSaved(workplaces.data);
       savedInputs.current = saved;
       setSearch(saved);
+      setGoal(goalOf(workplaces.data.goal));
       setPoiGroups(workplacesRowToDefaultPoiGroups(workplaces.data));
       if (housings.error) {
         setHousingsError("Vos logements déjà testés n'ont pas pu être chargés. Rechargez la page.");
@@ -381,6 +393,17 @@ export function IsochroneApp() {
       ...(search!.settings2 && { settings2: { ...search!.settings2, minutes } }),
     };
     if (await showZone(inputs, search!)) await saveSearch(inputs);
+  }
+
+  // Shown at once, and taken back when it cannot be saved.
+  async function handleSaveGoal(next: Goal | null): Promise<boolean> {
+    setGoal(next);
+    const { error } = await supabase!
+      .from("workplaces")
+      .update({ goal: next })
+      .eq("user_id", user!.id);
+    if (error) setGoal(goal);
+    return !error;
   }
 
   // Remembered as the filters to start with next time. Not worth an error
@@ -616,13 +639,15 @@ export function IsochroneApp() {
     nearest,
     poiGroups,
     myPlaces,
+    goal,
     answers: buyerAnswers,
     onRecompute: recomputeHousing,
     isToCheck: housing.id === toCheckId,
     onChecked: () => setToCheckId(null),
   };
 
-  const zoneStatus = (className: string, nextStep?: ReactNode) => (
+  const asksForAids = goal !== "rent" && buyerAnswers === "none";
+  const zoneStatus = (className: string, ready: ReactNode) => (
     <ZoneStatus
       isComputing={isLoadingWorkplaces}
       error={zoneError}
@@ -637,11 +662,14 @@ export function IsochroneApp() {
       onCompute={() => showZone(search!, search!)}
       onSave={() => saveSearch(search!)}
       className={className}
-      nextStep={nextStep}
+      ready={ready}
     />
   );
 
   const isReady = account === "ready" && user && search && settings;
+  // It says what the colours are, in place of the legend.
+  const isReadyShown =
+    !isDesktop && !housing && !isLoadingWorkplaces && !housingMarkers.length && !isReadyRead;
   const isMapCovered = !isDesktop && view.space !== "map";
 
   return (
@@ -702,20 +730,23 @@ export function IsochroneApp() {
               data-map-panel
               className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-stretch gap-2 md:contents"
             >
-              {intersection && (
+              {intersection && !isReadyShown && (
                 <div className="pointer-events-auto mx-3 self-start md:absolute md:right-4 md:bottom-8 md:mx-0">
                   <MapLegend people={people} limits={limits} />
                 </div>
               )}
               {!isDesktop &&
                 (housing ? (
-                  <ChosenHousing housing={housing} people={people} limits={limits} className={CARD} />
+                  <ChosenHousing housing={housing} people={people} limits={limits} goal={goal} className={CARD} />
                 ) : (
                   zoneStatus(
                     CARD,
-                    <ViewLink to={{ space: "test" }} className={buttonVariants()}>
-                      Tester une annonce
-                    </ViewLink>
+                    isReadyRead ? null : (
+                      <ZoneReady
+                        asksForAids={asksForAids}
+                        overMap={{ people, limits, onClose: () => setIsReadyRead(true) }}
+                      />
+                    )
                   )
                 ))}
               <MapCredits />
@@ -739,7 +770,10 @@ export function IsochroneApp() {
               <>
                 <Logo className="shrink-0 px-5 pt-4 pb-1" />
                 <Tabs shown={view.space} />
-                {zoneStatus("flex shrink-0 flex-col gap-3 border-b border-border px-5 py-4")}
+                {zoneStatus(
+                  "flex shrink-0 flex-col gap-3 border-b border-border px-5 py-4",
+                  <ZoneReady asksForAids={asksForAids} />
+                )}
               </>
             )}
             <div className="relative min-h-0 flex-1">
@@ -751,6 +785,7 @@ export function IsochroneApp() {
                     people={people}
                     limits={limits}
                     hasZone={hasZone}
+                    goal={goal}
                     answers={buyerAnswers}
                     openedId={isSheetOpen ? housing.id : undefined}
                     closedId={closedId}
@@ -777,7 +812,7 @@ export function IsochroneApp() {
                         <HousingForm onSubmit={testHousing} onKnown={openKnown} isPage />
                       </div>
                     ) : (
-                      zoneStatus("flex flex-col gap-3 pt-4")
+                      zoneStatus("flex flex-col gap-3 pt-4", null)
                     )}
                   </SubPage>
                 </div>
@@ -786,6 +821,8 @@ export function IsochroneApp() {
                 <div key={view.page} className={PAGE}>
                   {!view.page && (
                     <Project
+                      goal={goal}
+                      onSaveGoal={handleSaveGoal}
                       email={user.email}
                       people={people}
                       addresses={[resolved1 ?? search.address1, resolved2 ?? search.address2]}

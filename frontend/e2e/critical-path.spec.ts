@@ -46,7 +46,8 @@ test("login, compute a shared zone, and test a candidate housing address", async
   // Don't rely on the test account's saved travel modes (WorkplaceForm
   // hydrates `modes` from whatever Supabase has stored) — force
   // "Transports"-only here so the test is self-sufficient.
-  await page.getByLabel("Réglages différents pour chacun").uncheck();
+  const same = page.getByRole("button", { name: "Mêmes réglages pour vous deux" });
+  if (await same.isVisible()) await same.click();
   const TRAVEL_MODE_NAMES = ["Transports", "Marche", "Vélo", "Voiture"];
   for (const name of TRAVEL_MODE_NAMES) {
     const button = page.getByRole("button", { name, exact: true });
@@ -57,7 +58,7 @@ test("login, compute a shared zone, and test a candidate housing address", async
 
   await address1.fill(ADDRESS_1);
   await page.getByLabel("Lieu de travail 2").fill(ADDRESS_2);
-  await page.getByLabel("Temps de trajet max").fill("30");
+  await page.getByText("30 min", { exact: true }).click();
 
   // The zone is applied in one go, after the real Supabase `workplaces` upsert: once the
   // form gives way to the map and the list, the in-zone check has its zone.

@@ -1,15 +1,17 @@
+import { Choice } from "@/components/choice";
 import { MY_PLACES_HINT } from "@/components/my-places";
 import { PageTitle } from "@/components/sub-page";
 import { SearchSummary } from "@/components/search-summary";
 import { LINK_CLASS, ViewLink } from "@/components/view-link";
 import type { PoiGroup } from "@/lib/api";
 import { answersLabel, type SavedAnswers } from "@/lib/buyer";
+import { goalOf, type Goal } from "@/lib/goal";
 import type { Person } from "@/lib/people";
 import { POI_GROUP_ICONS, POI_GROUP_LABELS } from "@/lib/pois";
 import type { TravelSettings } from "@/lib/sync";
 import type { ProjectPage } from "@/lib/view";
 import { LogOut } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 type SectionProps = {
   title: string;
@@ -21,7 +23,7 @@ type SectionProps = {
 
 function Section({ title, page, action = "Modifier", children }: SectionProps) {
   return (
-    <section className="border-t border-border px-5 pt-2 pb-4 md:first-of-type:border-t-0">
+    <section className="border-t border-border px-5 pt-2 pb-4 ">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <h3 className="font-bold">{title}</h3>
         {page && (
@@ -36,7 +38,39 @@ function Section({ title, page, action = "Modifier", children }: SectionProps) {
   );
 }
 
-type ProjectProps = {
+const GOALS = [
+  { value: "buy", label: "Acheter" },
+  { value: "rent", label: "Louer" },
+  { value: "both", label: "Les deux" },
+];
+
+type GoalChoiceProps = {
+  goal: Goal | null;
+  // Resolves to false when it is not in the database.
+  onSaveGoal: (goal: Goal | null) => Promise<boolean>;
+};
+
+// What only the others need is not shown.
+function GoalChoice({ goal, onSaveGoal }: GoalChoiceProps) {
+  const [isUnsaved, setIsUnsaved] = useState(false);
+  return (
+    <div className="px-5 pt-1 pb-4 md:pt-4">
+      <Choice
+        title="Ce que nous cherchons"
+        options={GOALS}
+        value={goal ?? "both"}
+        onChange={async (value) => setIsUnsaved(!(await onSaveGoal(goalOf(value))))}
+      />
+      {isUnsaved && (
+        <p role="alert" className="pt-1 text-sm text-destructive">
+          Ce choix n&apos;a pas pu être enregistré. Réessayez.
+        </p>
+      )}
+    </div>
+  );
+}
+
+type ProjectProps = GoalChoiceProps & {
   email: string;
   people: [Person, Person];
   addresses: [string, string];
@@ -49,6 +83,8 @@ type ProjectProps = {
 
 // What is the same for all the housings.
 export function Project({
+  goal,
+  onSaveGoal,
   email,
   people,
   addresses,
@@ -61,10 +97,11 @@ export function Project({
   return (
     <>
       <PageTitle className="px-5 pt-5 pb-3 md:sr-only">Notre projet</PageTitle>
+      <GoalChoice goal={goal} onSaveGoal={onSaveGoal} />
       <Section title="Nos trajets" page="trajets">
         <SearchSummary people={people} addresses={addresses} settings={settings} />
       </Section>
-      {answers === "error" ? (
+      {goal === "rent" ? null : answers === "error" ? (
         <Section title="Nos aides à l'achat">
           <p role="alert" className="text-sm text-destructive">
             Vos réponses n&apos;ont pas pu être chargées. Rechargez la page.

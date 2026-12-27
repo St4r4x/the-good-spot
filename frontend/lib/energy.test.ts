@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { countLabels, energyLabels, labelsOfSize, type EnergyLabel } from "./energy";
+import { countLabels, energyLabels, labelsOfSize, mostCommonLabel, type EnergyLabel } from "./energy";
 
 const HOME = { lat: 48.85, lon: 2.25, resolvedAddress: "7 Rue du Lac, 92999 Ville-sur-Lac, France" };
 const found = (over: object = {}, [lon, lat] = [2.2501, 48.85]) => ({
@@ -89,5 +89,21 @@ describe("labelsOfSize", () => {
 describe("countLabels", () => {
   it("counts each letter", () => {
     expect(countLabels([label(), label({ letter: "C" }), label()])).toBe("1 C, 2 D");
+  });
+});
+
+describe("mostCommonLabel", () => {
+  const of = (letters: string) =>
+    mostCommonLabel([...letters].map((letter) => label({ letter: letter as EnergyLabel["letter"] })));
+
+  it("says which one most flats of the address have", () => {
+    expect(of("DCDE")).toBe("Étiquette énergie la plus courante ici : D");
+    expect(of("EDDE")).toBe("Étiquettes énergie les plus courantes ici : D et E");
+  });
+
+  it("does not make a rule of a single one, nor of as many of each", () => {
+    expect(of("D")).toBe("Seule étiquette énergie connue ici : D");
+    expect(of("CDE")).toBeNull();
+    expect(of("")).toBeNull();
   });
 });

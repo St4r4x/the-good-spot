@@ -21,8 +21,8 @@ type ZoneStatusProps = {
   onCompute: () => void;
   onSave: () => void;
   className?: string;
-  // How to go on once the zone is ready, before any housing is tested.
-  nextStep: ReactNode;
+  // What to do with the zone, before any housing is tested. Null once it was read.
+  ready: ReactNode;
 };
 
 type NoticeProps = { role: "status" | "alert"; children: ReactNode; onRetry: () => void };
@@ -55,7 +55,7 @@ export function ZoneStatus({
   onCompute,
   onSave,
   className,
-  nextStep,
+  ready,
 }: ZoneStatusProps) {
   if (isComputing) {
     return (
@@ -67,7 +67,7 @@ export function ZoneStatus({
       </div>
     );
   }
-  const isReady = hasZone && isShared && !hasHousings;
+  const isReady = hasZone && isShared && !hasHousings && ready !== null;
   if (!error && (!hasZone || isShared) && !isReady && !isUnsaved && !isEstimated) return null;
   return (
     <div className={className}>
@@ -94,17 +94,7 @@ export function ZoneStatus({
       {hasZone && !isShared && (
         <NoSharedZone people={people} limits={limits} onTryDuration={onTryDuration} />
       )}
-      {isReady && (
-        <div className="flex flex-col gap-3">
-          <div role="status">
-            <h2 className="font-heading text-xl font-bold text-balance">Votre zone commune est prête</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Testez l&apos;adresse d&apos;une annonce pour voir vos deux trajets.
-            </p>
-          </div>
-          {nextStep}
-        </div>
-      )}
+      {isReady && ready}
       {isUnsaved && (
         <Notice role="alert" onRetry={onSave}>
           Votre recherche n&apos;a pas pu être enregistrée.

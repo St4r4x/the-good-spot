@@ -11,12 +11,14 @@ import { CloseLink, LINK_CLASS, UpLink, ViewLink } from "@/components/view-link"
 import type { SavedAnswers } from "@/lib/buyer";
 import { isInvitePutOff, putOffInvite } from "@/lib/buyer-memory";
 import type { PoiGroup } from "@/lib/api";
+import { isRented } from "@/lib/goal";
 import {
   aidsFact,
   aroundFact,
   listingFact,
   placesFact,
   priceFact,
+  rentFact,
   schoolsFact,
   tripsFact,
   type Fact,
@@ -33,7 +35,7 @@ import type { Person } from "@/lib/people";
 import type { NearestPlace } from "@/lib/pois";
 import { schoolsOf } from "@/lib/schools";
 import { useAnswer, type Answer } from "@/lib/use-answer";
-import { useAids, usePrices } from "@/lib/use-home";
+import { useAids, usePrices, useRentedEnergy } from "@/lib/use-home";
 import { cn } from "@/lib/utils";
 import type { Topic } from "@/lib/view";
 import {
@@ -131,18 +133,19 @@ type Props = HousingSheetProps & {
 
 // All that is known about a housing, on one screen. Each line opens the rest.
 export function HousingSheet({ closedTopic, ...sheet }: Props) {
-  const { housing, draft, people, limits, hasZone, nearest, poiGroups, myPlaces, answers, isToCheck } =
+  const { housing, draft, people, limits, hasZone, nearest, poiGroups, myPlaces, goal, answers, isToCheck } =
     sheet;
   const { id, details, isNew, timesOutdated } = housing;
-  const area = usePrices(housing, isNew ? "new" : "old");
-  const aids = useAids(housing, typeof answers === "object" ? answers : null);
+  const area = usePrices(housing, isNew ? "new" : "old", goal);
+  const energy = useRentedEnergy(housing, goal);
+  const aids = useAids(housing, typeof answers === "object" ? answers : null, goal);
   const schools = useAnswer(schoolsOf, housing);
   const [isPriceGiven, setIsPriceGiven] = useState(false);
   const [wasPutOff] = useState(isInvitePutOff);
   const [isPutOff, setIsPutOff] = useState(false);
 
   const { street, town } = splitHome(housing);
-  const price = priceText(details);
+  const price = priceText(details, isRented(details, goal));
   const size = homeSummary(details, isNew);
   const isPriceUnknown = details.price === null && details.surface === null;
   const isCompared = details.price !== null && details.surface !== null;
@@ -154,16 +157,17 @@ export function HousingSheet({ closedTopic, ...sheet }: Props) {
     aids !== "error" &&
     !wasPutOff &&
     !isPutOff;
+  const describePrice = (): Fact => {
+    if (goal === "rent" && !isPriceUnknown) return rentFact(details, energy);
+    if (area === "loading" && isCompared) return { value: "Recherche…" };
+    return priceFact(housing, typeof area === "string" ? null : area);
+  };
   const facts: Record<Topic, Fact | null> = {
     trajets: tripsFact(housing, people),
     // These two depend on what is still to be checked.
-    prix: isToCheck
-      ? null
-      : area === "loading" && isCompared
-        ? { value: "Recherche…" }
-        : priceFact(housing, typeof area === "string" ? null : area),
+    prix: isToCheck ? null : describePrice(),
     aides:
-      isToCheck || isInvited
+      isToCheck || isInvited || goal === "rent"
         ? null
         : answers === "error"
           ? { value: "Vos réponses n'ont pas pu être chargées" }
@@ -247,7 +251,9 @@ export function HousingSheet({ closedTopic, ...sheet }: Props) {
             D&apos;après l&apos;annonce
           </h3>
           <p className="pt-0.5 pb-3 text-[15px] text-muted-foreground">
-            Vérifiez : le prix et vos aides en dépendent.
+            {goal === "rent"
+              ? "Vérifiez le loyer et la surface."
+              : "Vérifiez : le prix et vos aides en dépendent."}
           </p>
           <PriceForm
             {...sheet}
